@@ -23,18 +23,37 @@ async function resolveWhitelistPlatform(db, usernameRaw) {
   if (!db || typeof db.query !== 'function') return { allowed: false, reason: 'database_unavailable' };
 
   const result = await db.query(
-    `SELECT UPPER(platform) AS platform
+    `SELECT UPPER(platform) AS platform, enabled, expires_at
        FROM tz_whitelist
       WHERE LOWER(username)=LOWER($1)
-        AND enabled=TRUE
-        AND (expires_at IS NULL OR expires_at>NOW())`,
+      ORDER BY CASE WHEN UPPER(platform)='OFA' THEN 0 ELSE 1 END`,
     [username]
   );
-  const platforms = [...new Set((result.rows || [])
-    .map(row => cleanPlatform(row && row.platform))
-    .filter(Boolean))];
-  if (platforms.length === 1) {if(!await checkProgram(db,username,platforms[0],'scarab-heart'))return {allowed:false,reason:'program_disabled'};return { allowed: true, reason: 'ok', platform: platforms[0] };}
-  if (platforms.length > 1) return { allowed: false, reason: 'platform_ambiguous' };
+  const rows = (result.rows || [])
+    .map(row => ({
+      platform: cleanPlatform(row && row.platform),
+      enabled: row && row.enabled !== false,
+      expired: !!(row && row.expires_at && new Date(row.expires_at).getTime() <= Date.now())
+    }))
+    .filter(row => row.platform);
+  if (!rows.length) return { allowed: false, reason: 'not_whitelisted' };
+
+  const activePlatforms = [];
+  for (const row of rows) {
+    if (row.enabled && !row.expired && !activePlatforms.includes(row.platform)) {
+      activePlatforms.push(row.platform);
+    }
+  }
+  if (activePlatforms.length) {
+    for (const platform of activePlatforms) {
+      if (await checkProgram(db, username, platform, 'scarab-heart')) {
+        return { allowed: true, reason: 'ok', platform };
+      }
+    }
+    return { allowed: false, reason: 'program_disabled' };
+  }
+  if (rows.some(row => !row.enabled)) return { allowed: false, reason: 'disabled' };
+  if (rows.some(row => row.expired)) return { allowed: false, reason: 'expired' };
   return { allowed: false, reason: 'not_whitelisted' };
 }
 

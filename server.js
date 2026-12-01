@@ -108,6 +108,85 @@ function scriptJson(value) {
 app.disable('x-powered-by');
 const adminSessions = new Set();
 const accessSessions = new Map();
+const ACCESS_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+let accessSessionTableReady = false;
+async function ensureAccessSessionTable(db) {
+  if (!db || accessSessionTableReady) return !!db;
+  await db.query(`CREATE TABLE IF NOT EXISTS scarab_access_sessions (
+    session_id VARCHAR(128) PRIMARY KEY,
+    username VARCHAR(128) NOT NULL,
+    platform VARCHAR(16) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  accessSessionTableReady = true;
+  return true;
+}
+async function persistAccessSession(sessionId, entry) {
+  const db = getPool();
+  if (!db) return;
+  try {
+    await ensureAccessSessionTable(db);
+    await db.query(
+      `INSERT INTO scarab_access_sessions (session_id, username, platform, created_at, updated_at)
+       VALUES ($1, $2, $3, NOW(), NOW())
+       ON CONFLICT (session_id) DO UPDATE SET username=EXCLUDED.username, platform=EXCLUDED.platform, updated_at=NOW()`,
+      [sessionId, entry.username, entry.platform]
+    );
+  } catch (_) {}
+}
+async function loadPersistedAccessSession(sessionId) {
+  const db = getPool();
+  if (!db) return { status: 'missing', session: null };
+  try {
+    await ensureAccessSessionTable(db);
+    const r = await db.query(
+      `SELECT username, platform, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms
+         FROM scarab_access_sessions
+        WHERE session_id=$1
+          AND updated_at > NOW() - INTERVAL '24 hours'
+        LIMIT 1`,
+      [sessionId]
+    );
+    const row = r.rows && r.rows[0];
+    if (!row) return { status: 'missing', session: null };
+    return {
+      status: 'found',
+      session: {
+        username: String(row.username),
+        platform: String(row.platform).toUpperCase(),
+        createdAt: Number(row.created_ms) || Date.now()
+      }
+    };
+  } catch (_) {
+    return { status: 'error', session: null };
+  }
+}
+async function deletePersistedAccessSession(sessionId) {
+  const db = getPool();
+  if (!db || !sessionId) return;
+  try {
+    await ensureAccessSessionTable(db);
+    await db.query('DELETE FROM scarab_access_sessions WHERE session_id=$1', [sessionId]);
+  } catch (_) {}
+}
+async function restoreAccessSessions() {
+  const db = getPool();
+  if (!db) return;
+  try {
+    await ensureAccessSessionTable(db);
+    await db.query(`DELETE FROM scarab_access_sessions WHERE updated_at <= NOW() - INTERVAL '24 hours'`);
+    const r = await db.query(`SELECT session_id, username, platform, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms FROM scarab_access_sessions`);
+    for (const row of r.rows || []) {
+      if (!row || !row.session_id || !row.username || !row.platform) continue;
+      accessSessions.set(String(row.session_id), {
+        username: String(row.username),
+        platform: String(row.platform).toUpperCase(),
+        createdAt: Number(row.created_ms) || Date.now()
+      });
+    }
+  } catch (_) {}
+}
 const adminForm = express.urlencoded({ extended: true, limit: '1mb' });
 const accessJson = express.json({ limit: '256kb' });
 function adminToken(req){const h=String(req.headers['x-admin-token']||'');if(h)return h;const c=String(req.headers.cookie||'');const m=c.match(/(?:^|;\s*)scarab_admin_token=([^;]+)/);return m?decodeURIComponent(m[1]):'';}
@@ -117,11 +196,21 @@ require('./server/program-access.cjs').registerAgentContext(app,{getPool,ensureW
 // Read-only audit routes reuse this site's existing admin session; no cross-site session is accepted.
 registerAdminAuditReader(app,requireAdmin,{getPool});
 app.post('/api/access/resolve',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim();const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});res.json({success:true,platform:resolved.platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
-app.post('/api/access/login',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim(),claimedPlatform=String(req.body&&req.body.platform||'').trim().toUpperCase();if(!username||!['','TZ','OFA'].includes(claimedPlatform))return res.status(400).json({success:false,reason:'invalid_request'});const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});if(claimedPlatform&&claimedPlatform!==resolved.platform)return res.status(403).json({success:false,reason:'platform_mismatch'});const platform=resolved.platform;const access=await authorizeWhitelist(username,platform);if(!access.allowed)return res.status(403).json({success:false,reason:access.reason});await getPool().query('UPDATE tz_whitelist SET last_used_at=NOW() WHERE LOWER(username)=LOWER($1) AND UPPER(platform)=UPPER($2)',[username,platform]);const sessionId=crypto.randomUUID();accessSessions.set(sessionId,{username,platform,createdAt:Date.now()});res.json({success:true,sessionId,platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
+app.post('/api/access/login',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim(),claimedPlatform=String(req.body&&req.body.platform||'').trim().toUpperCase();if(!username||!['','TZ','OFA'].includes(claimedPlatform))return res.status(400).json({success:false,reason:'invalid_request'});const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});if(claimedPlatform&&claimedPlatform!==resolved.platform)return res.status(403).json({success:false,reason:'platform_mismatch'});const platform=resolved.platform;const access=await authorizeWhitelist(username,platform);if(!access.allowed)return res.status(403).json({success:false,reason:access.reason});await getPool().query('UPDATE tz_whitelist SET last_used_at=NOW() WHERE LOWER(username)=LOWER($1) AND UPPER(platform)=UPPER($2)',[username,platform]);const sessionId=crypto.randomUUID();const entry={username,platform,createdAt:Date.now()};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({success:true,sessionId,platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
 app.get('/api/access/check', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const id = String(req.query.sessionId || '');
-  const current = accessSessions.get(id);
+  let current = accessSessions.get(id);
+  if (!current && id && typeof loadPersistedAccessSession === 'function') {
+    const loaded = await loadPersistedAccessSession(id);
+    if (loaded.status === 'error') {
+      return res.status(503).json({valid:false,reason:'database_unavailable',temporary:true});
+    }
+    if (loaded.status === 'found' && loaded.session) {
+      current = loaded.session;
+      accessSessions.set(id, current);
+    }
+  }
   if (!current) return res.status(401).json({valid:false,reason:'session_invalid'});
   try {
     const access = await authorizeWhitelist(current.username, current.platform);
@@ -130,6 +219,7 @@ app.get('/api/access/check', async (req, res) => {
     }
     if (!access.allowed) {
       accessSessions.delete(id);
+      if (typeof deletePersistedAccessSession === 'function') await deletePersistedAccessSession(id);
       return res.status(403).json({valid:false,reason:access.reason});
     }
     res.json({valid:true,reason:'ok'});
@@ -137,7 +227,7 @@ app.get('/api/access/check', async (req, res) => {
     res.status(503).json({valid:false,reason:'database_unavailable',temporary:true});
   }
 });
-app.post('/api/access/logout',accessJson,(req,res)=>{const id=String(req.body&&req.body.sessionId||'');if(id)accessSessions.delete(id);res.json({success:true});});
+app.post('/api/access/logout',accessJson,async(req,res)=>{const id=String(req.body&&req.body.sessionId||'');if(id){accessSessions.delete(id);await deletePersistedAccessSession(id);}res.json({success:true});});
 
 registerUserPresence(app,server,requireAdmin,{appId:'scarab-heart',publicOrigin:process.env.PRESENCE_PUBLIC_ORIGIN||'https://scarabheart2.onrender.com',getPool,readRiskTrackerIdentity:(db,sessionId)=>readCurrentAccessIdentity(db,accessSessions,sessionId)});
 app.get('/healthz', (_req, res) => {
@@ -720,7 +810,7 @@ app.use((req, res, next) => {
   // Our own entry scripts must never be proxied through the prior RSG
   // cookie. Otherwise a quick RSG exit/re-entry (or refresh) loads RSG's 404
   // page instead of the app/launcher JavaScript.
-  const appScript = /^\/(?:app|web-iab-bridge|user-presence-client|seth-eye-api|seth-errors|provider-rsg-floating|provider-scarab-assistant-rsg)\.js$/i;
+  const appScript = /^\/(?:app|agent-context|ofa-login-device|web-iab-bridge|user-presence-client|seth-eye-api|seth-errors|provider-rsg-floating|provider-scarab-assistant-rsg)\.js$/i;
   if (reserved.test(req.path) || appScript.test(req.path)) return next();
   const match = String(req.headers.cookie || '').match(/(?:^|;\s*)scarab_provider_sid=([a-f0-9]{24})(?:;|$)/i);
   const session = match && sessions.get(match[1]);
@@ -732,14 +822,16 @@ app.get('*', (_req, res) => res.sendFile(path.join(publicDir, 'index.html')));
 
 setInterval(() => {
   const cutoff = Date.now() - 6 * 60 * 60 * 1000;
+  const accessCutoff = Date.now() - ACCESS_SESSION_TTL_MS;
   for (const [id, session] of sessions) {
     if (session.createdAt < cutoff) sessions.delete(id);
   }
   for (const [id, access] of accessSessions) {
-    if (access.createdAt < cutoff) accessSessions.delete(id);
+    if (access.createdAt < accessCutoff) accessSessions.delete(id);
   }
 }, 30 * 60 * 1000).unref();
 
+restoreAccessSessions();
 server.listen(process.env.PORT || 3000, '0.0.0.0', () => {
   console.log('ScarabHeart game service listening on ' + (process.env.PORT || 3000));
 });

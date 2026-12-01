@@ -118,22 +118,25 @@
   window.SETH_APP_VER = APP_VERSION;
   document.querySelectorAll('.seth-ver').forEach(el => { el.textContent = APP_VERSION; });
 
-  function deviceId() {
+  function deviceId(platform) {
     // TZ/OFA login uses a stable 32-character hexadecimal device identifier.
     // Replace legacy 36-character UUIDs without borrowing another user's ID.
+    const key = String(platform || '').toUpperCase() === 'OFA'
+      ? 'ofa_login_device_id_v1'
+      : 'tz_login_device_id_v1';
     let value = '';
-    try { value = localStorage.getItem('scarab_device_id') || ''; } catch (_) {}
+    try { value = localStorage.getItem(key) || localStorage.getItem('scarab_device_id') || ''; } catch (_) {}
     if (!/^[a-f0-9]{32}$/i.test(value)) {
       const bytes = new Uint8Array(16);
       crypto.getRandomValues(bytes);
       value = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-      try { localStorage.setItem('scarab_device_id', value); } catch (_) {}
     }
+    try { localStorage.setItem(key, value); } catch (_) {}
     return value;
   }
 
   async function postJson(url, body, token, signal) {
-    const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
+    const headers = { Accept: 'application/json, text/plain, */*', 'Content-Type': 'application/json' };
     if (token) headers.Authorization = 'Bearer ' + token;
     let response;
     try {
@@ -141,12 +144,21 @@
         method: 'POST',
         signal,
         mode: 'cors',
-        credentials: 'omit',
         headers,
         body: JSON.stringify(body)
       });
     } catch (error) {
+      if (error && error.name === 'AbortError') {
+        const e = new Error('登入驗證逾時，請稍後再試');
+        e.aborted = true;
+        e.cause = error;
+        throw e;
+      }
+      if (error && (error.rateLimited || (!(error instanceof TypeError) && error.message))) {
+        throw error;
+      }
       const e = new Error('無法連線到會員服務，請確認網路後重試');
+      e.network = true;
       e.cause = error;
       throw e;
     }
@@ -154,12 +166,72 @@
     let data = null;
     try { data = JSON.parse(text); } catch (_) {}
     if (!response.ok) {
-      const e = new Error((data && data.message) || ('伺服器回應 HTTP ' + response.status));
+      const msg = String((data && (data.message || data.msg || data.error)) || '').trim();
+      const fallbackMsg = response.status === 429
+        ? '平台暫時限制登入次數，請稍後再試'
+        : ('伺服器回應 HTTP ' + response.status);
+      const e = new Error(msg || fallbackMsg);
       e.status = response.status;
+      e.data = data;
       throw e;
     }
     if (!data) throw new Error('娛樂城回傳格式錯誤');
     return data;
+  }
+
+  function extractPlatformToken(result) {
+    return (result && result.data && result.data.token)
+      || (result && result.token)
+      || (result && result.data && result.data.access_token)
+      || (result && result.access_token)
+      || '';
+  }
+
+  async function loginToPlatform(actualPlatform, primaryBase, account, password) {
+    const candidates = actualPlatform === 'OFA'
+      ? ['https://www.ofa1188.net']
+      : Array.from(new Set([primaryBase, 'https://www.tz6868.com', 'https://www.tz6868.cc'].filter(Boolean)));
+    const devId = deviceId(actualPlatform);
+    let lastError = null;
+    for (let i = 0; i < candidates.length; i++) {
+      const base = candidates[i];
+      const hasFallback = i < candidates.length - 1;
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutMs = hasFallback ? 8000 : 15000;
+      const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const result = await postJson(base + '/api/v1/login', {
+          username: account,
+          password,
+          device_id: devId
+        }, '', controller ? controller.signal : undefined);
+        const token = extractPlatformToken(result);
+        if (!token) {
+          const msg = String((result && (result.message || result.msg || result.error)) || '').trim();
+          const authErr = new Error(msg || '帳號或密碼錯誤');
+          authErr.authFailed = true;
+          throw authErr;
+        }
+        return { base, token: String(token) };
+      } catch (error) {
+        lastError = error;
+        const msg = String((error && error.message) || '');
+        const isAuthFailure = !!(error && (
+          error.authFailed ||
+          error.status === 401 ||
+          error.status === 422 ||
+          /帳號|密碼|password|account|login/i.test(msg)
+        ));
+        const isRateLimited = !!(error && (error.rateLimited || error.status === 429));
+        if (isAuthFailure || isRateLimited || !hasFallback) {
+          if (isAuthFailure && !msg) throw new Error('帳號或密碼錯誤');
+          throw error;
+        }
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    throw lastError || new Error('無法連線到會員服務，請確認網路後重試');
   }
 
   function accessReasonText(reason) {
@@ -446,14 +518,10 @@
       // inferred from the fixed TZ display label.
       const actualPlatform = await resolveLoginPlatform(account);
       setResolvedLoginPlatform(actualPlatform);
-      const base = actualPlatform === 'OFA' ? 'https://www.ofa1188.net' : 'https://www.tz6868.cc';
-      const result = await postJson(base + '/api/v1/login', {
-        username: account,
-        password,
-        device_id: deviceId()
-      });
-      const token = result && result.data && result.data.token;
-      if (!token) throw new Error((result && result.message) || '帳號或密碼錯誤');
+      const primaryBase = actualPlatform === 'OFA' ? 'https://www.ofa1188.net' : 'https://www.tz6868.com';
+      const loginResult = await loginToPlatform(actualPlatform, primaryBase, account, password);
+      const base = loginResult.base;
+      const token = loginResult.token;
       const access = await localAccess('/api/access/login', { username: account, platform: actualPlatform });
       if (!access.response.ok || !access.data.success || !access.data.sessionId) throw new Error(accessReasonText(access.data.reason));
       const validatedPlatform = String(access.data.platform || actualPlatform).toUpperCase();
@@ -606,13 +674,15 @@
     };
     let url = await request(owner.token);
     if (!url) {
-      const relogin = await postJson(owner.base + '/api/v1/login', {
-        username: owner.account,
-        password: owner.password,
-        device_id: deviceId()
-      });
-      const token = relogin && relogin.data && relogin.data.token;
+      let relogin;
+      try {
+        relogin = await loginToPlatform(owner.platform, owner.base, owner.account, owner.password);
+      } catch (_) {
+        throw new Error('登入已過期，請重新登入');
+      }
+      const token = relogin && relogin.token;
       if (!token) throw new Error('登入已過期，請重新登入');
+      owner.base = relogin.base;
       owner.token = token;
       url = await request(token);
     }
