@@ -384,6 +384,7 @@ function gameBoot(sid, originalHref, session, withRuntime) {
     return proxyBoot + commonRuntimeBoot +
       '<script>(function(){var s=document.createElement("script");s.src=location.origin+"/__runtime/atg-recommendation-probe.js?v=274";s.defer=false;(document.head||document.documentElement).appendChild(s)})()<\/script>';
   }
+  if (payload.scarabAssistant === false) return proxyBoot;
   const runtimeBoot = commonRuntimeBoot +
     '<script>try{parent.postMessage({__scarabStatus:true,state:"engine-wait"},location.origin)}catch(e){}<\/script>' +
     '<script>(function(){var s=document.createElement("script");s.src=location.origin+"/__runtime/bootstrap-runtime.js";s.defer=true;(document.head||document.documentElement).appendChild(s)})()<\/script>';
@@ -407,7 +408,7 @@ function providerBoot(sid, originalHref, session, withRuntime) {
     'try{var d=Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype,"src");if(d&&d.set&&d.get)Object.defineProperty(HTMLIFrameElement.prototype,"src",{configurable:true,enumerable:d.enumerable,get:d.get,set:function(v){return d.set.call(this,H(v))}})}catch(e){};' +
     'var N=window.WebSocket;window.WebSocket=function(u,p){try{var x=new URL(u,O);if(/^wss?:$/.test(x.protocol)&&allowed(x)){var q=(location.protocol==="https:"?"wss:":"ws:")+"//"+location.host+"/__socket/' + sid + '?url="+encodeURIComponent(x.href);return p?new N(q,p):new N(q)}}catch(e){}return p?new N(u,p):new N(u)};window.WebSocket.prototype=N.prototype;Object.keys(N).forEach(function(k){try{window.WebSocket[k]=N[k]}catch(e){}});["CONNECTING","OPEN","CLOSING","CLOSED"].forEach(function(k){try{Object.defineProperty(window.WebSocket,k,{value:N[k],configurable:true})}catch(e){}});' +
     '})();<\/script>';
-  if (!withRuntime) return boot;
+  if (!withRuntime || session.payload?.scarabAssistant === false) return boot;
   const config = session.payload && session.payload.cfg || {};
   // The lobby and every non-Thor RSG game must load their own native UI,
   // not the Thor-specific runtime or its global input hooks.

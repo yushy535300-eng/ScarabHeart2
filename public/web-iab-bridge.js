@@ -200,7 +200,13 @@
     notifyTrialGameWindow(true);
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
-    var encoded = base64url(payload || {});
+    var launchPayload = payload || {};
+    if (new URLSearchParams(location.search).get('tzScarabTest') === '1') {
+      var setting = document.documentElement.dataset.tzScarabTest;
+      launchPayload = Object.assign({}, launchPayload, {scarabAssistant: setting === 'on'});
+      document.documentElement.dataset.scarabAssistant = setting === 'on' ? 'on' : 'off';
+    }
+    var encoded = base64url(launchPayload);
     try {
       ui.frame.setAttribute('loading', 'eager');
       ui.frame.setAttribute('fetchpriority', 'high');

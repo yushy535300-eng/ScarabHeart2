@@ -33,7 +33,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 </style>
 <main>
 <h1>TZ 浮球控制測試</h1>
-<p>點右下角浮球，輸入由你的後台發放的授權碼。開啟多桌或 AutoTable，再切到另一套，確認只有一套開啟。重新整理可驗證授權是否保留。</p>
+<p>點右下角浮球，輸入由你的後台發放的授權碼。可開啟多桌輔助與聖甲之心。重新整理可驗證授權是否保留。</p>
 <fieldset>
 <legend>模擬所在頁面</legend>
 <select id="page" aria-label="模擬所在頁面">
@@ -41,7 +41,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 </select>
 <button id="reset" type="button">清除本機授權</button>
 </fieldset>
-<p class="note">授權由聖甲之心後端驗證。三套程式的運行狀態為模擬。</p>
+<p class="note">授權由聖甲之心後端驗證。此頁的運行狀態為模擬。</p>
 </main>
 <aside id="panel" aria-label="程式總控" hidden>
 <header><h1 id="controlTitle">聖甲之心程式總控</h1><button id="close" type="button" aria-label="關閉面板">✕</button></header>
@@ -60,8 +60,8 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <p id="pairMessage" class="note" role="status"></p>
 </div>
 <div class="row program-switch"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
-<div class="row program-switch"><div>AutoTable<small id="auto-status"></small></div><button type="button" data-program="auto" aria-label="AutoTable"></button></div>
 <div class="row program-switch"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
+<p class="note" id="scarabTestLink"><a href="https://scarabheart2.onrender.com/?tzScarabTest=1" target="_blank" rel="noopener">開啟聖甲之心測試入口</a></p>
 <p id="mtWaiting" class="note" hidden>請先在 TZ 主頁開啟多桌輔助，再回到 MT 開啟浮球。</p>
 <section id="mtLive" hidden aria-label="原版 MT 多桌輔助">
 <p id="mtOriginalStatus" class="note" role="status" hidden></p>
@@ -82,7 +82,7 @@ let sharedState = null;
 let mtSnapshot;
 let access = null;
 let checking = false;
-const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
+const programIds = {multi:'baccarat-helper',scarab:'scarab-heart'};
 const byId = id => document.getElementById(id);
 const panel = byId('panel');
 const ball = byId('ball');
@@ -119,6 +119,7 @@ function render() {
   license.hidden = active;
   license.style.display = active ? 'none' : '';
   byId('controls').hidden = !active;
+  byId('scarabTestLink').hidden = mt;
   byId('pairControls').hidden = !active || mt || sync;
   byId('sharedControls').hidden = !sync || !link || !active;
   byId('enableShared').hidden = Boolean(sharedState);

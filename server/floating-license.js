@@ -181,8 +181,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       if (action === 'check') return res.json(access);
       if (action === 'pair') {
         const mode = req.body?.mode;
-        const selected = mode === 'multi' && access.programs['baccarat-helper'] ? 'multi'
-          : mode === 'auto' && access.programs.autobac ? 'auto' : null;
+        const selected = mode === 'multi' && access.programs['baccarat-helper'] ? 'multi' : null;
         const code = secret();
         const protectedPayload = protect(JSON.stringify({
           token:value, mode:selected, scarab:req.body?.scarab === true && access.programs['scarab-heart']
@@ -207,7 +206,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
           WHERE pairing_hash=$1 AND session_hash=$2 AND pairing_expiry>NOW() AND paused=false
         `, [hashed,entry.session_hash]);
         if (!result.rowCount) return res.status(401).json({error:'跨頁碼已使用或已過期'});
-        return res.json({...access,...payload});
+        return res.json({...access,...payload,mode:payload.mode === 'multi' ? 'multi' : null});
       }
       const token = secret();
       const result = await pool.query(`

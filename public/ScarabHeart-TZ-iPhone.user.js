@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.7
+// @version      1.0.8
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -9,6 +9,7 @@
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
+// @match        https://scarabheart2.onrender.com/*
 // @run-at       document-start
 // @noframes
 // @grant        GM.getValue
@@ -211,6 +212,30 @@
     (document.head || document.documentElement).append(script);
     script.remove();
   }
+  if (location.origin === origin) {
+    if (location.pathname !== '/' || new URLSearchParams(location.search).get('tzScarabTest') !== '1') return;
+    const updateTestSetting = async () => {
+      const setting = await GM.getValue('scarab-shared-floating-v1', null);
+      let enabled = false;
+      if (setting?.scarab === true && /^[A-Za-z0-9_-]{32}$/.test(setting.token || '')) {
+        const response = await GM.xmlHttpRequest({
+          url: origin + '/api/floating-license/check', method: 'POST',
+          headers: {'Content-Type': 'application/json'}, data: JSON.stringify({token:setting.token}),
+          responseType: 'text', timeout: 12000
+        });
+        enabled = response.status === 200 && JSON.parse(response.responseText).programs?.['scarab-heart'] === true;
+      }
+      document.documentElement.dataset.tzScarabTest = enabled ? 'on' : 'off';
+    };
+    const check = () => void updateTestSetting().catch(() => {
+      document.documentElement.dataset.tzScarabTest = 'off';
+    });
+    if (document.documentElement) check();
+    else document.addEventListener('DOMContentLoaded', check, {once:true});
+    window.addEventListener('pageshow', check);
+    window.addEventListener('focus', check);
+    return;
+  }
   if (document.documentElement) installMtObservation();
   else {
     const observer = new MutationObserver(() => {
@@ -305,7 +330,7 @@
     if (response.status !== 200 || !/^[A-Za-z0-9_-]{32}$/.test(result.token || '')) {
       throw Error(result.error || '無法同步授權');
     }
-    return {token:result.token,mode:result.mode,scarab:result.scarab};
+    return {token:result.token,mode:result.mode==='multi' ? 'multi' : null,scarab:result.scarab};
   }
 
   const toolOrigin = 'https://mt-assistant-web-v3.onrender.com';
@@ -607,7 +632,7 @@
           } else if (data?.type === 'settings') {
             const current = await GM.getValue(storageKey, null);
             if (current?.token) await GM.setValue(storageKey, {
-              token:current.token,mode:['multi','auto'].includes(data.mode) ? data.mode : null,scarab:data.scarab === true
+              token:current.token,mode:data.mode==='multi' ? data.mode : null,scarab:data.scarab === true
             });
           }
         } catch (error) {

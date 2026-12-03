@@ -183,7 +183,7 @@
   }
   function toggleInfo(){var info=root.querySelector('.sh-hint');info.classList.toggle('open');}
   function state(page){
-    currentPage=page;active=page==='game';
+    currentPage=page;active=page==='game'&&document.documentElement.dataset.scarabAssistant!=='off';
     if(page!=='game'){engineState.canSpeed=false;engineState.lastSeen=0;engineState.hint='未識別';lastData=null;}
     render();
   }
