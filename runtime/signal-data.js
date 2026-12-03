@@ -34,7 +34,7 @@ function hadesBoard(w){
   return {board:counts,source:'GameData.currentGameState.group-overlay',candidateCount:25,frames:[]};
  }catch(_){return null;}
 }
-function readBoard(w,list){if(w.__SC_GAME_CODE==='hades')return hadesBoard(w)||{board:null,source:'none',candidateCount:0,frames:[],error:'waiting-hades-final-view'};const live=componentBoard(w,list);if(live)return live;const counts={},frames=new Set(),positions=new Set();let candidateCount=0;
+function readBoard(w,list,visibleOnly=false){if(!visibleOnly&&w.__SC_GAME_CODE==='hades')return hadesBoard(w)||{board:null,source:'none',candidateCount:0,frames:[],error:'waiting-hades-final-view'};const live=visibleOnly?null:componentBoard(w,list);if(live)return live;const counts={},frames=new Set(),positions=new Set();let candidateCount=0;
  for(const n of list){const chain=ancestors(n),path=chain.map(p=>p.name||'').join('/');if(/paytable|pay[_-]?table|help|rules|symbolPool|template/i.test(path))continue;
  const sprite=component(n,w.cc?.Sprite)||component(n,'cc.Sprite');if(!sprite||sprite.enabled===false||n.opacity===0)continue;const frame=sprite.spriteFrame||sprite._spriteFrame,id=symbolId(frame);if(/symbol|reel|roller|column|grid|board/i.test(path)&&frame&&(frame.name||frame._name)&&frames.size<30)frames.add(frame.name||frame._name);if(!id)continue;
  frames.add(frame.name||frame._name);if(!/symbol|reel|roller|column|grid|board/i.test(path))continue;candidateCount++;if(!visibleInMask(n,w))continue;
@@ -42,7 +42,7 @@ function readBoard(w,list){if(w.__SC_GAME_CODE==='hades')return hadesBoard(w)||{
  if(position&&positions.has(position))continue;if(position)positions.add(position);counts[id]=(counts[id]||0)+1;
  }
  if(validBoard(counts))return {board:counts,source:'cocos-visible-sprites',candidateCount,frames:[...frames].slice(0,30)};
- try{const legacy=w.__sethEngine?.readBoard?.();if(validBoard(legacy))return {board:legacy,source:'engine-readBoard',candidateCount,frames:[...frames].slice(0,30)};}catch(_){}
+ if(!visibleOnly)try{const legacy=w.__sethEngine?.readBoard?.();if(validBoard(legacy))return {board:legacy,source:'engine-readBoard',candidateCount,frames:[...frames].slice(0,30)};}catch(_){}
  return {board:null,source:'none',candidateCount,frames:[...frames].slice(0,30),error:Object.values(counts).reduce((a,b)=>a+b,0)>30?'too-many-symbols':'no-symbols'};
 }
 function mappedRoom(id,tables){if(id==null||!Array.isArray(tables))return null;const key=String(id).replace(/^.*_/, '');const matches=tables.filter(t=>String(t.roomId)===key).map(t=>normalizeRoom(t.number)).filter(Boolean);const unique=[...new Set(matches)];return unique.length===1?unique[0]:null;}
@@ -53,7 +53,7 @@ function modelRoom(w){
  }
  const unique=[...new Set(found)];return unique.length===1?unique[0]:null;
 }
-function readRoom(w,list,board){const direct=platformRoom(w,board);if(direct)return {room:direct,source:'PlatformModel.table.number'};let v=null;try{v=normalizeRoom(w.__sethEngine?.seatedNum?.());}catch(_){}if(v)return {room:v,source:'engine-seatedNum'};
+function readRoom(w,list,board,visibleOnly=false){const direct=visibleOnly?null:platformRoom(w,board);if(direct)return {room:direct,source:'PlatformModel.table.number'};let v=null;if(!visibleOnly)try{v=normalizeRoom(w.__sethEngine?.seatedNum?.());}catch(_){}if(v)return {room:v,source:'engine-seatedNum'};
  const candidates=[];
  for(const n of list){const name=String(n.name||''),path=ancestors(n).map(p=>String(p.name||'')).join('/');if(/lobby|machineList|slotTableItem|paytable|help|rules/i.test(path))continue;
  const isButton=/slotTable2Btn|(?:current|seated)(?:Room|Table|Machine)/i.test(path);
@@ -61,6 +61,7 @@ function readRoom(w,list,board){const direct=platformRoom(w,board);if(direct)ret
  if(!isButton&&!isRoomLabel)continue;const r=normalizeRoom(label(n,w));if(r&&(isButton||board))candidates.push(r);
  }
  const unique=[...new Set(candidates)];if(unique.length===1)return {room:unique[0],source:'cocos-room-label'};
+ if(visibleOnly)return {room:null,source:'none'};
  const live=board&&modelRoom(w);if(live)return {room:live,source:'connected-game-room-model'};
  const packet=w.__SCARAB_SIGNAL_PACKET_ROOM;if(board&&packet?.room&&Date.now()-packet.at<120000)return {room:packet.room,source:'current-game-packet'};
  // The old engine only updates seated after it enters its real spin loop.
@@ -143,8 +144,14 @@ async function stopAuto(w){
  return {stopped:false,sent};
 }
 function sample(w){const list=nodes(w),b=readBoard(w,list),r=readRoom(w,list,b.board);return {...b,room:r.room,roomSource:r.source,boardSource:b.source,roomError:r.error||null,nodeCount:list.length,engineReady:!!w.__sethEngine};}
+function sampleVisibleScene(w){
+ const list=nodes(w);
+ const result=readBoard(w,list,true);
+ const room=result.board?readRoom(w,list,result.board,true).room:null;
+ return {room,board:result.board};
+}
 function packetRoom(packet,tables){if(!packet||typeof packet!=='object'||(packet.status!=null&&packet.status!==200))return null;if(!['initial','spin','closeSpin'].includes(packet.eventName))return null;const contexts=[packet,packet.engine,packet.slotTable,packet.engine?.slotTable,packet.currentSlotTable,packet.engine?.currentSlotTable];const values=[];for(const c of contexts){if(!c||typeof c!=='object'||Array.isArray(c))continue;for(const key of ['roomId','slotTableId','currentRoomId','currentSlotTableId']){const n=mappedRoom(c[key],tables);if(n)values.push(n);}for(const key of ['slotTableNumber','machineNumber','tableNumber','roomNumber','roomNo']){const n=normalizeRoom(c[key]);if(n)values.push(n);}}
  const unique=[...new Set(values)];return unique.length===1?unique[0]:null;
 }
-return {normalizeRoom,symbolId,validBoard,sample,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
+return {normalizeRoom,symbolId,validBoard,sample,sampleVisibleScene,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
 });

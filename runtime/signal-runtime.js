@@ -127,7 +127,7 @@ function freeRegions(){const bounds=layoutBounds();let regions=[bounds];
  }return regions;
 }
 function fits(position,width,height){const b=layoutBounds();return position.left>=b.left&&position.top>=b.top&&position.left+width<=b.right&&position.top+height<=b.bottom&&!layoutObstacles().some(r=>position.left<r.right+10&&position.left+width>r.left-10&&position.top<r.bottom+10&&position.top+height>r.top-10);}
-function placeMini(preferSaved=true){const anchor=document.getElementById('scPanel')?.getBoundingClientRect();if(!anchor)return;
+function placeMini(preferSaved=true){const anchor=document.getElementById('scPanel')?.getBoundingClientRect();if(!anchor){if(window.__SCARAB_VISIBLE_SIGNAL)miniPlaced=true;return;}
  const mini=q('.mini'),{width,height}=miniSize();mini.style.transform='';
  const below={left:Math.max(12,Math.min(anchor.left,innerWidth-width-12)),top:innerWidth>900&&innerHeight>500?Math.max(anchor.bottom+10,innerHeight-height-20):anchor.bottom+10};
  let position=preferSaved&&miniPosition&&fits(miniPosition,width,height)?miniPosition:null;
@@ -157,7 +157,7 @@ window.addEventListener('resize',()=>{if(!q('.shell').hidden)placeFull();else{mi
 q('.close').onclick=()=>show('mini');q('.minimize').onclick=()=>show('mini');q('.expand').onclick=()=>show('full');q('.mini').onclick=e=>{if(e.target.closest('button')||Date.now()-lastDragAt<300)return;show('full');};
 q('.toggle').onclick=()=>{enabled=!enabled;board=null;q('.toggle').textContent=enabled?'開啟 ●':'關閉 ○';q('.toggle').setAttribute('aria-pressed',String(enabled));render();};
 all('.head').forEach(el=>{let drag=null;el.onpointerdown=e=>{if(e.target.closest('button'))return;const r=host.getBoundingClientRect();layoutDragging=true;drag={x:e.clientX,y:e.clientY,left:r.left,top:r.top};el.setPointerCapture(e.pointerId);};el.onpointermove=e=>{if(!drag)return;if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)>5)lastDragAt=Date.now();const size=mode==='mini'?miniSize():{width:q('.shell').getBoundingClientRect().width||host.offsetWidth,height:q('.shell').getBoundingClientRect().height||50};const position=clampPosition({left:drag.left+e.clientX-drag.x,top:drag.top+e.clientY-drag.y},size.width,size.height);host.style.left=position.left+'px';host.style.top=position.top+'px';if(mode==='mini'){miniDragged=true;miniPlaced=true;miniPosition={left:parseFloat(host.style.left),top:parseFloat(host.style.top)};}};el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{if(!drag)return;drag=null;layoutDragging=false;reconcileLayout();};});
-function icons(){all('.symbols').forEach(box=>{box.replaceChildren();if(!rule)return;rule.symbols.forEach(s=>{const item=document.createElement('div');item.className='symbol';const img=document.createElement('img');img.src=location.origin+s.asset;img.alt=s.name;const count=document.createElement('div');count.className='count';count.textContent='×'+s.count;item.append(img,count);if(!box.closest('.mini')){const cur=document.createElement('div');cur.className='current';cur.dataset.symbol=s.id;cur.textContent='本盤 —';item.append(cur);}box.append(item);});});}
+function icons(){all('.symbols').forEach(box=>{box.replaceChildren();if(!rule)return;rule.symbols.forEach(s=>{const item=document.createElement('div');item.className='symbol';const img=document.createElement('img');img.src=(window.__SCARAB_VISIBLE_SIGNAL?.assetOrigin||location.origin)+s.asset;img.alt=s.name;const count=document.createElement('div');count.className='count';count.textContent='×'+s.count;item.append(img,count);if(!box.closest('.mini')){const cur=document.createElement('div');cur.className='current';cur.dataset.symbol=s.id;cur.textContent='本盤 —';item.append(cur);}box.append(item);});});}
 function render(){const diag=window.__SCARAB_SIGNAL_DIAG;const state=q('.read-state');if(state)state.textContent='房號：'+(room||'尚未取得')+'｜盤面：'+(diag?.board?Object.values(diag.board).reduce((a,b)=>a+b,0)+' 個圖形':'尚未取得')+'｜房間訊號：'+(rule?'已取得':'尚未取得');const usable=enabled&&!round.freeGame&&board&&rule;const played=entryCaptured&&round.spinId&&round.spinId!==entrySpinId;const hit=usable&&!pendingRotation&&played&&round.settled&&rule.symbols.every(s=>(board[s.id]||0)>=s.count);const status=!enabled?'已暫停偵測':round.freeGame?'免費遊戲中，暫停偵測':!room?(window.__SCARAB_SIGNAL_DIAG?.board?'已讀到盤面，等待房號':'等待房間資料'):!usable?(window.__SCARAB_SIGNAL_API_ERROR?'訊號載入失敗，稍後重試':'等待盤面資料'):!played?'完成一轉後開始比對':!round.settled?'盤面更新中':hit?'本盤符合訊號':'本轉未符合訊號條件';q('.mini-status').textContent=round.freeGame?status:usable?status:(!enabled?'已暫停偵測':'');all('.detect-text').forEach(el=>el.textContent=enabled?(round.freeGame?'免遊暫停':'偵測中'):'已關閉');all('.detect-dot').forEach(el=>el.classList.toggle('off',!enabled||!!round.freeGame));all('.score').forEach(el=>el.textContent=rule&&strength!==null?strength+'%':'—');q('.fill').style.width=(rule?strength||0:0)+'%';all('[data-symbol]').forEach(el=>el.textContent=(usable&&!round.settled?'上盤 ':'本盤 ')+(usable?board[el.dataset.symbol]||0:'—'));button.style.boxShadow=hit?'0 0 14px #42dae8':'';q('.mini').classList.toggle('hit',!!hit);
 if(hit&&round.settled&&round.spinId&&!seen.has(room+':'+round.spinId)){seen.add(room+':'+round.spinId);if(seen.size>100)seen.delete(seen.values().next().value);notified=spin;const reason='本盤 '+rule.symbols.map(s=>`${board[s.id]||0} 個${s.name}`).join('＋');history.unshift(new Date().toLocaleTimeString('zh-TW',{hour12:false})+'　'+reason);history=history.slice(0,8);q('.logs').replaceChildren(...history.map(t=>{const el=document.createElement('div');el.textContent=t;return el;}));notify(reason,{...board});}}
 async function notify(reason,counts){
@@ -165,7 +165,7 @@ async function notify(reason,counts){
  const title=document.createElement('h3');title.textContent='推薦訊號已符合';title.style.margin='0 0 10px';
  const subtitle=document.createElement('p');subtitle.textContent=(rule.gameName||'')+' · '+room.padStart(3,'0')+' 號房';
  const symbols=document.createElement('div');symbols.className='symbols';
- rule.symbols.forEach(s=>{const item=document.createElement('div');item.className='symbol';const img=document.createElement('img');img.src=location.origin+s.asset;img.alt=s.name;const text=document.createElement('div');text.textContent='×'+(counts[s.id]||0);text.className='count';item.append(img,text);symbols.append(item);});
+ rule.symbols.forEach(s=>{const item=document.createElement('div');item.className='symbol';const img=document.createElement('img');img.src=(window.__SCARAB_VISIBLE_SIGNAL?.assetOrigin||location.origin)+s.asset;img.alt=s.name;const text=document.createElement('div');text.textContent='×'+(counts[s.id]||0);text.className='count';item.append(img,text);symbols.append(item);});
  const status=document.createElement('p');status.textContent='正在確認停轉…';status.className='stop-state';
  const note=document.createElement('p');note.textContent='訊號強度不代表中獎率或爆分保證';note.className='note';
  const actions=document.createElement('div');actions.className='row';const close=document.createElement('button');close.className='alert-close';close.textContent='關閉';close.onclick=closeAlert;actions.append(close);const heading=document.createElement('div');heading.className='alert-heading';const logo=document.createElement('img');logo.className='brand-logo';logo.src=location.origin+'/media/scarab-logo.webp';logo.alt='聖甲之心';heading.append(logo,title);box.append(heading,subtitle,symbols,status,note,actions);box.hidden=false;lockAlert();close.focus();
@@ -206,6 +206,46 @@ function hookDispatch(){if(wrappedDispatch&&window.dispatch===wrappedDispatch)re
  if(event===finalEvent){try{tick(true);}catch(error){window.__SCARAB_SIGNAL_EVENT_ERROR=String(error);}}
  return original.apply(this,arguments);
  };window.dispatch=wrappedDispatch;}
+const visibleSignal=window.__SCARAB_VISIBLE_SIGNAL;
+if(visibleSignal){
+ all('.brand-logo').forEach(img=>img.src=visibleSignal.assetOrigin+'/media/scarab-logo.webp');
+ let visibleRequest=0;
+ const refreshVisible=async()=>{
+  const sample=window.__SCARAB_SIGNAL_DATA.sampleVisibleScene(window);
+  if(!sample.room){
+   visibleRequest++;room='';board=null;rule=null;strength=null;host.remove();
+   return;
+  }
+  window.__SCARAB_SIGNAL_DIAG=sample;
+  if(!host.isConnected)show('mini');
+  if(room!==sample.room){
+   visibleRequest++;room=sample.room;rule=null;board=null;strength=null;
+   lastFetch=0;icons();
+   all('.room').forEach(el=>el.textContent=room.padStart(3,'0')+' 號房');
+  }
+  board=sample.board;
+  renderVisible();
+  if(Date.now()-lastFetch<3000)return;
+  lastFetch=Date.now();
+  const id=++visibleRequest;
+  try{
+   const result=await visibleSignal.loadRule(game,room);
+   if(id!==visibleRequest)return;
+   rule=result;
+   strength=Number.isFinite(result?.strength)?result.strength:null;
+   icons();renderVisible();
+  }catch(_){}
+ };
+ function renderVisible(){
+  render();
+  q('.mini-status').textContent=enabled?(rule?'已讀取盤面':'載入房間訊號中'):'已暫停偵測';
+  all('[data-symbol]').forEach(el=>el.textContent=enabled&&board?'盤面 '+(board[el.dataset.symbol]||0):'—');
+ }
+ const timer=setInterval(refreshVisible,500);
+ window.addEventListener('pagehide',()=>{clearInterval(timer);visibleRequest++;host.remove();},{once:true});
+ void refreshVisible();
+ return;
+}
 const freeWatcher=window.__SCARAB_SIGNAL_DATA.watchFreeFinish?.(window,freeFinished);
 // Symbol landing and cascade callbacks are intermediate boards, never match here.
 const boardWatcher=null;

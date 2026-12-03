@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.10
+// @version      1.0.11
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -10,6 +10,7 @@
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
 // @match        https://scarabheart2.onrender.com/*
+// @match        https://play.godeebxp.com/egames/*/game/*
 // @run-at       document-start
 // @noframes
 // @grant        GM.getValue
@@ -211,6 +212,59 @@
     script.textContent = '('+observeMt.toString()+')('+JSON.stringify(feedEvent)+');';
     (document.head || document.documentElement).append(script);
     script.remove();
+  }
+  if (location.hostname === 'play.godeebxp.com') {
+    if (!/^\/egames\/[a-f0-9]{40}\/game\/$/i.test(location.pathname)) return;
+    if (new URLSearchParams(location.search).get('gn') !== 'golden-seth') return;
+    const start = async () => {
+      const setting = await GM.getValue('scarab-shared-floating-v1', null);
+      if (setting?.scarab !== true || !/^[A-Za-z0-9_-]{32}$/.test(setting.token || '')) return;
+      const reply = await GM.xmlHttpRequest({
+        url: origin+'/api/floating-license/check',method:'POST',
+        headers:{'Content-Type':'application/json'},data:JSON.stringify({token:setting.token}),
+        responseType:'text',timeout:12000
+      });
+      if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['scarab-heart'] !== true) return;
+      const bridge = crypto.randomUUID();
+      let lastSignalRequest = 0;
+      document.addEventListener(bridge, async event => {
+        const room = String(event.detail || '');
+        const now = Date.now();
+        if (!/^[1-9][0-9]{0,5}$/.test(room) || now-lastSignalRequest<500) return;
+        lastSignalRequest = now;
+        try {
+          const answer = await GM.xmlHttpRequest({url:origin+'/api/signals?game=golden-seth&room='+room,
+            method:'GET',responseType:'text',timeout:8000});
+          const rule = answer.status === 200 ? JSON.parse(answer.responseText) : null;
+          document.dispatchEvent(new CustomEvent(bridge+':rule:'+room,{detail:JSON.stringify(rule)}));
+        } catch {
+          document.dispatchEvent(new CustomEvent(bridge+':rule:'+room,{detail:'null'}));
+        }
+      });
+      const scripts = await Promise.all(['signal-data','signal-runtime'].map(async name => {
+        const response = await GM.xmlHttpRequest({url:origin+'/__runtime/'+name+'.js',method:'GET',
+          responseType:'text',timeout:12000});
+        if (response.status !== 200) throw Error('訊號模組載入失敗');
+        return response.responseText;
+      }));
+      const setup = (eventName, assetOrigin) => {
+        window.__SC_GAME_CODE = 'golden-seth';
+        window.__SCARAB_VISIBLE_SIGNAL = {assetOrigin,loadRule:(_game,room)=>new Promise(resolve=>{
+          const replyName=eventName+':rule:'+room;
+          const finish=event=>{clearTimeout(timer);document.removeEventListener(replyName,finish);resolve(event?JSON.parse(event.detail):null);};
+          const timer=setTimeout(finish,9000);
+          document.addEventListener(replyName,finish,{once:true});
+          document.dispatchEvent(new CustomEvent(eventName,{detail:room}));
+        })};
+      };
+      const script = document.createElement('script');
+      script.textContent='('+setup.toString()+')('+JSON.stringify(bridge)+','+JSON.stringify(origin)+');\n'+scripts.join('\n');
+      document.documentElement.append(script);
+      script.remove();
+    };
+    const run=()=>void start().catch(()=>{});
+    if(document.body)run();else document.addEventListener('DOMContentLoaded',run,{once:true});
+    return;
   }
   if (location.origin === origin) {
     if (location.pathname !== '/' || new URLSearchParams(location.search).get('tzScarabTest') !== '1') return;

@@ -9,6 +9,10 @@ let scene=node('Canvas',{},[node('slotTable2Btn',{},[node('content',{},[node('ro
 let sample=data.sample(world(scene,{seatedNum:()=>null}));assert.equal(sample.room,'22');assert.equal(sample.board.symbol_01,2);assert.equal(sample.board.symbol_02,1);assert.equal(sample.roomSource,'cocos-room-label');
 // Hidden templates and paytable symbols must not inflate the visible board.
 scene.children.push(node('paytable',{},[sprite('01')]),node('reels',{},[sprite('01')],false));assert.equal(data.sample(world(scene)).board.symbol_01,2);
+const visibleWorld=world(scene,{seatedNum:()=>99,readBoard:()=>({symbol_09:1})});
+visibleWorld.System={get(){throw new Error('Rendered scene cannot consult game models');}};
+assert.deepEqual(data.sampleVisibleScene(visibleWorld),{room:'22',board:{symbol_01:2,symbol_02:1}});
+assert.deepEqual(data.sampleVisibleScene(world(node('lobby'),{seatedNum:()=>99})),{room:null,board:null});
 // A launch target alone is insufficient evidence that the player is seated.
 assert.equal(data.sample(world(node('lobby'),{selectedNum:()=>22})).room,null);
 const w=world(node('Canvas',{},[node('reels',{},[sprite('01')])]));w.__SCARAB_SIGNAL_PACKET_ROOM={room:'22',at:Date.now()};assert.equal(data.sample(w).room,'22');
