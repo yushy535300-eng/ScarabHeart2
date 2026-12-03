@@ -25,7 +25,7 @@ body.mt-game #panel #close{display:block}
 body.mt-game #license,body.mt-game #controls{padding:0 9px 12px}
 body.mt-game .program-switch,body.mt-game #expiry,body.mt-game #pairControls,body.mt-game #sharedControls{display:none}
 body.mt-game.original-open #panel>header{display:none}
-body.mt-game.original-open,body.mt-game.original-open #panel{background:transparent}
+html.mt-embedded,body.mt-game.original-open,body.mt-game.original-open #panel{background:transparent}
 body.mt-game.original-open #controls{padding:0}
 body.mt-game.original-open #mtLive{margin:0;padding:0}
 #mtOriginalFrame{display:block;width:100%;height:230px;border:0;background:transparent}
@@ -75,6 +75,7 @@ const key = 'tz-floating-license-v1';
 const params = new URLSearchParams(location.search);
 const embedded = params.get('embed') === '1' && window.parent !== window;
 const mt = embedded && params.get('site') === 'mt';
+const direct = mt && params.get('direct') === '1';
 const sync = embedded && params.get('sync') === '1';
 let link;
 let sharedState = null;
@@ -159,6 +160,10 @@ function renderMt(){
       window.parent.postMessage({type:'scarab-floating-tools-off'},'*');
       window.parent.postMessage({type:'scarab-floating-size',height:310},'*');
     }
+    return;
+  }
+  if(direct){
+    window.parent.postMessage({type:'scarab-floating-main'},'*');
     return;
   }
   if(originalMtFrame)return;
@@ -332,7 +337,7 @@ addEventListener('storage', event => { if (event.key === key || event.key === nu
 addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { togglePanel(false); ball.focus(); } });
 if (embedded) {
   document.body.classList.add('embedded');
-  if(mt){document.body.classList.add('mt-game');byId('controlTitle').textContent='MATRIX ASSIST';}
+  if(mt){document.documentElement.classList.add('mt-embedded');document.body.classList.add('mt-game');byId('controlTitle').textContent='MATRIX ASSIST';}
   togglePanel(true);
   const parentOrigin = (() => {
     try { return new URL(document.referrer).origin; } catch { return ''; }

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.9.0
+// @version      1.0.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -285,6 +285,8 @@
   const toolOrigin = 'https://mt-assistant-web-v3.onrender.com';
   const tools = new Map();
   let selectedMtTable = '';
+  let mainAuthorized = false;
+  let mainPosition;
   function sendToolData(item) {
     item.frame.contentWindow.postMessage({
       type:'scarab-mt-live',snapshot:mtSnapshot??{tables:[]},selectedTable:selectedMtTable
@@ -296,7 +298,13 @@
     item.frame.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
   }
   function removeTool(tool) {
-    tools.get(tool)?.frame.remove();
+    const target=tools.get(tool)?.frame;
+    if(tool==='main'&&target){
+      const rect=target.getBoundingClientRect();
+      mainPosition={left:rect.left,top:rect.top};
+      button.setAttribute('aria-expanded','false');
+    }
+    target?.remove();
     tools.delete(tool);
     if(!tools.size&&panel.hidden)open(false);
   }
@@ -304,18 +312,23 @@
     if(tools.has(tool)){removeTool(tool);return;}
     const child=document.createElement('iframe');
     child.className='mt-tool';
-    child.title=tool==='cards'?'V38 四式算牌':'終值奇偶模型';
+    child.title=tool==='main'?'MATRIX ASSIST':tool==='cards'?'V38 四式算牌':'終值奇偶模型';
     child.referrerPolicy='no-referrer';
     child.setAttribute('sandbox','allow-scripts allow-same-origin');
-    const width=tool==='cards'?340:300;
+    const width=tool==='main'?Math.min(520,window.innerWidth-20):tool==='cards'?340:300;
     child.style.width=width+'px';
     child.style.height='220px';
     child.style.zIndex=String(2+tools.size);
-    child.src=toolOrigin+'/?scarabFloating=1&scarabTool='+tool+'&scarabHost='+encodeURIComponent(location.origin);
+    child.src=toolOrigin+'/?scarabFloating=1&scarabHost='+encodeURIComponent(location.origin)+
+      (tool==='main'?'':'&scarabTool='+tool);
     const item={frame:child,ready:false};
     tools.set(tool,item);
     shadow.append(child);
-    placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
+    if(tool==='main'){
+      panel.hidden=true;
+      button.setAttribute('aria-expanded','true');
+      placeTool(item,mainPosition?.left??window.innerWidth-width-10,mainPosition?.top??window.innerHeight-330);
+    }else placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
   }
   function handleToolMessage(event) {
     if(event.origin!==toolOrigin)return false;
@@ -333,6 +346,14 @@
       const rect=item.frame.getBoundingClientRect();
       placeTool(item,rect.left+data.dx,rect.top+data.dy);
       for(const other of tools.values())other.frame.style.zIndex=other===item?'4':'2';
+    }else if(tool==='main'&&data?.type==='scarab-mt-original-sync'){
+      sendToolData(item);
+    }else if(tool==='main'&&data?.type==='scarab-mt-original-tool'&&['cards','parity'].includes(data.tool)){
+      toggleTool(data.tool);
+    }else if(tool==='main'&&data?.type==='scarab-mt-original-table'){
+      const table=data.tableId;
+      if(typeof table==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table))selectedMtTable=table;
+      for(const child of tools.values())if(child!==item&&child.ready)sendToolData(child);
     }else if(data?.type==='scarab-mt-original-close'){
       removeTool(tool);
     }
@@ -361,7 +382,7 @@
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
-      (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&loaded=' + Date.now();
+      (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(isMt?'1':'0')+'&loaded=' + Date.now();
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';
@@ -385,7 +406,13 @@
     if(isMt&&event.data?.type==='scarab-floating-tool'&&['cards','parity'].includes(event.data.tool)){
       toggleTool(event.data.tool);return;
     }
+    if(isMt&&event.data?.type==='scarab-floating-main'){
+      mainAuthorized=true;
+      if(!tools.has('main')&&!panel.hidden)toggleTool('main');
+      return;
+    }
     if(isMt&&event.data?.type==='scarab-floating-tools-off'){
+      mainAuthorized=false;
       for(const tool of [...tools.keys()])removeTool(tool);
       return;
     }
@@ -444,6 +471,8 @@
     }
   });
   button.addEventListener('click', () => {
+    if(isMt&&tools.has('main')){removeTool('main');return;}
+    if(isMt&&frame&&mainAuthorized){toggleTool('main');return;}
     if (!frame) status.hidden = false;
     open(panel.hidden);
   });
