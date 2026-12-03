@@ -801,6 +801,13 @@ app.all('/slotFramework/*', express.raw({ type: '*/*', limit: '256kb' }), async 
   }
 });
 
+app.get('/tz-floating-control-test.html', (req, res) => {
+  res.set('Content-Security-Policy', "frame-ancestors 'self' https://tz6868.com https://*.tz6868.com");
+  res.sendFile(path.join(publicDir, 'tz-floating-control-test.html'));
+});
+app.get('/ScarabHeart-TZ-iPhone.user.js', (_req, res) => {
+  res.sendFile(path.join(publicDir, 'ScarabHeart-TZ-iPhone.user.js'));
+});
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   // A provider cookie belongs to embedded game requests, never the app entry.

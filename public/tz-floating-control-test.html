@@ -13,6 +13,8 @@ button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-vi
 #ball{position:fixed;right:20px;bottom:max(22px,env(safe-area-inset-bottom));width:61px;height:61px;border-radius:50%;font-size:24px;background:#efc677;color:#211708;border:0;box-shadow:0 5px 24px #0008}
 #panel{position:fixed;right:20px;bottom:98px;width:min(360px,calc(100vw - 40px));max-height:calc(100dvh - 118px);overflow:auto;background:#151d2b;border:1px solid #544a3b;border-radius:17px;padding:18px;box-shadow:0 14px 42px #0009}
 header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row{border-top:1px solid #343b4b;padding:12px 0}.row button[aria-pressed=true]{background:#efc677;color:#211708}
+body.embedded main,body.embedded #ball,body.embedded #close{display:none}
+body.embedded #panel{position:static;width:100%;max-height:none;border:0;border-radius:0;box-shadow:none}
 small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{display:grid;gap:8px;margin-top:12px}.error{color:#ffabab;min-height:1.4em}
 </style>
 <main>
@@ -46,6 +48,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <script>
 'use strict';
 const key = 'tz-floating-license-v1';
+const embedded = new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window;
 let access = null;
 let checking = false;
 const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
@@ -57,13 +60,14 @@ const license = byId('license');
 const error = byId('error');
 const buttons = Array.from(document.querySelectorAll('[data-program]'));
 let fallback = {};
+let persistent = true;
 function read() {
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
-  catch { return fallback; }
+  catch { persistent = false; return fallback; }
 }
 function save(state) {
   fallback = state;
-  try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+  try { localStorage.setItem(key, JSON.stringify(state)); } catch { persistent = false; }
 }
 function authorized(state) {
   return Boolean(state.token && access && new Date(access.expiresAt).getTime() > Date.now());
@@ -78,7 +82,8 @@ function render() {
   license.style.display = active ? 'none' : '';
   byId('controls').hidden = !active;
   if (!active) return;
-  byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW');
+  byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW') +
+    (persistent ? '' : '。瀏覽器限制內嵌儲存，本次授權無法跨次保留。');
   for (const button of buttons) {
     const program = button.dataset.program;
     const allowed = access.programs[programIds[program]] === true;
@@ -87,7 +92,7 @@ function render() {
     const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
     button.textContent = enabled ? '已開啟' : '已關閉';
     button.setAttribute('aria-pressed', String(enabled));
-    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : compatible ? '運行中（模擬）' : '待命';
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? '已選擇，待接入程式' : compatible ? '運行中（模擬）' : '待命';
   }
 }
 function togglePanel(open) {
@@ -151,6 +156,15 @@ byId('reset').addEventListener('click', () => { save({}); access = null; error.t
 page.addEventListener('change', render);
 addEventListener('storage', event => { if (event.key === key || event.key === null) { access = null; render(); void check(); } });
 addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { togglePanel(false); ball.focus(); } });
+if (embedded) {
+  document.body.classList.add('embedded');
+  togglePanel(true);
+  const parentOrigin = (() => {
+    try { return new URL(document.referrer).origin; } catch { return ''; }
+  })();
+  // Content Security Policy restricts embedding the panel to the TZ domain.
+  window.parent.postMessage({type:'scarab-floating-ready'}, parentOrigin || '*');
+}
 render();
 void check();
 setInterval(check, 30000);
