@@ -163,7 +163,35 @@
     if(box) box.classList.add('hide');
   }
 
-  function openInApp(raw, payload) {
+  function readTzScarabSetting() {
+    var root = document.documentElement;
+    return new Promise(function (resolve) {
+      var observer = new MutationObserver(read);
+      var timer = setTimeout(function () { finish(root.dataset.tzScarabTest || 'missing'); }, 14000);
+      function finish(value) { clearTimeout(timer); observer.disconnect(); resolve(value); }
+      function read() {
+        var state = root.dataset.tzScarabTest;
+        if (state && state !== 'pending') finish(state);
+      }
+      observer.observe(root, {attributes: true, attributeFilter: ['data-tz-scarab-test']});
+      read();
+    });
+  }
+
+  async function openInApp(raw, payload) {
+    var launchPayload = payload || {};
+    if (new URLSearchParams(location.search).get('tzScarabTest') === '1') {
+      var setting = await readTzScarabSetting();
+      if (setting !== 'on' && setting !== 'off') {
+        throw new Error({
+          missing: '找不到 TZ iPhone 腳本，請更新至 1.0.9 並允許在此網站執行。',
+          unpaired: '此 Safari 尚未讀到 TZ 共用授權，請回 TZ 浮球確認共用授權。',
+          denied: '目前授權未開通聖甲之心或已失效。'
+        }[setting] || 'TZ 共用授權確認逾時，請重新整理測試入口。');
+      }
+      launchPayload = Object.assign({}, launchPayload, {scarabAssistant: setting === 'on'});
+      document.documentElement.dataset.scarabAssistant = setting;
+    }
     var kind = String(payload && payload.kind || 'atg');
     currentKind = kind;
     rsgSessionId = '';
@@ -200,12 +228,6 @@
     notifyTrialGameWindow(true);
     document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
-    var launchPayload = payload || {};
-    if (new URLSearchParams(location.search).get('tzScarabTest') === '1') {
-      var setting = document.documentElement.dataset.tzScarabTest;
-      launchPayload = Object.assign({}, launchPayload, {scarabAssistant: setting === 'on'});
-      document.documentElement.dataset.scarabAssistant = setting === 'on' ? 'on' : 'off';
-    }
     var encoded = base64url(launchPayload);
     try {
       ui.frame.setAttribute('loading', 'eager');

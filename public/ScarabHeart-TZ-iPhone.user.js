@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.8
+// @version      1.0.9
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -214,23 +214,29 @@
   }
   if (location.origin === origin) {
     if (location.pathname !== '/' || new URLSearchParams(location.search).get('tzScarabTest') !== '1') return;
-    const updateTestSetting = async () => {
-      const setting = await GM.getValue('scarab-shared-floating-v1', null);
-      let enabled = false;
-      if (setting?.scarab === true && /^[A-Za-z0-9_-]{32}$/.test(setting.token || '')) {
-        const response = await GM.xmlHttpRequest({
-          url: origin + '/api/floating-license/check', method: 'POST',
-          headers: {'Content-Type': 'application/json'}, data: JSON.stringify({token:setting.token}),
-          responseType: 'text', timeout: 12000
-        });
-        enabled = response.status === 200 && JSON.parse(response.responseText).programs?.['scarab-heart'] === true;
+    let checkId = 0;
+    const check = async () => {
+      const id = ++checkId;
+      const status = document.documentElement.dataset;
+      status.tzScarabTest = 'pending';
+      try {
+        const setting = await GM.getValue('scarab-shared-floating-v1', null);
+        let result = 'unpaired';
+        if (/^[A-Za-z0-9_-]{32}$/.test(setting?.token || '')) {
+          const response = await GM.xmlHttpRequest({
+            url: origin + '/api/floating-license/check', method: 'POST',
+            headers: {'Content-Type': 'application/json'}, data: JSON.stringify({token:setting.token}),
+            responseType: 'text', timeout: 12000
+          });
+          const allowed = response.status === 200 && JSON.parse(response.responseText).programs?.['scarab-heart'] === true;
+          result = allowed ? (setting.scarab === true ? 'on' : 'off') : 'denied';
+        }
+        if (id === checkId) status.tzScarabTest = result;
+      } catch {
+        if (id === checkId) status.tzScarabTest = 'error';
       }
-      document.documentElement.dataset.tzScarabTest = enabled ? 'on' : 'off';
     };
-    const check = () => void updateTestSetting().catch(() => {
-      document.documentElement.dataset.tzScarabTest = 'off';
-    });
-    if (document.documentElement) check();
+    if (document.documentElement) void check();
     else document.addEventListener('DOMContentLoaded', check, {once:true});
     window.addEventListener('pageshow', check);
     window.addEventListener('focus', check);
