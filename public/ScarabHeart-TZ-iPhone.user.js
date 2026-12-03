@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.8.0
+// @version      0.9.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -33,6 +33,7 @@
       if (!Array.isArray(snapshot.tables)) return;
       mtSnapshot = snapshot;
       link?.postMessage({type:'mt-snapshot',snapshot});
+      for (const item of tools.values()) if (item.ready) sendToolData(item);
       updateMtOrb();
     } catch {}
   });
@@ -225,12 +226,14 @@
     #toggle .connection{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;
       border:1px solid #fff;background:#788C9B}
     #toggle[data-live="true"] .connection{background:#36C46B}
-    section.mt{background:#061019;border-color:#416C88;border-radius:9px}
+    section.mt{height:min(240px,calc(100dvh - 110px));background:transparent;border:0;border-radius:9px;box-shadow:none}
     section{position:absolute;right:16px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 75px));
       width:min(360px,calc(100vw - 32px));height:min(430px,calc(100dvh - 110px));
       pointer-events:auto;background:#151d2b;border:1px solid #766342;border-radius:14px;
       overflow:hidden;box-shadow:0 12px 35px #0008}
     iframe{display:block;width:100%;height:100%;border:0}
+    iframe.mt-tool{position:absolute;pointer-events:auto;max-width:calc(100vw - 16px);
+      max-height:calc(100dvh - 20px);background:transparent;border:0}
     #status{position:absolute;left:12px;right:12px;top:9px;color:#f5eee0;font:14px system-ui;
       background:#151d2b;margin:0;padding:8px}
     [hidden]{display:none!important}
@@ -279,10 +282,68 @@
     return {token:result.token,mode:result.mode,scarab:result.scarab};
   }
 
+  const toolOrigin = 'https://mt-assistant-web-v3.onrender.com';
+  const tools = new Map();
+  let selectedMtTable = '';
+  function sendToolData(item) {
+    item.frame.contentWindow.postMessage({
+      type:'scarab-mt-live',snapshot:mtSnapshot??{tables:[]},selectedTable:selectedMtTable
+    },toolOrigin);
+  }
+  function placeTool(item,left,top) {
+    const rect=item.frame.getBoundingClientRect();
+    item.frame.style.left=Math.round(Math.max(0,Math.min(window.innerWidth-rect.width,left)))+'px';
+    item.frame.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
+  }
+  function removeTool(tool) {
+    tools.get(tool)?.frame.remove();
+    tools.delete(tool);
+    if(!tools.size&&panel.hidden)open(false);
+  }
+  function toggleTool(tool) {
+    if(tools.has(tool)){removeTool(tool);return;}
+    const child=document.createElement('iframe');
+    child.className='mt-tool';
+    child.title=tool==='cards'?'V38 四式算牌':'終值奇偶模型';
+    child.referrerPolicy='no-referrer';
+    child.setAttribute('sandbox','allow-scripts allow-same-origin');
+    const width=tool==='cards'?340:300;
+    child.style.width=width+'px';
+    child.style.height='220px';
+    child.style.zIndex=String(2+tools.size);
+    child.src=toolOrigin+'/?scarabFloating=1&scarabTool='+tool+'&scarabHost='+encodeURIComponent(location.origin);
+    const item={frame:child,ready:false};
+    tools.set(tool,item);
+    shadow.append(child);
+    placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
+  }
+  function handleToolMessage(event) {
+    if(event.origin!==toolOrigin)return false;
+    const found=[...tools.entries()].find(([,item])=>item.frame.contentWindow===event.source);
+    if(!found)return false;
+    const [tool,item]=found, data=event.data;
+    if(data?.type==='scarab-mt-original-ready'){
+      item.ready=true;
+      sendToolData(item);
+    }else if(data?.type==='scarab-mt-original-size'&&Number.isFinite(data.height)&&data.height>0){
+      const rect=item.frame.getBoundingClientRect();
+      item.frame.style.height=Math.min(620,Math.ceil(data.height))+'px';
+      placeTool(item,rect.left,rect.top);
+    }else if(data?.type==='scarab-mt-original-drag'&&Number.isFinite(data.dx)&&Number.isFinite(data.dy)){
+      const rect=item.frame.getBoundingClientRect();
+      placeTool(item,rect.left+data.dx,rect.top+data.dy);
+      for(const other of tools.values())other.frame.style.zIndex=other===item?'4':'2';
+    }else if(data?.type==='scarab-mt-original-close'){
+      removeTool(tool);
+    }
+    return true;
+  }
+
   function open(value) {
     panel.hidden = !value;
     button.setAttribute('aria-expanded', String(value));
     if (!value) {
+      if (isMt && tools.size && frame) return;
       clearTimeout(timeout);
       link?.close();
       link = undefined;
@@ -291,6 +352,7 @@
       return;
     }
     if (frame) return;
+    if (isMt) panel.style.removeProperty('height');
     status.hidden = false;
     status.textContent = '正在載入程式總控…';
     frame = document.createElement('iframe');
@@ -309,10 +371,32 @@
   }
 
   window.addEventListener('message', async event => {
+    if (isMt&&handleToolMessage(event))return;
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
     if (event.data?.type === 'scarab-floating-close') { open(false);return; }
+    if(isMt&&event.data?.type==='scarab-floating-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
+      const rect=panel.getBoundingClientRect();
+      panel.style.left=Math.max(0,Math.min(window.innerWidth-rect.width,rect.left+event.data.dx))+'px';
+      panel.style.top=Math.max(0,Math.min(window.innerHeight-rect.height,rect.top+event.data.dy))+'px';
+      panel.style.right='auto';
+      panel.style.bottom='auto';
+      return;
+    }
+    if(isMt&&event.data?.type==='scarab-floating-tool'&&['cards','parity'].includes(event.data.tool)){
+      toggleTool(event.data.tool);return;
+    }
+    if(isMt&&event.data?.type==='scarab-floating-tools-off'){
+      for(const tool of [...tools.keys()])removeTool(tool);
+      return;
+    }
+    if(isMt&&event.data?.type==='scarab-floating-table'){
+      const table=event.data.tableId;
+      if(typeof table==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table))selectedMtTable=table;
+      for(const item of tools.values())if(item.ready)sendToolData(item);
+      return;
+    }
     if (isMt && event.data?.type === 'scarab-floating-size' && Number.isFinite(event.data.height)) {
-      const height = Math.max(130,Math.min(530,event.data.height));
+      const height = Math.max(1,Math.min(530,event.data.height));
       panel.style.height = `min(${height}px,calc(100dvh - 110px))`;
       return;
     }
@@ -407,7 +491,13 @@
     event.stopImmediatePropagation();
     suppressClick = false;
   }, true);
-  window.addEventListener('resize', restorePosition);
+  window.addEventListener('resize', () => {
+    restorePosition();
+    for(const item of tools.values()){
+      const rect=item.frame.getBoundingClientRect();
+      placeTool(item,rect.left,rect.top);
+    }
+  });
   shadow.append(style, panel, button);
   function mount() {
     if (!document.body || host.isConnected) return;
