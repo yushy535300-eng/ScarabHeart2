@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.1
+// @version      1.0.2
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -236,6 +236,10 @@
       max-height:calc(100dvh - 20px);background:transparent;border:0}
     #status{position:absolute;left:12px;right:12px;top:9px;color:#f5eee0;font:14px system-ui;
       background:#151d2b;margin:0;padding:8px}
+    #toggle[aria-busy="true"] .connection{background:#e8bf6f;animation:scarab-pulse 850ms ease-in-out infinite alternate}
+    @keyframes scarab-pulse{to{opacity:.25}}
+    #mtNotice{position:absolute;bottom:94px;right:16px;max-width:calc(100vw - 32px);
+      margin:0;padding:7px 10px;border-radius:7px;background:#0b2030;color:#eaf9ff;font:13px system-ui}
     [hidden]{display:none!important}
   `;
   const panel = document.createElement('section');
@@ -288,6 +292,23 @@
   let selectedMtTable = '';
   let mainAuthorized = false;
   let mainPosition;
+  let mtPending = false;
+  let noticeTimeout;
+  const mtNotice=document.createElement('p');
+  mtNotice.id='mtNotice';
+  mtNotice.hidden=true;
+  mtNotice.setAttribute('role','status');
+  function mtNoticeText(message){
+    clearTimeout(noticeTimeout);
+    mtNotice.textContent=message;
+    mtNotice.hidden=false;
+    noticeTimeout=setTimeout(()=>{mtNotice.hidden=true;},3500);
+  }
+  function setMtPending(value){
+    mtPending=value;
+    button.setAttribute('aria-busy',String(value));
+  }
+
   function sendToolData(item) {
     item.frame.contentWindow.postMessage({
       type:'scarab-mt-live',snapshot:mtSnapshot??{tables:[]},selectedTable:selectedMtTable
@@ -299,11 +320,14 @@
     item.frame.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
   }
   function removeTool(tool) {
-    const target=tools.get(tool)?.frame;
+    const item=tools.get(tool);
+    clearTimeout(item?.loadTimeout);
+    const target=item?.frame;
     if(tool==='main'&&target){
       const rect=target.getBoundingClientRect();
       mainPosition={left:rect.left,top:rect.top};
       button.setAttribute('aria-expanded','false');
+      setMtPending(false);
     }
     target?.remove();
     tools.delete(tool);
@@ -334,10 +358,16 @@
     const width=tool==='main'?Math.min(520,window.innerWidth-20):tool==='cards'?340:300;
     child.style.width=width+'px';
     child.style.height='220px';
+    child.style.visibility='hidden';
     child.style.zIndex=String(2+tools.size);
     child.src=toolOrigin+'/?scarabFloating=1&scarabHost='+encodeURIComponent(location.origin)+
       (tool==='main'?'':'&scarabTool='+tool);
-    const item={frame:child,ready:false};
+    const item={frame:child,ready:false,measured:false};
+    item.loadTimeout=setTimeout(()=>{
+      if(tools.get(tool)!==item)return;
+      mtNoticeText('面板尚未載入，請再點一次。');
+      removeTool(tool);
+    },15000);
     tools.set(tool,item);
     shadow.append(child);
     if(tool==='main'){
@@ -345,6 +375,12 @@
       button.setAttribute('aria-expanded','true');
       placeTool(item,mainPosition?.left??window.innerWidth-width-10,mainPosition?.top??window.innerHeight-330);
     }else placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
+  }
+  function revealTool(tool,item){
+    if(!item.ready||!item.measured)return;
+    clearTimeout(item.loadTimeout);
+    item.frame.style.visibility='visible';
+    if(tool==='main')setMtPending(false);
   }
   function handleToolMessage(event) {
     if(event.origin!==toolOrigin)return false;
@@ -354,9 +390,12 @@
     if(data?.type==='scarab-mt-original-ready'){
       item.ready=true;
       sendToolData(item);
+      revealTool(tool,item);
     }else if(data?.type==='scarab-mt-original-size'&&Number.isFinite(data.height)&&data.height>0){
       const rect=item.frame.getBoundingClientRect();
       item.frame.style.height=Math.min(620,Math.ceil(data.height))+'px';
+      item.measured=true;
+      revealTool(tool,item);
       placeTool(item,rect.left,rect.top);
     }else if(data?.type==='scarab-mt-original-drag'&&Number.isFinite(data.dx)&&Number.isFinite(data.dy)){
       const rect=item.frame.getBoundingClientRect();
@@ -377,9 +416,10 @@
   }
 
   function open(value) {
-    panel.hidden = !value;
+    panel.hidden = isMt || !value;
     button.setAttribute('aria-expanded', String(value));
     if (!value) {
+      if(isMt)setMtPending(false);
       if (isMt && tools.size && frame) return;
       clearTimeout(timeout);
       link?.close();
@@ -402,6 +442,7 @@
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';
+      if(isMt){setMtPending(false);mtNoticeText('連線逾時，請再點一次。');}
       frame.remove();
       frame = undefined;
     }, 12000);
@@ -424,7 +465,13 @@
     }
     if(isMt&&event.data?.type==='scarab-floating-main'){
       mainAuthorized=true;
-      if(!tools.has('main')&&!panel.hidden)toggleTool('main');
+      if(!tools.has('main')&&mtPending)toggleTool('main');
+      return;
+    }
+    if(isMt&&event.data?.type==='scarab-floating-unavailable'){
+      setMtPending(false);
+      mtNoticeText('請到 TZ 主頁確認共用授權。');
+      open(false);
       return;
     }
     if(isMt&&event.data?.type==='scarab-floating-tools-off'){
@@ -484,12 +531,19 @@
     } catch (error) {
       status.hidden = false;
       status.textContent = '共享授權儲存無法使用。請確認 Userscripts 已更新。';
+      if(isMt){setMtPending(false);mtNoticeText('無法讀取授權，請重新開啟。');open(false);}
     }
   });
   button.addEventListener('click', () => {
     if(button.hidden)return;
-    if(isMt&&tools.has('main')){removeTool('main');return;}
-    if(isMt&&frame&&mainAuthorized){toggleTool('main');return;}
+    if(isMt){
+      if(tools.has('main')){removeTool('main');return;}
+      if(mtPending){open(false);return;}
+      setMtPending(true);
+      if(frame&&mainAuthorized)toggleTool('main');
+      else open(true);
+      return;
+    }
     if (!frame) status.hidden = false;
     open(panel.hidden);
   });
@@ -544,7 +598,7 @@
       placeTool(item,rect.left,rect.top);
     }
   });
-  shadow.append(style, panel, button);
+  shadow.append(style, panel, button, mtNotice);
   function mount() {
     if (!document.body || host.isConnected) return;
     document.body.append(host);

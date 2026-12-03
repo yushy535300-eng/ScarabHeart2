@@ -245,6 +245,7 @@ async function check() {
         save({});
       }
       error.textContent = failure.message;
+      if(direct)window.parent.postMessage({type:'scarab-floating-unavailable'},'*');
     }
   } finally { checking = false; render(); }
 }
@@ -300,6 +301,7 @@ if (sync) addEventListener('message', event => {
     }
   };
   apply(event.data.state);
+  if(direct&&!read().token)window.parent.postMessage({type:'scarab-floating-unavailable'},'*');
   render();
   void check();
 });
