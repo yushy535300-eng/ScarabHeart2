@@ -137,7 +137,7 @@ function placeMini(preferSaved=true){const anchor=document.getElementById('scPan
  if(!position){const regions=freeRegions().map(r=>({r,scale:Math.min(1,(r.right-r.left)/width,(r.bottom-r.top)/height)})).sort((a,b)=>b.scale-a.scale);const best=regions[0];if(!best){mini.hidden=true;miniPlaced=false;return;}mini.style.transform='scale('+best.scale+')';mini.style.transformOrigin='top left';position={left:best.r.right-width*best.scale,top:best.r.top};}
  if(mode==='mini')mini.hidden=false;miniPosition=position;host.style.left=position.left+'px';host.style.top=position.top+'px';miniPlaced=true;
 }
-function hideFull(){q('.shell').hidden=true;button.classList.remove('on');}
+function hideFull(){show('mini');}
 function placeFull(){const shell=q('.shell'),mobile=innerWidth<=900||innerHeight<=500;
  const areas=freeRegions().sort((a,b)=>(b.right-b.left)*(b.bottom-b.top)-(a.right-a.left)*(a.bottom-a.top));
  const area=areas[0];if(!area){show('mini');return;}
@@ -241,9 +241,23 @@ if(visibleSignal){
   q('.mini-status').textContent=enabled?(rule?'已讀取盤面':'載入房間訊號中'):'已暫停偵測';
   all('[data-symbol]').forEach(el=>el.textContent=enabled&&board?'盤面 '+(board[el.dataset.symbol]||0):'—');
  }
- const timer=setInterval(refreshVisible,500);
- window.addEventListener('pagehide',()=>{clearInterval(timer);visibleRequest++;host.remove();},{once:true});
- void refreshVisible();
+ let timer=null;
+ const suspendVisible=()=>{
+  if(timer!==null)clearInterval(timer);
+  timer=null;visibleRequest++;lastFetch=0;
+  host.remove();
+ };
+ const resumeVisible=()=>{
+  if(timer!==null)return;
+  timer=setInterval(refreshVisible,500);
+  void refreshVisible();
+ };
+ window.addEventListener('pagehide',event=>{
+  suspendVisible();
+  if(!event.persisted)window.removeEventListener('pageshow',resumeVisible);
+ });
+ window.addEventListener('pageshow',resumeVisible);
+ resumeVisible();
  return;
 }
 const freeWatcher=window.__SCARAB_SIGNAL_DATA.watchFreeFinish?.(window,freeFinished);
