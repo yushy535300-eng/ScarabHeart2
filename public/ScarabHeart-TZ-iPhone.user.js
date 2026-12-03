@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.7.0
+// @version      0.8.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -311,6 +311,11 @@
   window.addEventListener('message', async event => {
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
     if (event.data?.type === 'scarab-floating-close') { open(false);return; }
+    if (isMt && event.data?.type === 'scarab-floating-size' && Number.isFinite(event.data.height)) {
+      const height = Math.max(130,Math.min(530,event.data.height));
+      panel.style.height = `min(${height}px,calc(100dvh - 110px))`;
+      return;
+    }
     if (event.data?.type !== 'scarab-floating-ready') return;
     clearTimeout(timeout);
     status.hidden = true;
