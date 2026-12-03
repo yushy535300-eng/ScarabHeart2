@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.4.0
+// @version      0.5.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -11,6 +11,11 @@
 // @match        https://gsa.ofalive99.net/*
 // @run-at       document-end
 // @noframes
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.xmlHttpRequest
+// @inject-into  content
+// @connect      scarabheart2.onrender.com
 // ==/UserScript==
 
 (() => {
@@ -56,11 +61,28 @@
 
   let frame;
   let timeout;
+  let link;
+  const storageKey = 'scarab-shared-floating-v1';
+  const canSync = typeof GM !== 'undefined' && Boolean(GM.getValue && GM.setValue && GM.xmlHttpRequest);
+  async function exchange(code) {
+    const response = await GM.xmlHttpRequest({
+      url:origin+'/api/floating-license/join', method:'POST',
+      headers:{'Content-Type':'application/json'}, data:JSON.stringify({code}), responseType:'text', timeout:12000
+    });
+    const result = JSON.parse(response.responseText);
+    if (response.status !== 200 || !/^[A-Za-z0-9_-]{32}$/.test(result.token || '')) {
+      throw Error(result.error || '無法同步授權');
+    }
+    return {token:result.token,mode:result.mode,scarab:result.scarab};
+  }
+
   function open(value) {
     panel.hidden = !value;
     button.setAttribute('aria-expanded', String(value));
     if (!value) {
       clearTimeout(timeout);
+      link?.close();
+      link = undefined;
       frame?.remove();
       frame = undefined;
       return;
@@ -74,7 +96,7 @@
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
-      (game ? 'mt' : 'tz') + '&loaded=' + Date.now();
+      (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&loaded=' + Date.now();
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';
@@ -83,11 +105,47 @@
     }, 12000);
   }
 
-  window.addEventListener('message', event => {
+  window.addEventListener('message', async event => {
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
     if (event.data?.type !== 'scarab-floating-ready') return;
     clearTimeout(timeout);
     status.hidden = true;
+    if (!canSync || link) return;
+    const target = frame;
+    const channel = new MessageChannel();
+    link = channel.port1;
+    try {
+      let existing = await GM.getValue(storageKey, null);
+      if (frame !== target) return;
+      link.onmessage = async ({data}) => {
+        if (frame !== target) return;
+        try {
+          if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
+            const state = await exchange(data.code);
+            await GM.setValue(storageKey, state);
+            existing = state;
+            if (frame === target) link.postMessage({type:'state',state});
+          } else if (data?.type === 'invalid') {
+            const current = await GM.getValue(storageKey, null);
+            if (current?.token && current.token === existing?.token) {
+              await GM.setValue(storageKey, null);
+              existing = null;
+            }
+          } else if (data?.type === 'settings') {
+            const current = await GM.getValue(storageKey, null);
+            if (current?.token) await GM.setValue(storageKey, {
+              token:current.token,mode:['multi','auto'].includes(data.mode) ? data.mode : null,scarab:data.scarab === true
+            });
+          }
+        } catch (error) {
+          if (frame === target) link.postMessage({type:'sync-error',message:error.message});
+        }
+      };
+      target.contentWindow.postMessage({type:'scarab-floating-link',state:existing},origin,[channel.port2]);
+    } catch (error) {
+      status.hidden = false;
+      status.textContent = '共享授權儲存無法使用。請確認 Userscripts 已更新。';
+    }
   });
   button.addEventListener('click', () => {
     if (!frame) status.hidden = false;

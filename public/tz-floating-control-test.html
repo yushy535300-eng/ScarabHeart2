@@ -41,6 +41,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 </form>
 <div id="controls" hidden>
 <p id="expiry" class="note"></p>
+<div id="sharedControls" hidden><button id="enableShared" type="button">啟用 TZ／MT 共用授權</button><p id="sharedMessage" role="status" class="note"></p></div>
 <div id="pairControls" hidden>
 <button id="generatePair" type="button">產生 MT 跨頁碼</button>
 <label id="pairResult" hidden>跨頁碼（五分鐘內一次有效） <input id="pairValue" readonly></label>
@@ -58,6 +59,9 @@ const key = 'tz-floating-license-v1';
 const params = new URLSearchParams(location.search);
 const embedded = params.get('embed') === '1' && window.parent !== window;
 const mt = embedded && params.get('site') === 'mt';
+const sync = embedded && params.get('sync') === '1';
+let link;
+let sharedState = null;
 let access = null;
 let checking = false;
 const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
@@ -71,10 +75,17 @@ const buttons = Array.from(document.querySelectorAll('[data-program]'));
 let fallback = {};
 let persistent = true;
 function read() {
+  if (sharedState) return sharedState;
   try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
   catch { persistent = false; return fallback; }
 }
 function save(state) {
+  if (sharedState) {
+    const active = Boolean(state.token);
+    sharedState = state;
+    if (active) link?.postMessage({type:'settings',mode:state.mode,scarab:state.scarab});
+    return;
+  }
   fallback = state;
   try { localStorage.setItem(key, JSON.stringify(state)); } catch { persistent = false; }
 }
@@ -90,7 +101,9 @@ function render() {
   license.hidden = active;
   license.style.display = active ? 'none' : '';
   byId('controls').hidden = !active;
-  byId('pairControls').hidden = !active || mt;
+  byId('pairControls').hidden = !active || mt || sync;
+  byId('sharedControls').hidden = !sync || !link || !active;
+  byId('enableShared').hidden = Boolean(sharedState);
   if (!active) return;
   byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW') +
     (persistent ? '' : '。瀏覽器限制內嵌儲存，本次授權無法跨次保留。');
@@ -122,7 +135,7 @@ async function request(action, body) {
 }
 async function check() {
   const state = read();
-  if (!state.token || checking) return;
+  if (!state.token || checking || (sync && !link)) return;
   checking = true;
   try {
     const fresh = await request('check', {token:state.token});
@@ -130,7 +143,13 @@ async function check() {
   } catch (failure) {
     if (read().token === state.token) {
       access = null;
-      if (failure.status === 401) save({});
+      if (failure.status === 401) {
+        if (sharedState) {
+          link?.postMessage({type:'invalid'});
+          sharedState = null;
+        }
+        save({});
+      }
       error.textContent = failure.message;
     }
   } finally { checking = false; render(); }
@@ -152,6 +171,42 @@ license.addEventListener('submit', async event => {
     error.textContent = '';
   } catch (failure) { error.textContent = failure.message; }
   finally { submit.disabled = false; render(); }
+});
+byId('enableShared').addEventListener('click', async () => {
+  const state = read();
+  if (!link || !authorized(state) || sharedState) return;
+  byId('enableShared').disabled = true;
+  try {
+    const {code} = await request('pair',{token:state.token,mode:state.mode,scarab:state.scarab});
+    link.postMessage({type:'activate',code:code.slice(2)});
+  } catch (failure) {
+    byId('sharedMessage').textContent = failure.message;
+    byId('enableShared').disabled = false;
+  }
+});
+if (sync) addEventListener('message', event => {
+  if (link || event.source !== window.parent || event.data?.type !== 'scarab-floating-link' || event.ports.length !== 1) return;
+  const allowed = /^https:\/\/(?:[a-z0-9-]+\.)*tz6868\.com$|^https:\/\/gs[ab]\.ofalive99\.net$/i;
+  if (!allowed.test(event.origin)) return;
+  link = event.ports[0];
+  function apply(state) {
+    if (!/^[A-Za-z0-9_-]{32}$/.test(state?.token || '')) return;
+    sharedState = {token:state.token,mode:state.mode,scarab:state.scarab};
+    access = null;
+    byId('sharedMessage').textContent = '共用授權已啟用';
+    render();
+    void check();
+  }
+  link.onmessage = ({data}) => {
+    if (data?.type === 'state') apply(data.state);
+    if (data?.type === 'sync-error') {
+      byId('sharedMessage').textContent = data.message;
+      byId('enableShared').disabled = false;
+    }
+  };
+  apply(event.data.state);
+  render();
+  void check();
 });
 byId('generatePair').addEventListener('click', async () => {
   const state = read();
