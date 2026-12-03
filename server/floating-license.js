@@ -1,23 +1,56 @@
 'use strict';
 
-const { createHash, randomBytes } = require('node:crypto');
+const { createHash, createCipheriv, createDecipheriv, randomBytes } = require('node:crypto');
 const { IDS, programAllowed } = require('./program-access.cjs');
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(24).toString('base64url');
 
+function encryptionKey() {
+  const value = process.env.SCARAB_FLOATING_LICENSE_KEY || process.env.ADMIN_PASSWORD;
+  return value ? createHash('sha256').update('scarab-floating-code:v1:' + value).digest() : null;
+}
+function protect(code) {
+  const key = encryptionKey();
+  if (!key) return null;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const data = Buffer.concat([cipher.update(code, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64url');
+}
+function reveal(value) {
+  const key = encryptionKey();
+  if (!value || !key) return null;
+  try {
+    const data = Buffer.from(value, 'base64url');
+    const cipher = createDecipheriv('aes-256-gcm', key, data.subarray(0, 12));
+    cipher.setAuthTag(data.subarray(12, 28));
+    return Buffer.concat([cipher.update(data.subarray(28)), cipher.final()]).toString();
+  } catch { return null; }
+}
+
 function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, json }) {
   let schema;
   async function poolForLicenses() {
     const pool = await db();
-    schema ||= pool.query(`
+    schema ||= (async () => {
+      await pool.query(`
       CREATE TABLE IF NOT EXISTS scarab_floating_license (
         member_id bigint PRIMARY KEY,
         code_hash text UNIQUE,
         session_hash text UNIQUE,
         expires_at timestamptz NOT NULL
       )
-    `).catch(error => { schema = undefined; throw error; });
+      `);
+      await pool.query(`
+        ALTER TABLE scarab_floating_license
+          ADD COLUMN IF NOT EXISTS paused boolean NOT NULL DEFAULT false,
+          ADD COLUMN IF NOT EXISTS issued_at timestamptz,
+          ADD COLUMN IF NOT EXISTS redeemed_at timestamptz,
+          ADD COLUMN IF NOT EXISTS code_suffix text,
+          ADD COLUMN IF NOT EXISTS encrypted_code text
+      `);
+    })().catch(error => { schema = undefined; throw error; });
     await schema;
     return pool;
   }
@@ -28,8 +61,8 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const action = req.body?.action;
     const days = Number(req.body?.days);
-    if (!username || username.length > 100 || !['issue', 'revoke'].includes(action) ||
-        (action === 'issue' && (!Number.isInteger(days) || days < 1 || days > 365))) {
+    if (!username || username.length > 100 || !['status', 'issue', 'pause', 'resume', 'extend'].includes(action) ||
+        (['issue','extend'].includes(action) && (!Number.isInteger(days) || days < 1 || days > 365))) {
       return res.status(400).json({error:'請確認 TZ 會員帳號及有效天數'});
     }
     const pool = await poolForLicenses();
@@ -37,25 +70,53 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     try {
       await client.query('BEGIN');
       const { rows: [member] } = await client.query(
-        "SELECT id, agent_id, office_id FROM tz_whitelist WHERE UPPER(platform)='TZ' AND LOWER(username)=LOWER($1) FOR UPDATE", [username]);
+        "SELECT id, agent_id, office_id, enabled, expires_at FROM tz_whitelist WHERE UPPER(platform)='TZ' AND LOWER(username)=LOWER($1) FOR UPDATE", [username]);
       if (!member || !inScope(actor, member)) {
         await client.query('ROLLBACK');
         return res.status(404).json({error:'找不到 TZ 會員'});
       }
-      const code = action === 'issue' ? secret() : null;
-      const expiry = code ? new Date(Date.now() + days * 86400000) : null;
-      if (code) {
-        await client.query(`
-          INSERT INTO scarab_floating_license(member_id,code_hash,expires_at) VALUES($1,$2,$3)
-          ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,
-            expires_at=EXCLUDED.expires_at, session_hash=NULL
-        `, [member.id, digest(code), expiry]);
-      } else {
-        await client.query('DELETE FROM scarab_floating_license WHERE member_id=$1', [member.id]);
+      const existing = (await client.query(
+        'SELECT * FROM scarab_floating_license WHERE member_id=$1', [member.id])).rows[0];
+      if (!existing && !['issue','status'].includes(action)) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({error:'此會員尚未發碼'});
       }
-      await audit(client, actor, code ? '發放浮球授權' : '停用浮球授權', member.id, null, { expires_at: expiry });
+      const code = action === 'issue' ? secret() : null;
+      if (code) {
+        const expiry = new Date(Date.now() + days * 86400000);
+        await client.query(`
+          INSERT INTO scarab_floating_license
+            (member_id,code_hash,expires_at,issued_at,code_suffix,encrypted_code)
+          VALUES($1,$2,$3,NOW(),$4,$5)
+          ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,
+            expires_at=EXCLUDED.expires_at, issued_at=EXCLUDED.issued_at,
+            code_suffix=EXCLUDED.code_suffix, encrypted_code=EXCLUDED.encrypted_code,
+            session_hash=NULL, redeemed_at=NULL, paused=false
+        `, [member.id, digest(code), expiry, code.slice(-6), protect(code)]);
+      } else if (action === 'pause' || action === 'resume') {
+        await client.query('UPDATE scarab_floating_license SET paused=$2 WHERE member_id=$1',
+          [member.id, action === 'pause']);
+      } else if (action === 'extend') {
+        const expiry = new Date(Math.max(Date.now(), new Date(existing.expires_at).getTime()) + days * 86400000);
+        await client.query('UPDATE scarab_floating_license SET expires_at=$2 WHERE member_id=$1', [member.id, expiry]);
+      }
+      const result = action === 'status' ? existing : (await client.query(
+        'SELECT * FROM scarab_floating_license WHERE member_id=$1', [member.id])).rows[0];
+      if (action !== 'status') {
+        const labels = {issue:'發放浮球授權',pause:'停用浮球授權',resume:'恢復浮球授權',extend:'延長浮球授權'};
+        const detail = row => row && ({expires_at:row.expires_at, paused:row.paused, code_suffix:row.code_suffix});
+        await audit(client, actor, labels[action], member.id, detail(existing), detail(result));
+      }
       await client.query('COMMIT');
-      res.json({ code, expiresAt: expiry });
+      res.json({
+        code: code || (result?.code_hash ? reveal(result.encrypted_code) : null),
+        license: result ? {
+          issuedAt: result.issued_at, expiresAt: result.expires_at, redeemedAt: result.redeemed_at,
+          codeSuffix: result.code_suffix, paused: result.paused, redeemed: Boolean(result.session_hash),
+          expired: new Date(result.expires_at).getTime() <= Date.now(),
+          memberEnabled: member.enabled !== false && (!member.expires_at || new Date(member.expires_at).getTime() > Date.now())
+        } : null
+      });
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -83,17 +144,21 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       const column = redeem ? 'code_hash' : 'session_hash';
       const hashed = digest(value);
       const { rows: [entry] } = await pool.query(`
-        SELECT w.*, l.expires_at AS license_expiry
+        SELECT w.*, l.expires_at AS license_expiry, l.paused AS license_paused
         FROM scarab_floating_license l JOIN tz_whitelist w ON w.id=l.member_id
         WHERE l.${column}=$1 AND UPPER(w.platform)='TZ'
       `, [hashed]);
+      if (entry?.license_paused) return res.status(403).json({error:'浮球授權已停用'});
+      if (entry && new Date(entry.license_expiry).getTime() <= Date.now()) {
+        return res.status(403).json({error:'浮球授權已到期'});
+      }
       const access = await grantsFor(pool, entry);
       if (!access) return res.status(401).json({error:'授權無效或已失效'});
       if (!redeem) return res.json(access);
       const token = secret();
       const result = await pool.query(`
-        UPDATE scarab_floating_license SET code_hash=NULL, session_hash=$2
-        WHERE code_hash=$1 AND expires_at>NOW()
+        UPDATE scarab_floating_license SET code_hash=NULL, encrypted_code=NULL, session_hash=$2, redeemed_at=NOW()
+        WHERE code_hash=$1 AND paused=false AND expires_at>NOW()
       `, [hashed, digest(token)]);
       if (!result.rowCount) return res.status(401).json({error:'授權碼已使用或已失效'});
       res.json({ ...access, token });

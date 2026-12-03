@@ -79,7 +79,8 @@ function bindOfficeFilter(officeSelect,agentSelect,current,includeDisabled=false
 function openMember(){const f=$('memberForm');f.reset();const current=agentRole()?agents().find(a=>String(a.id)===String(data.identity.id)):null;bindOfficeFilter($('memberOffice'),f.elements.agent_id,current);$('memberAgentField').hidden=agentRole();f.elements.agent_id.required=!agentRole();$('days').innerHTML='<option value="7">7天</option><option value="30" selected>30天</option><option value="90">90天</option>'+(can('permanent')?'<option value="permanent">永久</option>':'');$('memberPrograms').innerHTML=switches(Object.fromEntries(Object.keys(programs).map(id=>[id,id==='scarab-heart'&&allowedPrograms().includes(id)])),'member_program_',id=>allowedPrograms().includes(id));const sync=()=>{const owner=agents().find(a=>String(a.id)===String(f.elements.agent_id.value));$('memberPrograms').querySelectorAll('input').forEach(i=>{i.disabled=!root()&&(!allowedPrograms().includes(i.dataset.programId)||!owner?.programs_allowed?.includes(i.dataset.programId));if(i.disabled)i.checked=false;i.parentElement.querySelector('small').textContent=i.checked?'已開啟':'已關閉';});};f.elements.agent_id.onchange=sync;sync();errorIn('memberDialog','');$('memberDialog').showModal();}
 $('memberForm').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,b=Object.fromEntries(new FormData(f));b.program_access=readSwitches(f,'member_program_');if(await run(()=>api('member',b),f.querySelector('[type=submit]'),'memberDialog'))close('memberDialog');};
 function openDetails(id){detailId=String(id);updateDetails();$('memberDetails').showModal();}
-function updateDetails(){const w=data.whitelist.find(w=>String(w.id)===detailId);if(!w){close('memberDetails');return;}$('detailTitle').innerHTML=e(w.username)+copyButton(w.username);const editable=can('assign');$('saveDetails').hidden=!editable;$('detailBody').innerHTML=`<div class="profile-summary"><div class="profile-avatar">${e(w.username.slice(0,1).toUpperCase())}</div><div><span class="platform-tag">${e(w.platform)}</span><div>${status(w)}</div></div></div><div class="detail-section member-activity-section"><div class="detail-pair"><span>上次使用時間</span><strong>${e(lastUsed(w.last_used_at))}</strong></div>${programUsageDetails(w)}${memberRecordLinks(w)}</div><div class="detail-section"><h3>程式使用權限</h3>${switches(memberPrograms(w),'detail_program_',id=>!!can('toggle')&&(root()||allowedPrograms().includes(id)&&data.agents.find(a=>String(a.id)===String(w.agent_id))?.programs_allowed?.includes(id)))}</div><div class="detail-section"><h3>授權管理</h3><div class="detail-pair"><span>授權期限</span><strong>${e(date(w.expires_at))}</strong></div><div class="detail-actions">${can('extend')?'<select id="extendDays" aria-label="延長天數"><option value="7">延長7天</option><option value="30" selected>延長30天</option><option value="90">延長90天</option></select><button id="extendDetail">延長授權</button>':''}${can('permanent')&&w.expires_at?'<button id="permanentDetail" class="gold-button">設為永久</button>':''}${can('toggle')||can('deleteMembers')?'<span class="detail-danger-actions">':''}${can('toggle')?`<button id="toggleDetail" class="${w.enabled?'danger-button':''}">${w.enabled?'停用會員':'恢復授權'}</button>`:''}${can('deleteMembers')?'<button type="button" id="deleteMember" class="danger-button member-delete-button">刪除會員</button>':''}${can('toggle')||can('deleteMembers')?'</span>':''}</div></div><div class="detail-section"><h3>會員歸屬</h3>${editable&&!agentRole()?'<label class="field"><span>辦公室</span><select id="detailOffice"></select></label><label class="field"><span>推廣代理</span><select id="detailAgent"></select></label>':`<div class="detail-pair"><span>辦公室</span><strong>${e(w.office_name||'待核對')}</strong></div><div class="detail-pair"><span>推廣代理</span><strong>${e(w.agent_name||'待核對')}</strong></div>`}</div><div class="detail-section"><h3>備註</h3>${editable?`<textarea id="detailNote" rows="4" maxlength="255" placeholder="額外說明">${e(w.note||'')}</textarea><p class="helper">修改備註不會變更代理歸屬。</p>`:`<p class="muted">${e(w.note||'尚無備註')}</p>`}</div><div class="form-error" hidden></div>`;
+function updateDetails(){const w=data.whitelist.find(w=>String(w.id)===detailId);if(!w){close('memberDetails');return;}$('detailTitle').innerHTML=e(w.username)+copyButton(w.username);const editable=can('assign');$('saveDetails').hidden=!editable;$('detailBody').innerHTML=`<div class="profile-summary"><div class="profile-avatar">${e(w.username.slice(0,1).toUpperCase())}</div><div><span class="platform-tag">${e(w.platform)}</span><div>${status(w)}</div></div></div><div class="detail-section member-activity-section"><div class="detail-pair"><span>上次使用時間</span><strong>${e(lastUsed(w.last_used_at))}</strong></div>${programUsageDetails(w)}${memberRecordLinks(w)}</div><div class="detail-section"><h3>程式使用權限</h3>${switches(memberPrograms(w),'detail_program_',id=>!!can('toggle')&&(root()||allowedPrograms().includes(id)&&data.agents.find(a=>String(a.id)===String(w.agent_id))?.programs_allowed?.includes(id)))}</div>${can('floatingLicense')&&String(w.platform).toUpperCase()==='TZ'?'<div class="detail-section"><h3>浮球授權</h3><button type="button" id="openMemberFloatingLicense">查看授權碼與開關</button></div>':''}<div class="detail-section"><h3>授權管理</h3><div class="detail-pair"><span>授權期限</span><strong>${e(date(w.expires_at))}</strong></div><div class="detail-actions">${can('extend')?'<select id="extendDays" aria-label="延長天數"><option value="7">延長7天</option><option value="30" selected>延長30天</option><option value="90">延長90天</option></select><button id="extendDetail">延長授權</button>':''}${can('permanent')&&w.expires_at?'<button id="permanentDetail" class="gold-button">設為永久</button>':''}${can('toggle')||can('deleteMembers')?'<span class="detail-danger-actions">':''}${can('toggle')?`<button id="toggleDetail" class="${w.enabled?'danger-button':''}">${w.enabled?'停用會員':'恢復授權'}</button>`:''}${can('deleteMembers')?'<button type="button" id="deleteMember" class="danger-button member-delete-button">刪除會員</button>':''}${can('toggle')||can('deleteMembers')?'</span>':''}</div></div><div class="detail-section"><h3>會員歸屬</h3>${editable&&!agentRole()?'<label class="field"><span>辦公室</span><select id="detailOffice"></select></label><label class="field"><span>推廣代理</span><select id="detailAgent"></select></label>':`<div class="detail-pair"><span>辦公室</span><strong>${e(w.office_name||'待核對')}</strong></div><div class="detail-pair"><span>推廣代理</span><strong>${e(w.agent_name||'待核對')}</strong></div>`}</div><div class="detail-section"><h3>備註</h3>${editable?`<textarea id="detailNote" rows="4" maxlength="255" placeholder="額外說明">${e(w.note||'')}</textarea><p class="helper">修改備註不會變更代理歸屬。</p>`:`<p class="muted">${e(w.note||'尚無備註')}</p>`}</div><div class="form-error" hidden></div>`;
+$('openMemberFloatingLicense')?.addEventListener('click',()=>openFloatingLicense(w.username));
 $('detailBody').querySelectorAll('[name^=detail_program_]').forEach(i=>i.onchange=async()=>{await run(()=>api('member',{id:w.id,op:'programs',program_access:readSwitches($('detailBody'),'detail_program_')}),i,'memberDetails');updateDetails();});$('deleteMember')?.addEventListener('click',()=>confirmAction('刪除會員',`確定刪除 ${w.platform} 會員「${w.username}」？\n此帳號的網站授權將被移除，操作紀錄仍會保留。`,async b=>{if(await run(async()=>{await api('member',{id:w.id,op:'delete',confirm_username:w.username});selection.delete(String(w.id));},b,'confirmDialog')){close('confirmDialog');close('memberDetails');detailId=null;}}));if($('detailAgent'))bindOfficeFilter($('detailOffice'),$('detailAgent'),agents().find(a=>String(a.id)===String(w.agent_id)),true);$('extendDetail')?.addEventListener('click',async ev=>{if(await run(()=>api('member',{id:detailId,op:'extend',days:Number($('extendDays').value)}),ev.target,'memberDetails'))updateDetails();});$('permanentDetail')?.addEventListener('click',async ev=>{if(await run(()=>api('member',{id:detailId,op:'permanent'}),ev.target,'memberDetails'))updateDetails();});$('toggleDetail')?.addEventListener('click',ev=>toggleMember(detailId,ev.target,'memberDetails'));}
 $('detailsForm').onsubmit=async ev=>{ev.preventDefault();const id=$('detailAgent')?.value;if($('detailAgent')&&!id)return errorIn('memberDetails','請選擇所屬代理');if(await run(()=>api('member',{id:detailId,op:'details',agent_id:id,note:$('detailNote').value}),$('saveDetails'),'memberDetails'))close('memberDetails');};
 function updateAgentCounts(){if(tab!=='agents'||!onlineData||onlineData.appId!=='scarab-heart')return;document.querySelectorAll('[data-agent-online]').forEach(n=>n.textContent=num((onlineData.users||[]).filter(u=>String(u.agent_id)===n.dataset.agentOnline).length));}
@@ -149,47 +150,82 @@ document.addEventListener('click',event=>{if(!event.target.closest('#changeOwnPa
 $('ownPasswordForm').onsubmit=async ev=>{ev.preventDefault();const form=ev.target,body=Object.fromEntries(new FormData(form));if(body.new_password!==body.confirm_password)return errorIn('ownPasswordDialog','兩次輸入的新密碼不一致');if(await run(()=>api('password',body),form.querySelector('[type=submit]'),'ownPasswordDialog')){form.reset();close('ownPasswordDialog');toast('密碼已更新，其他舊登入已失效');}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{if(!busy)close(b.dataset.close);});document.querySelectorAll('dialog').forEach(d=>{d.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});d.addEventListener('click',ev=>{if(ev.target===d&&!busy){const r=d.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)close(d.id);}});});$('menuToggle').onclick=()=>{const open=document.body.classList.toggle('menu-open');$('menuToggle').setAttribute('aria-expanded',String(open));};$('sidebarScrim').onclick=()=>{document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');};
 const floatingForm=$('floatingLicenseForm');
-function openFloatingLicense(){
+let checkedFloatingMember='';
+function renderFloatingLicense(result){
+ const item=result?.license;
+ const code=result?.code;
+ $('floatingLicenseCode').value=code||'';
+ $('floatingLicenseResult').hidden=!code;
+ $('copyFloatingLicense').removeAttribute('data-copy');
+ if(code){
+  $('floatingLicenseExpiry').textContent='到期日 '+lastUsed(item.expiresAt);
+  $('copyFloatingLicense').dataset.copy=code;
+ }
+ const messages=item ? [
+  item.paused?'已關閉':item.expired?'已到期':'已開啟',
+  item.redeemed?'已兌換':'未兌換',
+  item.codeSuffix?'末六碼 '+item.codeSuffix:'',
+  item.issuedAt?'發碼 '+lastUsed(item.issuedAt):'',
+  '到期 '+lastUsed(item.expiresAt),
+  item.redeemedAt?'兌換 '+lastUsed(item.redeemedAt):'',
+  item.memberEnabled?'':'會員白名單目前無效'
+ ].filter(Boolean) : result?['尚未發碼']:[];
+ $('floatingLicenseStatus').textContent=messages.join('　·　');
+ for(const action of ['extend','pause','resume']){
+  floatingForm.querySelector('[value="'+action+'"]').hidden=!item ||
+    (action==='pause'&&item.paused) || (action==='resume'&&!item.paused);
+ }
+}
+function openFloatingLicense(username=''){
  if(!floatingForm||busy)return;
  floatingForm.reset();
- $('floatingLicenseResult').hidden=true;
- $('copyFloatingLicense').removeAttribute('data-copy');
+ checkedFloatingMember='';
+ renderFloatingLicense(null);
  errorIn('floatingLicenseDialog','');
  document.body.classList.remove('menu-open');
  $('menuToggle')?.setAttribute('aria-expanded','false');
  $('floatingLicenseDialog').showModal();
+ if(username){
+  floatingForm.elements.username.value=username;
+  void manageFloatingLicense('status');
+ }
 }
-$('openFloatingLicense')?.addEventListener('click',openFloatingLicense);
+$('openFloatingLicense')?.addEventListener('click',()=>openFloatingLicense());
 $('floatingLicenseDialog')?.addEventListener('close',()=>{
  floatingForm.reset();
- $('copyFloatingLicense').removeAttribute('data-copy');
+ renderFloatingLicense(null);
+ checkedFloatingMember='';
 });
-floatingForm?.addEventListener('submit',async event=>{
- event.preventDefault();
- if(busy)return;
+floatingForm?.elements.username.addEventListener('input',()=>{
+ checkedFloatingMember='';
+ renderFloatingLicense(null);
+});
+async function manageFloatingLicense(action){
+ if(busy||!action)return;
  const {username,days}=Object.fromEntries(new FormData(floatingForm));
- const action=event.submitter?.value;
- if(!username.trim()){errorIn('floatingLicenseDialog','請輸入 TZ 會員帳號');return;}
- $('floatingLicenseResult').hidden=true;
- $('floatingLicenseCode').value='';
- $('copyFloatingLicense').removeAttribute('data-copy');
+ const account=username.trim();
+ if(!account){errorIn('floatingLicenseDialog','請輸入 TZ 會員帳號');return;}
+ if(['pause','resume','extend'].includes(action)&&checkedFloatingMember!==account)return;
  errorIn('floatingLicenseDialog','');
  busy=true;
- for(const button of floatingForm.querySelectorAll('button'))button.disabled=true;
+ const inputs=[...floatingForm.querySelectorAll('button,input')];
+ const disabled=inputs.map(input=>input.disabled);
+ inputs.forEach(input=>input.disabled=true);
  try{
-  const result=await api('floating-license',{username,days,action});
-  if(result.code){
-   $('floatingLicenseCode').value=result.code;
-   $('floatingLicenseExpiry').textContent='到期日 '+lastUsed(result.expiresAt);
-   $('copyFloatingLicense').dataset.copy=result.code;
-   $('floatingLicenseResult').hidden=false;
-  }
-  toast(result.code?'授權碼已發放':'浮球授權已停用');
+  const result=await api('floating-license',{username:account,days,action});
+  checkedFloatingMember=account;
+  renderFloatingLicense(result);
+  const labels={issue:'授權碼已發放',pause:'浮球授權已關閉',resume:'浮球授權已開啟',extend:'浮球授權已延長'};
+  if(labels[action])toast(labels[action]);
  }catch(error){errorIn('floatingLicenseDialog',error.message);}
  finally{
   busy=false;
-  for(const button of floatingForm.querySelectorAll('button'))button.disabled=false;
+  inputs.forEach((input,i)=>input.disabled=disabled[i]);
  }
+}
+floatingForm?.addEventListener('submit',event=>{
+ event.preventDefault();
+ void manageFloatingLicense(event.submitter?.value);
 });
 if(new URLSearchParams(location.search).get('view')==='floating-license')openFloatingLicense();
 api('data').then(r=>{data=r;setTab(tab);refreshOnline();}).catch(err=>{$('content').innerHTML=`<div class="empty-state error-panel"><h2>暫時無法讀取資料</h2><p>${e(err.message)}</p><button class="primary" onclick="location.reload()">重新載入</button></div>`;});setInterval(refreshOnline,10000);
