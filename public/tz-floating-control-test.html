@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TZ 浮球控制測試</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#0c1018;color:#f5eee0}
+*{box-sizing:border-box}body{margin:0}main{max-width:700px;margin:auto;padding:56px 24px}
+h1{font-size:clamp(29px,6vw,46px);margin:0 0 12px}p{color:#b9bdc8;line-height:1.65}
+fieldset{border:1px solid #394152;border-radius:14px;margin:26px 0;padding:16px}
+button,select,input{font:inherit;color:inherit;background:#1e2737;border:1px solid #434c60;border-radius:10px;padding:9px 13px;min-height:44px}
+button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #e7bd72;outline-offset:3px}
+#ball{position:fixed;right:20px;bottom:max(22px,env(safe-area-inset-bottom));width:61px;height:61px;border-radius:50%;font-size:24px;background:#efc677;color:#211708;border:0;box-shadow:0 5px 24px #0008}
+#panel{position:fixed;right:20px;bottom:98px;width:min(360px,calc(100vw - 40px));max-height:calc(100dvh - 118px);overflow:auto;background:#151d2b;border:1px solid #544a3b;border-radius:17px;padding:18px;box-shadow:0 14px 42px #0009}
+header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row{border-top:1px solid #343b4b;padding:12px 0}.row button[aria-pressed=true]{background:#efc677;color:#211708}
+small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{display:grid;gap:8px;margin-top:12px}.error{color:#ffabab;min-height:1.4em}
+</style>
+<main>
+<h1>TZ 浮球控制測試</h1>
+<p>點右下角浮球，輸入由你的後台發放的授權碼。開啟多桌或 AutoTable，再切到另一套，確認只有一套開啟。重新整理可驗證授權是否保留。</p>
+<fieldset>
+<legend>模擬所在頁面</legend>
+<select id="page" aria-label="模擬所在頁面">
+<option value="home">TZ 主頁</option><option value="baccarat">百家樂頁</option><option value="slot">電子遊戲頁</option><option value="signed-out">TZ 已登出</option>
+</select>
+<button id="reset" type="button">清除本機授權</button>
+</fieldset>
+<p class="note">授權由聖甲之心後端驗證。三套程式的運行狀態為模擬。</p>
+</main>
+<aside id="panel" aria-label="程式總控" hidden>
+<header><strong>程式總控</strong><button id="close" type="button" aria-label="關閉面板">✕</button></header>
+<form id="license">
+<label for="code">授權碼</label>
+<input id="code" autocomplete="off" autocapitalize="characters" required>
+<button>啟用授權</button>
+<span id="error" class="error" role="alert"></span>
+</form>
+<div id="controls" hidden>
+<p id="expiry" class="note"></p>
+<div class="row"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
+<div class="row"><div>AutoTable<small id="auto-status"></small></div><button type="button" data-program="auto" aria-label="AutoTable"></button></div>
+<div class="row"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
+</div>
+</aside>
+<button id="ball" type="button" aria-label="開啟程式總控" aria-controls="panel" aria-expanded="false">✦</button>
+<script>
+'use strict';
+const key = 'tz-floating-license-v1';
+let access = null;
+let checking = false;
+const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
+const byId = id => document.getElementById(id);
+const panel = byId('panel');
+const ball = byId('ball');
+const page = byId('page');
+const license = byId('license');
+const error = byId('error');
+const buttons = Array.from(document.querySelectorAll('[data-program]'));
+let fallback = {};
+function read() {
+  try { return JSON.parse(localStorage.getItem(key) || '{}') || {}; }
+  catch { return fallback; }
+}
+function save(state) {
+  fallback = state;
+  try { localStorage.setItem(key, JSON.stringify(state)); } catch {}
+}
+function authorized(state) {
+  return Boolean(state.token && access && new Date(access.expiresAt).getTime() > Date.now());
+}
+function render() {
+  const state = read();
+  const active = authorized(state);
+  byId('code').required = !state.token;
+  byId('code').disabled = Boolean(state.token);
+  license.querySelector('button').textContent = state.token ? '重新確認授權' : '啟用授權';
+  license.hidden = active;
+  license.style.display = active ? 'none' : '';
+  byId('controls').hidden = !active;
+  if (!active) return;
+  byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW');
+  for (const button of buttons) {
+    const program = button.dataset.program;
+    const allowed = access.programs[programIds[program]] === true;
+    const enabled = allowed && (program === 'scarab' ? state.scarab === true : state.mode === program);
+    button.disabled = !allowed;
+    const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
+    button.textContent = enabled ? '已開啟' : '已關閉';
+    button.setAttribute('aria-pressed', String(enabled));
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : compatible ? '運行中（模擬）' : '待命';
+  }
+}
+function togglePanel(open) {
+  panel.hidden = !open;
+  ball.setAttribute('aria-expanded', String(open));
+  if (open) { render(); void check(); }
+}
+ball.addEventListener('click', () => togglePanel(panel.hidden));
+byId('close').addEventListener('click', () => { togglePanel(false); ball.focus(); });
+async function request(action, body) {
+  const response = await fetch('/api/floating-license/' + action, {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)
+  });
+  const data = await response.json();
+  if (!response.ok) throw Object.assign(Error(data.error || '授權服務無法使用'), {status:response.status});
+  return data;
+}
+async function check() {
+  const state = read();
+  if (!state.token || checking) return;
+  checking = true;
+  try {
+    const fresh = await request('check', {token:state.token});
+    if (read().token === state.token) { access = fresh; error.textContent = ''; }
+  } catch (failure) {
+    if (read().token === state.token) {
+      access = null;
+      if (failure.status === 401) save({});
+      error.textContent = failure.message;
+    }
+  } finally { checking = false; render(); }
+}
+license.addEventListener('submit', async event => {
+  event.preventDefault();
+  const existing = read();
+  if (existing.token) { await check(); return; }
+  const submit = license.querySelector('button');
+  submit.disabled = true;
+  try {
+    const {token, ...fresh} = await request('redeem', {code:byId('code').value.trim()});
+    access = fresh;
+    save({token, mode:null, scarab:false});
+    byId('code').value = '';
+    error.textContent = '';
+  } catch (failure) { error.textContent = failure.message; }
+  finally { submit.disabled = false; render(); }
+});
+for (const button of buttons) {
+  button.addEventListener('click', () => {
+    const state = read();
+    if (authorized(state)) {
+      const program = button.dataset.program;
+      if (program === 'scarab') state.scarab = !state.scarab;
+      else state.mode = state.mode === program ? null : program;
+      save(state);
+    }
+    render();
+  });
+}
+byId('reset').addEventListener('click', () => { save({}); access = null; error.textContent = ''; togglePanel(true); });
+page.addEventListener('change', render);
+addEventListener('storage', event => { if (event.key === key || event.key === null) { access = null; render(); void check(); } });
+addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { togglePanel(false); ball.focus(); } });
+render();
+void check();
+setInterval(check, 30000);
+</script>
+</html>

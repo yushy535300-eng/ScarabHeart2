@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>浮球授權管理</title>
+<style>
+body{background:#121620;color:#eee;font:16px system-ui;max-width:580px;margin:48px auto;padding:0 20px}a{color:#efc677}
+form,label{display:grid;gap:8px}form{gap:16px}input,button{font:inherit;min-height:42px;padding:6px 10px}output{display:block;margin-top:20px;overflow-wrap:anywhere}
+</style>
+<a href="/admin">返回管理後台</a>
+<h1>浮球授權管理</h1>
+<form>
+<label>TZ 會員帳號<input name="username" required maxlength="100"></label>
+<label>有效天數<input name="days" type="number" value="30" min="1" max="365" required></label>
+<div><button name="action" value="issue">發放或重發</button> <button name="action" value="revoke" formnovalidate>停用</button></div>
+</form>
+<output aria-live="polite"></output>
+<script>
+const form = document.querySelector('form');
+const result = document.querySelector('output');
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+  const action = event.submitter.value;
+  const { username, days } = Object.fromEntries(new FormData(form));
+  if (!username.trim()) { result.textContent = '請輸入會員帳號'; return; }
+  if (!confirm(action === 'issue' ? '發放將使這位會員的舊碼與憑證失效。繼續？' : '確定停用這位會員的浮球授權？')) return;
+  for (const button of form.querySelectorAll('button')) button.disabled = true;
+  result.textContent = '處理中';
+  try {
+    const response = await fetch('/api/admin/floating-license', {
+      method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ username, days, action })
+    });
+    if (response.status === 401) throw Error('後台登入已失效，請回後台重新登入');
+    const data = await response.json();
+    if (!response.ok) throw Error(data.error || '操作失敗');
+    result.textContent = data.code
+      ? '一次性授權碼 ' + data.code + '　到期 ' + new Date(data.expiresAt).toLocaleString('zh-TW')
+      : '已停用';
+  } catch (error) { result.textContent = error.message; }
+  finally { for (const button of form.querySelectorAll('button')) button.disabled = false; }
+});
+</script>
