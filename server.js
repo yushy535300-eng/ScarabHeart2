@@ -805,6 +805,9 @@ app.get('/tz-floating-control-test.html', (req, res) => {
   res.set('Content-Security-Policy', "frame-ancestors 'self' https://tz6868.com https://*.tz6868.com");
   res.sendFile(path.join(publicDir, 'tz-floating-control-test.html'));
 });
+app.get('/tz-iphone-install.html', (_req, res) => {
+  res.sendFile(path.join(publicDir, 'tz-iphone-install.html'));
+});
 app.get('/ScarabHeart-TZ-iPhone.user.js', (_req, res) => {
   res.sendFile(path.join(publicDir, 'ScarabHeart-TZ-iPhone.user.js'));
 });

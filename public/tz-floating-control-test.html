@@ -11,9 +11,11 @@ fieldset{border:1px solid #394152;border-radius:14px;margin:26px 0;padding:16px}
 button,select,input{font:inherit;color:inherit;background:#1e2737;border:1px solid #434c60;border-radius:10px;padding:9px 13px;min-height:44px}
 button{cursor:pointer}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #e7bd72;outline-offset:3px}
 #ball{position:fixed;right:20px;bottom:max(22px,env(safe-area-inset-bottom));width:61px;height:61px;border-radius:50%;font-size:24px;background:#efc677;color:#211708;border:0;box-shadow:0 5px 24px #0008}
+#panel h1{font-size:19px;margin:0}
 #panel{position:fixed;right:20px;bottom:98px;width:min(360px,calc(100vw - 40px));max-height:calc(100dvh - 118px);overflow:auto;background:#151d2b;border:1px solid #544a3b;border-radius:17px;padding:18px;box-shadow:0 14px 42px #0009}
 header,.row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row{border-top:1px solid #343b4b;padding:12px 0}.row button[aria-pressed=true]{background:#efc677;color:#211708}
 body.embedded main,body.embedded #ball,body.embedded #close{display:none}
+body.embedded #panel h1{font-size:19px;margin:0}
 body.embedded #panel{position:static;width:100%;max-height:none;border:0;border-radius:0;box-shadow:none}
 small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{display:grid;gap:8px;margin-top:12px}.error{color:#ffabab;min-height:1.4em}
 </style>
@@ -30,7 +32,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <p class="note">授權由聖甲之心後端驗證。三套程式的運行狀態為模擬。</p>
 </main>
 <aside id="panel" aria-label="程式總控" hidden>
-<header><strong>程式總控</strong><button id="close" type="button" aria-label="關閉面板">✕</button></header>
+<header><h1>聖甲之心程式總控</h1><button id="close" type="button" aria-label="關閉面板">✕</button></header>
 <form id="license">
 <label for="code">授權碼</label>
 <input id="code" autocomplete="off" autocapitalize="characters" required>
@@ -92,7 +94,7 @@ function render() {
     const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
     button.textContent = enabled ? '已開啟' : '已關閉';
     button.setAttribute('aria-pressed', String(enabled));
-    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? '已選擇，待接入程式' : compatible ? '運行中（模擬）' : '待命';
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? '已選擇，正式功能尚未接入' : compatible ? '運行中（模擬）' : '待命';
   }
 }
 function togglePanel(open) {
