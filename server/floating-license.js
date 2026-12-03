@@ -55,6 +55,23 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     return pool;
   }
 
+  app.get('/api/admin/agent/floating-license', wrap(async (req, res) => {
+    const actor = req.agentIdentity;
+    if (!canManage(actor)) return res.status(403).json({error:'未開放浮球授權管理'});
+    const pool = await poolForLicenses();
+    const { rows } = await pool.query(`
+      SELECT w.id, w.agent_id, w.office_id, l.issued_at, l.expires_at, l.redeemed_at,
+             l.code_suffix, l.paused, l.session_hash IS NOT NULL AS redeemed
+      FROM scarab_floating_license l
+      JOIN tz_whitelist w ON w.id=l.member_id
+      WHERE UPPER(w.platform)='TZ'
+    `);
+    res.json({ licenses: rows.filter(row => inScope(actor, row)).map(row => ({
+      id:row.id, issuedAt:row.issued_at, expiresAt:row.expires_at, redeemedAt:row.redeemed_at,
+      codeSuffix:row.code_suffix, paused:row.paused, redeemed:row.redeemed
+    })) });
+  }));
+
   app.post('/api/admin/agent/floating-license', json, wrap(async (req, res) => {
     const actor = req.agentIdentity;
     if (!canManage(actor)) return res.status(403).json({error:'未開放浮球授權管理'});

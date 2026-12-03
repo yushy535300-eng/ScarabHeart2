@@ -75,3 +75,14 @@ table{font-size:13px}th{font-size:11px;font-weight:600;color:#8b9683;background:
 .member-record-links{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.member-record-links a{display:inline-flex;align-items:center;min-height:30px;padding:5px 9px;border:1px solid #b8cbbf;border-radius:6px;background:#edf5ef;color:#28523a;font-size:11px;font-weight:700;text-decoration:none;white-space:nowrap}.member-record-links a:nth-child(2){background:#edf2fc;border-color:#b6c6e1;color:#324f80}.member-record-links a:nth-child(3){background:#fcf4e5;border-color:#d8bd83;color:#78561c}.member-record-links a:hover{filter:brightness(.94)}.last-use-cell{font-size:12px;white-space:nowrap;color:#3a5043}.member-activity-section{background:#f3f7f2;border-radius:9px;padding:14px!important}.member-activity-section .member-record-links a{min-height:38px;font-size:12px}.member-last-used{color:#52674f!important;font-size:11px!important}@media(max-width:650px){.compact-member .member-record-links{gap:5px}.compact-member .member-record-links a{font-size:10px;padding:5px 7px;min-height:32px}.member-activity-section .detail-pair{gap:10px;flex-wrap:wrap}}
 
 .program-usage-list{display:grid;gap:8px;margin:12px 0}.program-usage-item{display:grid;gap:5px;padding:10px;border:1px solid #d5e1d5;border-radius:8px;background:#fff;font-size:12px;color:#53654f}.program-usage-item strong{display:flex;align-items:center;gap:7px;color:#304b3c}.program-usage-item img{width:22px;height:22px;object-fit:contain}
+
+.floating-license-editor input[type=number]{width:90px}
+.floating-license-editor input[readonly]{width:min(100%,290px)}
+@media(max-width:650px){
+ .floating-license-table.table-wrap{display:block}
+ .floating-license-table table,.floating-license-table tbody{display:block;min-width:0}
+ .floating-license-table thead{display:none}
+ .floating-license-table tr{display:grid;gap:6px;padding:12px;border-bottom:1px solid var(--line,#dedbd1)}
+ .floating-license-table td{display:block;padding:2px 0;border:0;white-space:normal}
+ .floating-license-table td[data-label]::before{content:attr(data-label) '　';font-weight:600}
+}
