@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.6.0
+// @version      0.7.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -33,6 +33,7 @@
       if (!Array.isArray(snapshot.tables)) return;
       mtSnapshot = snapshot;
       link?.postMessage({type:'mt-snapshot',snapshot});
+      updateMtOrb();
     } catch {}
   });
 
@@ -212,6 +213,19 @@
     #toggle{position:absolute;right:16px;bottom:max(22px,env(safe-area-inset-bottom));
       width:58px;height:58px;border-radius:50%;border:1px solid #e8bf6f;background:#18140f;
       color:#f3d28e;touch-action:none;box-shadow:0 4px 22px #0009;font:bold 25px system-ui}
+    #toggle.mt{right:16px;bottom:max(34px,env(safe-area-inset-bottom));width:clamp(48px,13vw,56px);
+      height:clamp(48px,13vw,56px);display:grid;place-items:center;border:2px solid #6CC8FF;
+      background:#07131E;color:#EAF9FF;box-shadow:0 5px 10px #0008;font:900 10px system-ui}
+    #toggle .matrix{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;
+      border:1px solid #4DA8D8;background:#071521;box-shadow:0 0 6px #57C7FF42}
+    #toggle .matrix span{position:relative;display:grid;place-items:center;width:72%;height:72%;
+      border:1px solid #6bcdff73;border-radius:5px;background:#14486638;letter-spacing:-.9px}
+    #toggle .matrix span::after{content:'';position:absolute;bottom:13%;height:2px;width:46%;
+      border-radius:1px;background:#53D1F5;box-shadow:0 0 4px #53D1F5}
+    #toggle .connection{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;
+      border:1px solid #fff;background:#788C9B}
+    #toggle[data-live="true"] .connection{background:#36C46B}
+    section.mt{background:#061019;border-color:#416C88;border-radius:9px}
     section{position:absolute;right:16px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 75px));
       width:min(360px,calc(100vw - 32px));height:min(430px,calc(100dvh - 110px));
       pointer-events:auto;background:#151d2b;border:1px solid #766342;border-radius:14px;
@@ -233,8 +247,19 @@
   const button = document.createElement('button');
   button.id = 'toggle';
   button.type = 'button';
-  button.textContent = '聖';
-  button.setAttribute('aria-label', '聖甲之心程式總控');
+  if (isMt) {
+    button.className = 'mt';
+    panel.className = 'mt';
+    button.innerHTML = '<span class="matrix" aria-hidden="true"><span>MT</span></span><span class="connection" aria-hidden="true"></span>';
+    button.setAttribute('aria-label', 'MT 多桌輔助');
+    panel.setAttribute('aria-label', 'MT 多桌輔助');
+  } else {
+    button.textContent = '聖';
+    button.setAttribute('aria-label', '聖甲之心程式總控');
+  }
+  function updateMtOrb() {
+    if (isMt) button.dataset.live = String(Boolean(mtSnapshot?.tables?.length));
+  }
   button.setAttribute('aria-controls', panel.id);
   button.setAttribute('aria-expanded', 'false');
 
@@ -269,7 +294,7 @@
     status.hidden = false;
     status.textContent = '正在載入程式總控…';
     frame = document.createElement('iframe');
-    frame.title = '聖甲之心程式總控';
+    frame.title = isMt ? 'MATRIX ASSIST' : '聖甲之心程式總控';
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
@@ -285,6 +310,7 @@
 
   window.addEventListener('message', async event => {
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
+    if (event.data?.type === 'scarab-floating-close') { open(false);return; }
     if (event.data?.type !== 'scarab-floating-ready') return;
     clearTimeout(timeout);
     status.hidden = true;
@@ -298,7 +324,9 @@
       link.onmessage = async ({data}) => {
         if (frame !== target) return;
         try {
-          if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
+          if (data?.type === 'mt-sync' && isMt && mtSnapshot) {
+            link.postMessage({type:'mt-snapshot',snapshot:mtSnapshot});
+          } else if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
             const state = await exchange(data.code);
             await GM.setValue(storageKey, state);
             existing = state;
@@ -330,7 +358,7 @@
     if (!frame) status.hidden = false;
     open(panel.hidden);
   });
-  const positionKey = 'scarab-tz-float-position-v1';
+  const positionKey = isMt ? 'scarab-mt-float-position-v1' : 'scarab-tz-float-position-v1';
   let drag;
   let suppressClick = false;
 
