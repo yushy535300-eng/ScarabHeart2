@@ -802,13 +802,21 @@ app.all('/slotFramework/*', express.raw({ type: '*/*', limit: '256kb' }), async 
 });
 
 app.get('/tz-floating-control-test.html', (req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.set('Content-Security-Policy', "frame-ancestors 'self' https://tz6868.com https://*.tz6868.com");
   res.sendFile(path.join(publicDir, 'tz-floating-control-test.html'));
 });
 app.get('/tz-iphone-install.html', (_req, res) => {
   res.sendFile(path.join(publicDir, 'tz-iphone-install.html'));
 });
+app.get('/ScarabHeart-TZ-iPhone.meta.js', (_req, res) => {
+  const script = require('node:fs').readFileSync(path.join(publicDir, 'ScarabHeart-TZ-iPhone.user.js'), 'utf8');
+  const boundary = '// ==/UserScript==';
+  res.set('Cache-Control', 'no-store');
+  res.type('application/javascript').send(script.slice(0, script.indexOf(boundary) + boundary.length) + '\n');
+});
 app.get('/ScarabHeart-TZ-iPhone.user.js', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(publicDir, 'ScarabHeart-TZ-iPhone.user.js'));
 });
 app.use((req, res, next) => {
