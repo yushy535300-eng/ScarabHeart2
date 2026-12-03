@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.5
+// @version      1.0.6
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -252,6 +252,9 @@
       border-radius:var(--mt-radius);clip-path:inset(0 round var(--mt-radius));
       -webkit-clip-path:inset(0 round var(--mt-radius))}
     .mt-tool iframe{background:transparent}
+    .mt-drag-handle{position:absolute;z-index:1;pointer-events:auto;touch-action:none;
+      user-select:none;-webkit-user-select:none;cursor:grab}
+    .mt-drag-handle:active{cursor:grabbing}
     #status{position:absolute;left:12px;right:12px;top:9px;color:#f5eee0;font:14px system-ui;
       background:#151d2b;margin:0;padding:8px}
     #toggle[aria-busy="true"] .connection{background:#e8bf6f;animation:scarab-pulse 850ms ease-in-out infinite alternate}
@@ -334,10 +337,42 @@
       type:'scarab-mt-live',snapshot:mtSnapshot??{tables:[]},selectedTable:selectedMtTable
     },toolOrigin);
   }
-  function placeTool(item,left,top) {
-    const rect=item.surface.getBoundingClientRect();
-    item.surface.style.left=Math.round(Math.max(0,Math.min(window.innerWidth-rect.width,left)))+'px';
-    item.surface.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
+  function placeTool(item,left,top,rect=item.surface.getBoundingClientRect()) {
+    item.surface.style.left=Math.max(0,Math.min(window.innerWidth-rect.width,left))+'px';
+    item.surface.style.top=Math.max(0,Math.min(window.innerHeight-rect.height,top))+'px';
+  }
+  function attachDragHandle(item) {
+    const handle=document.createElement('div');
+    handle.className='mt-drag-handle';
+    handle.hidden=true;
+    handle.setAttribute('aria-hidden','true');
+    let drag;
+    handle.addEventListener('pointerdown',event=>{
+      if(!event.isPrimary||event.button!==0)return;
+      drag={id:event.pointerId,x:event.clientX,y:event.clientY,rect:item.surface.getBoundingClientRect()};
+      handle.setPointerCapture(event.pointerId);
+      for(const other of tools.values())other.surface.style.zIndex=other===item?'4':'2';
+    });
+    handle.addEventListener('pointermove',event=>{
+      if(drag?.id!==event.pointerId)return;
+      placeTool(item,drag.rect.left+event.clientX-drag.x,drag.rect.top+event.clientY-drag.y,drag.rect);
+    });
+    const finish=event=>{if(drag?.id===event.pointerId)drag=undefined;};
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,finish);
+    item.surface.append(handle);
+    return handle;
+  }
+  function updateDragHandle(item,rect) {
+    if(!rect||![rect.x,rect.y,rect.width,rect.height].every(Number.isFinite)||rect.width<=0||rect.height<=0){
+      item.handle.hidden=true;
+      return;
+    }
+    const bounds=item.surface.getBoundingClientRect();
+    const left=Math.max(0,rect.x),top=Math.max(0,rect.y);
+    const width=Math.max(0,Math.min(rect.width,bounds.width-left));
+    const height=Math.max(0,Math.min(rect.height,bounds.height-top));
+    Object.assign(item.handle.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'});
+    item.handle.hidden=width===0||height===0;
   }
   function hideMain() {
     mainWanted=false;
@@ -404,6 +439,7 @@
     child.src=toolOrigin+'/?scarabFloating=1&scarabHost='+encodeURIComponent(location.origin)+
       (tool==='main'?'':'&scarabTool='+tool);
     const item={frame:child,surface,ready:false,measured:false};
+    item.handle=attachDragHandle(item);
     item.loadTimeout=setTimeout(()=>{
       if(tools.get(tool)!==item)return;
       if(tool!=='main'||mainWanted)mtNoticeText('面板尚未載入，請再點一次。');
@@ -438,6 +474,7 @@
       const rect=item.surface.getBoundingClientRect();
       item.surface.style.height=Math.min(620,Math.ceil(data.height))+'px';
       item.measured=true;
+      updateDragHandle(item,data.handle);
       revealTool(tool,item);
       placeTool(item,rect.left,rect.top);
     }else if(data?.type==='scarab-mt-original-drag'&&Number.isFinite(data.dx)&&Number.isFinite(data.dy)){
