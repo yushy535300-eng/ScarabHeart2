@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.6
+// @version      1.0.7
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -350,6 +350,7 @@
     handle.addEventListener('pointerdown',event=>{
       if(!event.isPrimary||event.button!==0)return;
       drag={id:event.pointerId,x:event.clientX,y:event.clientY,rect:item.surface.getBoundingClientRect()};
+      item.dragging=true;
       handle.setPointerCapture(event.pointerId);
       for(const other of tools.values())other.surface.style.zIndex=other===item?'4':'2';
     });
@@ -357,7 +358,13 @@
       if(drag?.id!==event.pointerId)return;
       placeTool(item,drag.rect.left+event.clientX-drag.x,drag.rect.top+event.clientY-drag.y,drag.rect);
     });
-    const finish=event=>{if(drag?.id===event.pointerId)drag=undefined;};
+    const finish=event=>{
+      if(drag?.id!==event.pointerId)return;
+      drag=undefined;
+      item.dragging=false;
+      const rect=item.surface.getBoundingClientRect();
+      placeTool(item,rect.left,rect.top,rect);
+    };
     for(const type of ['pointerup','pointercancel','lostpointercapture'])handle.addEventListener(type,finish);
     item.surface.append(handle);
     return handle;
@@ -476,7 +483,7 @@
       item.measured=true;
       updateDragHandle(item,data.handle);
       revealTool(tool,item);
-      placeTool(item,rect.left,rect.top);
+      if(!item.dragging)placeTool(item,rect.left,rect.top);
     }else if(data?.type==='scarab-mt-original-drag'&&Number.isFinite(data.dx)&&Number.isFinite(data.dy)){
       const rect=item.surface.getBoundingClientRect();
       placeTool(item,rect.left+data.dx,rect.top+data.dy);
