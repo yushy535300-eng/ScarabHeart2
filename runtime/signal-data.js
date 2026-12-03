@@ -153,5 +153,32 @@ function sampleVisibleScene(w){
 function packetRoom(packet,tables){if(!packet||typeof packet!=='object'||(packet.status!=null&&packet.status!==200))return null;if(!['initial','spin','closeSpin'].includes(packet.eventName))return null;const contexts=[packet,packet.engine,packet.slotTable,packet.engine?.slotTable,packet.currentSlotTable,packet.engine?.currentSlotTable];const values=[];for(const c of contexts){if(!c||typeof c!=='object'||Array.isArray(c))continue;for(const key of ['roomId','slotTableId','currentRoomId','currentSlotTableId']){const n=mappedRoom(c[key],tables);if(n)values.push(n);}for(const key of ['slotTableNumber','machineNumber','tableNumber','roomNumber','roomNo']){const n=normalizeRoom(c[key]);if(n)values.push(n);}}
  const unique=[...new Set(values)];return unique.length===1?unique[0]:null;
 }
-return {normalizeRoom,symbolId,validBoard,sample,sampleVisibleScene,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
+
+function parseVisibleBalance(value){
+ if(typeof value!=='string'&&typeof value!=='number')return null;
+ const text=String(value).trim().replace(/^(?:餘額|余额|可用餘額|可用余额|balance|credit|wallet)\s*[:：]?\s*/i,'').replace(/^(?:NT\$|TWD|US\$|USD|\$|¥|￥)\s*/i,'');
+ if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text))return null;
+ const n=Number(text.replace(/,/g,''));
+ return Number.isFinite(n)&&n>=0&&n<=Number.MAX_SAFE_INTEGER/100?n:null;
+}
+function sampleVisibleBalance(w){
+ const found=new Set();
+ for(const n of nodes(w)){
+  const path=ancestors(n).map(p=>String(p.name||'')).join('/');
+  if(/paytable|help|rules|template|popup|bet|wager|win|reward|payout|jackpot|history|demo/i.test(path))continue;
+  if(n.opacity===0||!visibleInMask(n,w))continue;
+  const value=label(n,w);
+  if(typeof value!=='string'&&typeof value!=='number')continue;
+  const name=String(n.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+  const parent=String(n.parent?.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+  const explicit=/^(?:餘額|余额|可用餘額|可用余额|balance|credit|wallet)\s*[:：]/i.test(String(value).trim());
+  const named=/^(?:balance|credit|wallet|playerbalance|availablebalance|balancevalue|balancelabel|creditvalue|creditlabel|walletvalue|walletlabel)$/.test(name);
+  const underBalance=/^(?:balance|credit|wallet|playerbalance|availablebalance)$/.test(parent)&&/^(?:value|amount|text|label|number|num)$/.test(name);
+  if(!explicit&&!named&&!underBalance)continue;
+  const amount=parseVisibleBalance(value);
+  if(amount!==null)found.add(amount);
+ }
+ return found.size===1?[...found][0]:null;
+}
+return {normalizeRoom,symbolId,validBoard,sample,sampleVisibleScene,sampleVisibleBalance,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
 });
