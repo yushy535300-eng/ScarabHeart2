@@ -2,7 +2,7 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const labels={create:['新增白名單','建立所屬會員授權'],toggle:['啟用與停用','管理會員授權狀態'],extend:['限期授權','延長會員使用期限'],permanent:['永久授權','開放永久使用權限'],assign:['會員資料與歸屬','調整代理及會員備註'],records:['使用紀錄','查看所屬會員使用紀錄'],agents:['管理旗下代理','新增代理、設定密碼與權限'],deleteAgents:['刪除旗下代理','移轉會員並移除代理登入'],deleteMembers:['刪除會員','移除所屬會員的網站授權']};
+const labels={floatingLicense:['浮球授權管理','發放、重發及停用所屬會員的浮球授權碼'],create:['新增白名單','建立所屬會員授權'],toggle:['啟用與停用','管理會員授權狀態'],extend:['限期授權','延長會員使用期限'],permanent:['永久授權','開放永久使用權限'],assign:['會員資料與歸屬','調整代理及會員備註'],records:['使用紀錄','查看所屬會員使用紀錄'],agents:['管理旗下代理','新增代理、設定密碼與權限'],deleteAgents:['刪除旗下代理','移轉會員並移除代理登入'],deleteMembers:['刪除會員','移除所屬會員的網站授權']};
 const titles={members:'會員白名單',agents:'代理與權限',online:'在線會員',settings:'設定',audit:'操作紀錄'};
 let directoryOffice='';
 let selectedApp=new URLSearchParams(location.search).get('app')||'scarab-heart',ownOnline=false;
@@ -148,5 +148,49 @@ if($('ownUsernameForm'))$('ownUsernameForm').onsubmit=async ev=>{
 document.addEventListener('click',event=>{if(!event.target.closest('#changeOwnPassword'))return;$('ownPasswordForm').reset();errorIn('ownPasswordDialog','');document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');$('ownPasswordDialog').showModal();});
 $('ownPasswordForm').onsubmit=async ev=>{ev.preventDefault();const form=ev.target,body=Object.fromEntries(new FormData(form));if(body.new_password!==body.confirm_password)return errorIn('ownPasswordDialog','兩次輸入的新密碼不一致');if(await run(()=>api('password',body),form.querySelector('[type=submit]'),'ownPasswordDialog')){form.reset();close('ownPasswordDialog');toast('密碼已更新，其他舊登入已失效');}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{if(!busy)close(b.dataset.close);});document.querySelectorAll('dialog').forEach(d=>{d.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});d.addEventListener('click',ev=>{if(ev.target===d&&!busy){const r=d.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)close(d.id);}});});$('menuToggle').onclick=()=>{const open=document.body.classList.toggle('menu-open');$('menuToggle').setAttribute('aria-expanded',String(open));};$('sidebarScrim').onclick=()=>{document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');};
+const floatingForm=$('floatingLicenseForm');
+function openFloatingLicense(){
+ if(!floatingForm||busy)return;
+ floatingForm.reset();
+ $('floatingLicenseResult').hidden=true;
+ $('copyFloatingLicense').removeAttribute('data-copy');
+ errorIn('floatingLicenseDialog','');
+ document.body.classList.remove('menu-open');
+ $('menuToggle')?.setAttribute('aria-expanded','false');
+ $('floatingLicenseDialog').showModal();
+}
+$('openFloatingLicense')?.addEventListener('click',openFloatingLicense);
+$('floatingLicenseDialog')?.addEventListener('close',()=>{
+ floatingForm.reset();
+ $('copyFloatingLicense').removeAttribute('data-copy');
+});
+floatingForm?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(busy)return;
+ const {username,days}=Object.fromEntries(new FormData(floatingForm));
+ const action=event.submitter?.value;
+ if(!username.trim()){errorIn('floatingLicenseDialog','請輸入 TZ 會員帳號');return;}
+ $('floatingLicenseResult').hidden=true;
+ $('floatingLicenseCode').value='';
+ $('copyFloatingLicense').removeAttribute('data-copy');
+ errorIn('floatingLicenseDialog','');
+ busy=true;
+ for(const button of floatingForm.querySelectorAll('button'))button.disabled=true;
+ try{
+  const result=await api('floating-license',{username,days,action});
+  if(result.code){
+   $('floatingLicenseCode').value=result.code;
+   $('floatingLicenseExpiry').textContent='到期日 '+lastUsed(result.expiresAt);
+   $('copyFloatingLicense').dataset.copy=result.code;
+   $('floatingLicenseResult').hidden=false;
+  }
+  toast(result.code?'授權碼已發放':'浮球授權已停用');
+ }catch(error){errorIn('floatingLicenseDialog',error.message);}
+ finally{
+  busy=false;
+  for(const button of floatingForm.querySelectorAll('button'))button.disabled=false;
+ }
+});
+if(new URLSearchParams(location.search).get('view')==='floating-license')openFloatingLicense();
 api('data').then(r=>{data=r;setTab(tab);refreshOnline();}).catch(err=>{$('content').innerHTML=`<div class="empty-state error-panel"><h2>暫時無法讀取資料</h2><p>${e(err.message)}</p><button class="primary" onclick="location.reload()">重新載入</button></div>`;});setInterval(refreshOnline,10000);
 })();

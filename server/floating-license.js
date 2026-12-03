@@ -6,7 +6,7 @@ const { IDS, programAllowed } = require('./program-access.cjs');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const secret = () => randomBytes(24).toString('base64url');
 
-function registerFloatingLicense(app, { db, wrap, audit, json }) {
+function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, json }) {
   let schema;
   async function poolForLicenses() {
     const pool = await db();
@@ -22,9 +22,9 @@ function registerFloatingLicense(app, { db, wrap, audit, json }) {
     return pool;
   }
 
-  app.post('/api/admin/floating-license', json, wrap(async (req, res) => {
+  app.post('/api/admin/agent/floating-license', json, wrap(async (req, res) => {
     const actor = req.agentIdentity;
-    if (actor.role !== 'root') return res.sendStatus(403);
+    if (!canManage(actor)) return res.status(403).json({error:'未開放浮球授權管理'});
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const action = req.body?.action;
     const days = Number(req.body?.days);
@@ -37,8 +37,8 @@ function registerFloatingLicense(app, { db, wrap, audit, json }) {
     try {
       await client.query('BEGIN');
       const { rows: [member] } = await client.query(
-        "SELECT id FROM tz_whitelist WHERE UPPER(platform)='TZ' AND LOWER(username)=LOWER($1) FOR UPDATE", [username]);
-      if (!member) {
+        "SELECT id, agent_id, office_id FROM tz_whitelist WHERE UPPER(platform)='TZ' AND LOWER(username)=LOWER($1) FOR UPDATE", [username]);
+      if (!member || !inScope(actor, member)) {
         await client.query('ROLLBACK');
         return res.status(404).json({error:'找不到 TZ 會員'});
       }
