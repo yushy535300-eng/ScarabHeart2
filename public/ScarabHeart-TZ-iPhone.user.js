@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.0
+// @version      1.0.1
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -252,6 +252,7 @@
   button.type = 'button';
   if (isMt) {
     button.className = 'mt';
+    button.hidden = true;
     panel.className = 'mt';
     button.innerHTML = '<span class="matrix" aria-hidden="true"><span>MT</span></span><span class="connection" aria-hidden="true"></span>';
     button.setAttribute('aria-label', 'MT 多桌輔助');
@@ -307,6 +308,21 @@
     target?.remove();
     tools.delete(tool);
     if(!tools.size&&panel.hidden)open(false);
+  }
+  let visibilityCheck = 0;
+  async function syncMtOrbVisibility() {
+    if (!isMt || !canSync) return;
+    const id=++visibilityCheck;
+    let state;
+    try { state=await GM.getValue(storageKey,null); } catch { return; }
+    if(id!==visibilityCheck)return;
+    const visible=state?.mode==='multi'&&/^[A-Za-z0-9_-]{32}$/.test(state.token||'');
+    button.hidden=!visible;
+    if(!visible){
+      mainAuthorized=false;
+      for(const tool of [...tools.keys()])removeTool(tool);
+      if(frame)open(false);
+    }
   }
   function toggleTool(tool) {
     if(tools.has(tool)){removeTool(tool);return;}
@@ -471,6 +487,7 @@
     }
   });
   button.addEventListener('click', () => {
+    if(button.hidden)return;
     if(isMt&&tools.has('main')){removeTool('main');return;}
     if(isMt&&frame&&mainAuthorized){toggleTool('main');return;}
     if (!frame) status.hidden = false;
@@ -532,6 +549,14 @@
     if (!document.body || host.isConnected) return;
     document.body.append(host);
     restorePosition();
+    if(isMt){
+      void syncMtOrbVisibility();
+      window.addEventListener('pageshow',syncMtOrbVisibility);
+      window.addEventListener('focus',syncMtOrbVisibility);
+      document.addEventListener('visibilitychange',()=>{
+        if(document.visibilityState==='visible')void syncMtOrbVisibility();
+      });
+    }
   }
   if (document.body) mount();
   else document.addEventListener('DOMContentLoaded',mount,{once:true});
