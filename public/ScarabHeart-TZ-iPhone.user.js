@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.14
+// @version      1.0.15
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -295,12 +295,12 @@
         // Optional read-only collector; a failed download must not break signals.
         void (async () => {
           const response = await GM.xmlHttpRequest({
-            url:origin+'/ScarabHeart-Console-Collector.js?v=1.1',
+            url:origin+'/ScarabHeart-Console-Collector.js?v=1.2',
             method:'GET',responseType:'text',timeout:12000
           });
-          if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.1'))return;
+          if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.2'))return;
           const collector=document.createElement('script');
-          collector.textContent=response.responseText+"\n;window.addEventListener('pageshow',function(e){if(e.persisted)window.ScarabCollector?.start?.();});";
+          collector.textContent=response.responseText;
           try{document.documentElement.append(collector);}finally{collector.remove();}
         })().catch(()=>{});
         window.addEventListener('pagehide', event => { if (!event.persisted) document.removeEventListener(bridge,onRuleRequest); });

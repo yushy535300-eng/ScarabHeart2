@@ -1,7 +1,7 @@
-/* ScarabHeart Console Collector 1.1 — visible scene only, local memory. */
+/* ScarabHeart Console Collector 1.2 — visible scene diagnostics and local export. */
 (function(w){
 'use strict';
-w.ScarabCollector?.stop?.();
+if(w.ScarabCollector?.destroy)w.ScarabCollector.destroy();else w.ScarabCollector?.stop?.();
 function normalizeRoom(value){
  if(typeof value!=='string'&&typeof value!=='number')return null;
  const s=String(value).trim();const match=s.match(/^(?:房間|房號|機台|桌號|第|room|table)?\s*#?\s*(\d{1,6})\s*(?:號房|號桌|號|房|桌)?$/i);
@@ -15,19 +15,19 @@ function ancestors(n){const out=[];for(let i=0;n&&i<12;i++,n=n.parent)out.push(n
 function symbolId(frame){const name=frame?.name||frame?._name||'';const m=String(name).match(/^(?:symbol|sym)[_-]?(\d{1,2})(?:[_-](?:normal|idle|sprite|frame)(?:[_-]\d+)?)?$/i);return m&&+m[1]>0&&+m[1]<=99?'symbol_'+String(+m[1]).padStart(2,'0'):null;}
 function validBoard(board){if(!board||typeof board!=='object')return false;const vals=Object.values(board);return vals.length>0&&vals.every(v=>Number.isInteger(v)&&v>=0)&&vals.reduce((a,b)=>a+b,0)<=30;}
 function visibleInMask(n,w){try{const b=n.getBoundingBoxToWorld?.();if(!b)return true;const x=b.x+b.width/2,y=b.y+b.height/2;for(const parent of ancestors(n.parent)){const mask=component(parent,w.cc?.Mask);if(!mask||mask.enabled===false)continue;const r=parent.getBoundingBoxToWorld?.();if(r&&(x<r.x||y<r.y||x>r.x+r.width||y>r.y+r.height))return false;}return true;}catch(_){return true;}}
-function readBoard(w,list){const counts={},frames=new Set(),positions=new Set();let candidateCount=0;
+function readBoard(w,list){const counts={},frames=new Set(),positions=new Set(),cells=[];let candidateCount=0;
  for(const n of list){const chain=ancestors(n),path=chain.map(p=>p.name||'').join('/');if(/paytable|pay[_-]?table|help|rules|symbolPool|template/i.test(path))continue;
- const sprite=component(n,w.cc?.Sprite)||component(n,'cc.Sprite');if(!sprite||sprite.enabled===false||n.opacity===0)continue;const frame=sprite.spriteFrame||sprite._spriteFrame,id=symbolId(frame);if(/symbol|reel|roller|column|grid|board/i.test(path)&&frame&&(frame.name||frame._name)&&frames.size<30)frames.add(frame.name||frame._name);if(!id)continue;
+ const sprite=component(n,w.cc?.Sprite)||component(n,'cc.Sprite');if(!sprite||sprite.enabled===false||chain.some(p=>p.opacity===0))continue;const frame=sprite.spriteFrame||sprite._spriteFrame,id=symbolId(frame);if(/symbol|reel|roller|column|grid|board/i.test(path)&&frame&&(frame.name||frame._name)&&frames.size<30)frames.add(frame.name||frame._name);if(!id)continue;
  frames.add(frame.name||frame._name);if(!/symbol|reel|roller|column|grid|board/i.test(path))continue;candidateCount++;if(!visibleInMask(n,w))continue;
- let position=null;try{const b=n.getBoundingBoxToWorld?.();if(b&&b.width>0&&b.height>0)position=id+':'+Math.round(b.x+b.width/2)+':'+Math.round(b.y+b.height/2);}catch(_){}
- if(position&&positions.has(position))continue;if(position)positions.add(position);counts[id]=(counts[id]||0)+1;
+ let position=null,point=null;try{const b=n.getBoundingBoxToWorld?.();if(b&&b.width>0&&b.height>0){point={x:Math.round(b.x+b.width/2),y:Math.round(b.y+b.height/2)};position=id+':'+point.x+':'+point.y;}}catch(_){}
+ if(position&&positions.has(position))continue;if(position)positions.add(position);counts[id]=(counts[id]||0)+1;if(point&&cells.length<30)cells.push({symbol:id,...point});
  }
- if(validBoard(counts))return {board:counts,source:'cocos-visible-sprites',candidateCount,frames:[...frames].slice(0,30)};
+ if(validBoard(counts))return {board:counts,source:'cocos-visible-sprites',candidateCount,cells:cells.sort((a,b)=>a.y-b.y||a.x-b.x||a.symbol.localeCompare(b.symbol)),frames:[...frames].slice(0,30)};
  return {board:null,source:'none',candidateCount,frames:[...frames].slice(0,30),error:Object.values(counts).reduce((a,b)=>a+b,0)>30?'too-many-symbols':'no-symbols'};
 }
 function readRoom(w,list,board){
  const candidates=[];
- for(const n of list){const name=String(n.name||''),path=ancestors(n).map(p=>String(p.name||'')).join('/');if(/lobby|machineList|slotTableItem|paytable|help|rules/i.test(path))continue;
+ for(const n of list){const name=String(n.name||''),path=ancestors(n).map(p=>String(p.name||'')).join('/');if(ancestors(n).some(p=>p.opacity===0)||!visibleInMask(n,w))continue;if(/lobby|machineList|slotTableItem|paytable|help|rules/i.test(path))continue;
  const isButton=/slotTable2Btn|(?:current|seated)(?:Room|Table|Machine)/i.test(path);
  const isRoomLabel=/^(?:roomNumber|roomNo|tableNumber|machineNumber|slotTableNumber|currentRoomLabel|currentTableLabel)$/i.test(name);
  if(!isButton&&!isRoomLabel)continue;const r=normalizeRoom(label(n,w));if(r&&(isButton||board))candidates.push(r);
@@ -45,7 +45,7 @@ function readBalance(w,list){
  const found=new Set();
  for(const n of list){
   const path=ancestors(n).map(p=>String(p.name||'')).join('/');
-  if(/paytable|help|rules|template|popup|bet|wager|win|reward|payout|jackpot|history|demo/i.test(path)||n.opacity===0||!visibleInMask(n,w))continue;
+  if(/paytable|help|rules|template|popup|bet|wager|win|reward|payout|jackpot|history|demo/i.test(path)||ancestors(n).some(p=>p.opacity===0)||!visibleInMask(n,w))continue;
   const value=label(n,w),name=String(n.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase();
   const parent=String(n.parent?.name||'').replace(/[^a-z0-9]/gi,'').toLowerCase();
   if(!/^(?:可用餘額|可用余额|餘額|余额|balance|credit|wallet)\s*[:：]/i.test(String(value??'').trim())&&!/^(?:balance|credit|wallet|playerbalance|availablebalance|balancevalue|balancelabel|creditvalue|creditlabel|walletvalue|walletlabel)$/.test(name)&&!(/^(?:balance|credit|wallet|playerbalance|availablebalance)$/.test(parent)&&/^(?:value|amount|text|label|number|num)$/.test(name)))continue;
@@ -77,20 +77,120 @@ function readVisibleFields(w,list){
  }
  return Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,v.size===1?[...v][0]:null]));
 }
-const history=[];let current=null,baseline=null,lastRoom=null,timer=null;
+
+const LIMIT=12000, BYTE_LIMIT=3000000, STORE_LIMIT=1000000;
+const KEY='scarab-collector-v12-local-tab';
 const clone=x=>JSON.parse(JSON.stringify(x));
+const timestamp=()=>new Date().toISOString();
+let entries=[],bytes=0,dropped=0,seq=0,current=null,baseline=null,lastRoom=null,timer=null,lastFingerprint='',lastSampleAt=0,lastFlushAt=0,startedAt=timestamp(),persist=false,storageStatus='記憶體',host=null,ui=null,shouldResume=false;
+function safeVersion(value){return typeof value==='string'&&/^[0-9][0-9A-Za-z.+_-]{0,39}$/.test(value)?value:null;}
+function environment(){return {engineVersion:safeVersion(w.cc?.ENGINE_VERSION??w.cc?.VERSION),sceneAvailable:!!w.cc?.director,viewport:{width:Math.round(w.innerWidth||0),height:Math.round(w.innerHeight||0),pixelRatio:Number(w.devicePixelRatio)||1},online:w.navigator?.onLine??null,visibility:w.document?.visibilityState??null,signalModule:!!w.__SCARAB_SIGNALS,signalDataModule:!!w.__SCARAB_SIGNAL_DATA};}
+function log(kind,data){
+ const row={seq:++seq,time:timestamp(),kind,data};
+ const size=JSON.stringify(row).length*2;
+ if(size>BYTE_LIMIT)return;
+ entries.push({row,size});bytes+=size;
+ while(entries.length>LIMIT||bytes>BYTE_LIMIT){bytes-=entries.shift().size;dropped++;}
+ refreshUI();
+}
+function report(){return {schema:'scarab-visible-diagnostics/1.2',startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:entries.map(x=>x.row)};}
+function flush(force=false){
+ if(!persist||(!force&&Date.now()-lastFlushAt<5000))return;
+ lastFlushAt=Date.now();
+ try{
+  const data=report();let snapshot=JSON.stringify(data);
+  while(snapshot.length*2>STORE_LIMIT&&data.events.length>1){const n=Math.max(1,Math.ceil(data.events.length*.15));data.events.splice(0,n);data.retention.droppedEvents+=n;snapshot=JSON.stringify(data);}
+  if(snapshot.length*2>STORE_LIMIT)throw Error('storage-limit');
+  w.sessionStorage.setItem(KEY,snapshot);storageStatus='本分頁儲存';
+ }catch(_){storageStatus='儲存不可用，請直接下載';}
+ refreshUI();
+}
+function restore(){
+ try{const raw=w.sessionStorage.getItem(KEY);if(!raw||raw.length*2>STORE_LIMIT)return;const data=JSON.parse(raw);
+  if(data.schema!=='scarab-visible-diagnostics/1.2'||!Array.isArray(data.events))return;
+  persist=true;storageStatus='本分頁儲存';startedAt=typeof data.startedAt==='string'?data.startedAt:startedAt;
+  dropped=Math.max(0,Number(data.retention?.droppedEvents)||0);
+  for(const row of data.events.slice(-LIMIT)){if(!row||!Number.isSafeInteger(row.seq)||typeof row.kind!=='string'||!['sample','environment','diagnostic','marker'].includes(row.kind))continue;const size=JSON.stringify(row).length*2;if(bytes+size>BYTE_LIMIT)break;entries.push({row,size});bytes+=size;seq=Math.max(seq,row.seq);}
+ }catch(_){storageStatus='儲存不可用';}
+}
 function collect(){
- let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null};
- try{const list=nodes(w);if(!list.length)error='scene-unavailable';else{board=readBoard(w,list).board;room=board?readRoom(w,list,board).room:null;balance=room?readBalance(w,list):null;if(room)fields=readVisibleFields(w,list);}}
- catch(_){room=null;board=null;balance=null;error='read-failed';}
+ let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null},boardDetails=null,roomSource=null;
+ try{const list=nodes(w);if(!list.length)error='scene-unavailable';else{
+  const observed=readBoard(w,list);board=observed.board;
+  const r=board?readRoom(w,list,board):{room:null,source:'none'};room=r.room;roomSource=r.source;
+  boardDetails={source:observed.source,candidateCount:observed.candidateCount,visibleCells:room?(observed.cells||[]):[],error:observed.error||null,activeSceneNodeCount:list.length};
+  balance=room?readBalance(w,list):null;if(room)fields=readVisibleFields(w,list);
+ }}catch(_){room=null;board=null;balance=null;boardDetails=null;roomSource=null;fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null};error='read-failed';}
  if(!room||room!==lastRoom)baseline=null;
  lastRoom=room;
  if(room&&balance!==null&&baseline===null)baseline=balance;
- current={timestamp:new Date().toISOString(),room,board:room?board:null,balance,...fields,balanceChange:balance!==null&&baseline!==null?Math.round((balance-baseline)*100)/100:null,status:error||(room?(balance===null?'balance-unavailable':'ready'):'waiting-room')};
- history.push(clone(current));if(history.length>600)history.shift();return clone(current);
+ const snapshot={room,roomSource,board:room?board:null,boardDetails,balance,...fields,balanceChange:balance!==null&&baseline!==null?Math.round((balance-baseline)*100)/100:null,status:error||(room?(balance===null?'balance-unavailable':'ready'):'waiting-room')};
+ const fingerprint=JSON.stringify(snapshot),now=Date.now();
+ const previous=current;
+ current={timestamp:timestamp(),...snapshot};
+ if(fingerprint!==lastFingerprint||now-lastSampleAt>=15000){
+  const changed=Object.keys(snapshot).filter(k=>JSON.stringify(previous?.[k])!==JSON.stringify(snapshot[k]));
+  log('sample',{...current,changedFields:changed,heartbeat:fingerprint===lastFingerprint});
+  lastFingerprint=fingerprint;lastSampleAt=now;
+ }
+ flush();refreshUI();return clone(current);
 }
-function stop(){if(timer!==null){w.clearInterval(timer);timer=null;}w.removeEventListener('pagehide',stop);}
-function start(){if(timer!==null)return;w.addEventListener('pagehide',stop);collect();timer=w.setInterval(collect,500);}
-w.ScarabCollector=Object.freeze({get:()=>clone(current),history:()=>clone(history),export:()=>JSON.stringify(history,null,2),sample:collect,clear:()=>{history.length=0;baseline=null;return collect();},start,stop,status:()=>({running:timer!==null,samples:history.length,intervalMs:500,maxSamples:600})});
-start();
+function stop(){if(timer!==null){w.clearInterval(timer);timer=null;}flush(true);refreshUI();}
+function start(){if(timer!==null)return;lastFingerprint='';collect();timer=w.setInterval(collect,500);refreshUI();}
+function mark(){log('marker',{label:'manual-marker'});flush(true);}
+function clear(){entries=[];bytes=0;dropped=0;seq=0;current=null;baseline=null;lastRoom=null;lastFingerprint='';startedAt=timestamp();try{w.sessionStorage.removeItem(KEY);}catch(_){}if(timer!==null)collect();flush(true);refreshUI();}
+function setPersistence(value){persist=!!value;storageStatus=persist?'本分頁儲存':'記憶體';if(persist)flush(true);else try{w.sessionStorage.removeItem(KEY);}catch(_){}refreshUI();}
+function download(){
+ const blob=new Blob([JSON.stringify(report(),null,2)],{type:'application/json;charset=utf-8'});
+ const url=w.URL.createObjectURL(blob),a=w.document.createElement('a');
+ a.href=url;a.download='ScarabHeart-Diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json';
+ w.document.body.append(a);a.click();a.remove();w.setTimeout(()=>w.URL.revokeObjectURL(url),60000);
+}
+async function share(){
+ const file=new File([JSON.stringify(report(),null,2)],'ScarabHeart-Diagnostics-'+new Date().toISOString().replace(/[:.]/g,'-')+'.json',{type:'application/json'});
+ if(!w.navigator?.share||!w.navigator?.canShare?.({files:[file]})){download();return;}
+ try{await w.navigator.share({files:[file]});}catch(e){if(e?.name!=='AbortError'&&ui)ui.notice.textContent='分享失敗，請改用下載 JSON。';}
+}
+function refreshUI(){
+ if(!ui)return;
+ ui.count.textContent=String(entries.length)+' 筆事件｜'+(timer!==null?'採集中':'已暫停');
+ ui.detail.textContent='房號：'+(current?.room??'—')+'｜狀態：'+(current?.status??'等待採集')+'｜'+storageStatus;
+ ui.fields.textContent='餘額 '+(current?.balance??'—')+'｜投注 '+(current?.bet??'—')+'｜得分 '+(current?.displayedWin??'—')+'｜FREE '+(current?.freeRemaining??'—');
+ ui.loss.textContent=dropped?'已淘汰 '+dropped+' 筆舊事件（容量限制）':'尚無容量淘汰';
+ ui.pause.textContent=timer!==null?'暫停採集':'繼續採集';
+ ui.persist.checked=persist;
+}
+function mount(){
+ const d=w.document;if(!d?.body||host?.isConnected)return;
+ host=d.createElement('div');host.id='scarab-collector-panel';
+ host.style.cssText='position:fixed;right:12px;bottom:max(84px,calc(env(safe-area-inset-bottom) + 76px));z-index:2147483647;max-width:calc(100vw - 24px);pointer-events:auto;font:13px system-ui,-apple-system,sans-serif;';
+ const root=host.attachShadow({mode:'open'});
+ const style=d.createElement('style');style.textContent=':host{color:#eefaff}button{font:inherit;cursor:pointer;color:#effaff;background:#152b40;border:1px solid #4a859b;border-radius:8px;padding:9px 11px;touch-action:manipulation}button:focus-visible{outline:2px solid #f5ce77}section{width:min(320px,calc(100vw - 24px));box-sizing:border-box;max-height:calc(100dvh - 110px);overflow:auto;padding:12px;border:1px solid #6bb8d6;border-radius:14px;background:#091726;box-shadow:0 8px 25px #0009}section[hidden]{display:none}p{margin:7px 0;line-height:1.5;overflow-wrap:anywhere}.actions{display:grid;grid-template-columns:1fr 1fr;gap:6px}.head{display:flex;justify-content:space-between;align-items:center;gap:8px}.primary{background:#165c73}label{display:flex;gap:6px;align-items:center;margin-top:10px}small{display:block;line-height:1.5;color:#b5c9d6;margin-top:8px}';
+ root.append(style);
+ const make=(tag,text)=>{const el=d.createElement(tag);if(text)el.textContent=text;return el;};
+ const button=(text,fn)=>{const el=make('button',text);el.type='button';el.addEventListener('click',fn);return el;};
+ const panel=make('section');panel.hidden=true;
+ const toggle=button('資料紀錄',()=>{panel.hidden=!panel.hidden;toggle.hidden=!panel.hidden;refreshUI();});
+ const head=make('div');head.className='head';head.append(make('strong','聖甲之心｜資料診斷'),button('收合',()=>{panel.hidden=true;toggle.hidden=false;}));
+ const count=make('p'),detail=make('p'),fields=make('p'),loss=make('small'),notice=make('small');
+ const actions=make('div');actions.className='actions';
+ const save=button('下載 JSON',download);save.className='primary';
+ const pause=button('暫停採集',()=>timer!==null?stop():start());
+ actions.append(save,button('分享檔案',()=>void share()),pause,button('標記事件',mark),button('清除紀錄',()=>{if(w.confirm('確定清除本次採集資料？'))clear();}));
+ const persistInput=make('input');persistInput.type='checkbox';persistInput.addEventListener('change',()=>setPersistence(persistInput.checked));
+ const label=make('label');label.append(persistInput,make('span','保留本分頁紀錄（重新整理可恢復）'));
+ panel.append(head,count,detail,fields,actions,label,loss,notice,make('small','僅採集畫面可見資料與環境診斷。預設只存記憶體；不傳送資料、不記錄密碼或授權。下載檔案可能包含遊戲金額，分享前請確認。'));
+ root.append(toggle,panel);d.body.append(host);ui={count,detail,fields,loss,notice,pause,persist:persistInput};refreshUI();
+}
+function onEnvironment(){log('environment',environment());flush();}
+function onError(){log('diagnostic',{category:'script-error'});flush();}
+function onRejection(){log('diagnostic',{category:'unhandled-rejection'});flush();}
+function onHide(){shouldResume=timer!==null;stop();}
+function onShow(e){if(e.persisted){mount();if(shouldResume)start();}}
+function destroy(){stop();for(const [name,fn] of [['online',onEnvironment],['offline',onEnvironment],['resize',onEnvironment],['error',onError],['unhandledrejection',onRejection],['pagehide',onHide],['pageshow',onShow]])w.removeEventListener(name,fn);w.document?.removeEventListener('visibilitychange',onEnvironment);host?.remove();host=null;ui=null;}
+restore();
+w.ScarabCollector=Object.freeze({get:()=>clone(current),history:()=>clone(entries.filter(x=>x.row.kind==='sample').map(x=>x.row.data)),export:()=>JSON.stringify(report(),null,2),download,sample:collect,clear,start,stop,destroy,status:()=>({running:timer!==null,events:entries.length,dropped,intervalMs:500,maxEvents:LIMIT,persistence:persist})});
+for(const [name,fn] of [['online',onEnvironment],['offline',onEnvironment],['resize',onEnvironment],['error',onError],['unhandledrejection',onRejection],['pagehide',onHide],['pageshow',onShow]])w.addEventListener(name,fn);
+w.document?.addEventListener('visibilitychange',onEnvironment);
+mount();log('environment',environment());start();
 })(window);
