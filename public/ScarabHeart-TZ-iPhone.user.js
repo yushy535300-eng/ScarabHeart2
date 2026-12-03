@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.5.0
+// @version      0.6.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -9,7 +9,7 @@
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
-// @run-at       document-end
+// @run-at       document-start
 // @noframes
 // @grant        GM.getValue
 // @grant        GM.setValue
@@ -23,6 +23,185 @@
   if (window.top !== window || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
+  let link;
+  const isMt = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
+  const feedEvent = 'scarab-mt-observation-v1';
+  let mtSnapshot = null;
+  if (isMt) document.addEventListener(feedEvent, event => {
+    try {
+      const snapshot = JSON.parse(event.detail);
+      if (!Array.isArray(snapshot.tables)) return;
+      mtSnapshot = snapshot;
+      link?.postMessage({type:'mt-snapshot',snapshot});
+    } catch {}
+  });
+
+  function observeMt(eventName) {
+    const NativeSocket = window.WebSocket;
+    if (typeof NativeSocket !== 'function' || window.__scarabMtObservation) return;
+    window.__scarabMtObservation = true;
+    const tables = new Map();
+    let pnl = null;
+    let latestTable = '';
+    let activeSocket;
+    const day = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
+    const winner = value => ({'1':'閒','2':'莊','3':'和',PLAYER:'閒',BANKER:'莊',TIE:'和',閒:'閒',莊:'莊',和:'和'})[String(value).toUpperCase()];
+    const nameOf = p => String(typeof p.action === 'string' ? p.action : p.action?.name ?? p.action?.path ?? p.path ?? p.name ?? '');
+    const tableId = value => {
+      const id = String(value ?? '').toUpperCase();
+      return /^(?:BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(id) ? id : '';
+    };
+    const toNumber = value => value == null || String(value).trim() === '' ? NaN : Number(String(value).replace(/,/g,''));
+    const getTable = id => {
+      if (!tables.has(id)) tables.set(id,{id,shoe:'',round:0,cards:[],road:[]});
+      return tables.get(id);
+    };
+    function emit() {
+      document.dispatchEvent(new CustomEvent(eventName,{detail:JSON.stringify({
+        tables:[...tables.values()].slice(0,100), latestTable, pnl:pnl?.day === day() ? pnl : null
+      })}));
+    }
+    function unpack(value) {
+      if (typeof value !== 'string') return value;
+      try { return JSON.parse(value); } catch { return null; }
+    }
+    function roadOf(value) {
+      if (Array.isArray(value)) return value.map(item=>winner(item?.winner??item?.result??item)).filter(Boolean);
+      const digits = typeof value === 'string' ? value.replace(/\D/g,'') : '';
+      return (digits.match(/../g)||[]).map(pair=>winner(pair[1])).filter(Boolean);
+    }
+    function hand(value) {
+      const parsed = unpack(value);
+      const result = Array.isArray(parsed) ? parsed : unpack(parsed?.result);
+      if (!Array.isArray(result) || result.length < 4) return null;
+      return Array.from({length:6},(_,i)=>{
+        const n=Number(result[i]);return Number.isInteger(n)&&n>0&&n<=52?n:0;
+      });
+    }
+    function mergeCards(table, incoming, shoe, round) {
+      if (!incoming) return;
+      if ((round > 0 && table.cardRound > 0 && round !== table.cardRound) ||
+          (shoe && table.cardShoe && shoe !== table.cardShoe)) table.cards = [];
+      table.cards = incoming.map((card,index)=>card||table.cards[index]||0);
+      table.cardRound = round || table.cardRound;
+      table.cardShoe = shoe || table.cardShoe;
+    }
+    function consume(p, reports) {
+      if (!p || typeof p !== 'object') return;
+      const name = nameOf(p);
+      const roots = [p,...[p.body,p.msg,p.data,p.payload,p.payload?.msg,p.msg?.game,p.body?.game,p.data?.game]
+        .map(unpack).filter(value=>value&&typeof value==='object')];
+      if (/\/bet\/history(?:$|\?)/i.test(name)) {
+        const request = reports.length===1 ? reports[0] : null;
+        reports.shift();
+        const total = roots.find(root=>root.total?.all)?.total?.all;
+        const value = toNumber(total?.w??total?.win);
+        if (request?.day===day() && Number.isFinite(value)) {pnl={day:request.day,value};emit();}
+        return;
+      }
+      if (/\/(tables|tablesvg)$/.test(name)) {
+        const sources = roots.flatMap(root=>[root.tables?.tables,root.tables]).find(Array.isArray);
+        if (!sources) return;
+        for (const source of sources.slice(0,100)) {
+          const id=tableId(source.table_id??source.id);
+          if(!id)continue;
+          const table=getTable(id), trend=source.trend??{};
+          const shoe=String(trend.current_shoe??source.shoe??table.shoe);
+          const round=toNumber(trend.current_round??source.round);
+          const road=roadOf(trend.bead_plate2??trend.bead_plate??source.bead_plate2);
+          const changed=table.shoe&&shoe&&table.shoe!==shoe;
+          if(changed&&!(round<=3&&road.length<=3))continue;
+          if(changed){ table.road=[];table.roadSnapshot=false;table.cards=[];table.lastRound=0;table.cardRound=0;table.cardShoe='';table.round=0; }
+          table.shoe=shoe;
+          if(Number.isFinite(round))table.round=Math.max(table.round,round);
+          if(road.length>=table.road.length){table.road=road.slice(0,200);table.roadSnapshot=true;}
+          const dealer=source.dealer??source.dealer_info??{};
+          const label=dealer.nick_name??dealer.nickname??dealer.name??source.dealer_name;
+          if(typeof label==='string'&&label.trim())table.dealer=label.slice(0,40);
+          mergeCards(table,hand(source.game_data??source.gameData),shoe,round);
+        }
+        emit();return;
+      }
+      if (!/\/(show_poker|summary|show_win|wait|end)$/.test(name)) return;
+      const data=roots.find(root=>tableId(root.table_id??root.tableId));
+      if(!data)return;
+      const table=getTable(tableId(data.table_id??data.tableId));
+      const round=toNumber(roots.find(root=>root.round!=null)?.round);
+      const shoe=String(roots.find(root=>root.shoe!=null)?.shoe??table.shoe);
+      if(Number.isFinite(round))table.round=Math.max(table.round,round);
+      if(name.endsWith('/wait')){
+        const count=toNumber(roots.find(root=>root.count!=null)?.count);
+        if(Number.isFinite(count)&&count>=0&&count<=120)table.deadline=Date.now()+count*1000;
+        if(round>0&&table.cardRound>0&&round>table.cardRound){table.cards=[];table.cardRound=round;}
+      }
+      if(name.endsWith('/end')||name.endsWith('/show_win'))table.deadline=0;
+      if(name.endsWith('/show_win')){
+        const outcome=winner(roots.find(root=>root.winner!=null)?.winner);
+        if(outcome&&round>0&&round>(table.lastRound||0)&&round>table.road.length){
+          table.road=[...table.road,outcome].slice(-200);table.lastRound=round;
+        }
+      }
+      if(name.endsWith('/show_poker')||name.endsWith('/summary')){
+        const cards=roots.map(root=>hand(root.result)).find(Boolean);
+        if(cards&&(!table.cardRound||!round||round>=table.cardRound||shoe!==table.cardShoe)){
+          mergeCards(table,cards,shoe,round);latestTable=table.id;
+        }
+      }
+      emit();
+    }
+    function watch(socket, url) {
+      let dest;
+      try {dest=new URL(url,location.href);} catch {return;}
+      if(dest.protocol!=='wss:'||!/(^|\.)ofalive99\.net$/i.test(dest.hostname)||!/^\/game\/ws(?:\/|$)/i.test(dest.pathname))return;
+      const reports=[];
+      activeSocket=socket;
+      tables.clear();latestTable='';pnl=null;emit();
+      const send=socket.send;
+      socket.send=function(data) {
+        const packet=typeof data==='string'&&data.length<=12000?unpack(data):null;
+        if(packet&&/\/bet\/history$/.test(nameOf(packet))){
+          const b=packet.body??{};
+          const current=day();
+          reports.push({day:b.begin_at===current+'T00:00:00.000Z'&&b.end_at===current+'T23:59:59.000Z'?current:null});
+          if(reports.length>32)reports.splice(0,reports.length-32);
+        }
+        return Reflect.apply(send,this,arguments);
+      };
+      let pending=Promise.resolve();
+      socket.addEventListener('message',event=>{
+        pending=pending.then(async()=>{
+          if(activeSocket!==socket)return;
+          const text=typeof event.data==='string'?event.data:event.data instanceof Blob?await event.data.text():
+            event.data instanceof ArrayBuffer?new TextDecoder().decode(event.data):'';
+          if(activeSocket===socket&&text.length<2000000)consume(unpack(text),reports);
+        }).catch(()=>{});
+      });
+      socket.addEventListener('close',()=>{
+        if(activeSocket!==socket)return;
+        tables.clear();latestTable='';pnl=null;emit();
+      },{once:true});
+    }
+    window.WebSocket = new Proxy(NativeSocket,{construct(target,args,newTarget){
+      const socket=Reflect.construct(target,args,newTarget);
+      watch(socket,args[0]);
+      return socket;
+    }});
+  }
+  function installMtObservation() {
+    if (!isMt) return;
+    const script = document.createElement('script');
+    script.textContent = '('+observeMt.toString()+')('+JSON.stringify(feedEvent)+');';
+    (document.head || document.documentElement).append(script);
+    script.remove();
+  }
+  if (document.documentElement) installMtObservation();
+  else {
+    const observer = new MutationObserver(() => {
+      if (document.documentElement) { observer.disconnect(); installMtObservation(); }
+    });
+    observer.observe(document,{childList:true});
+  }
+
   const host = document.createElement('div');
   host.id = 'scarab-tz-controller';
   const shadow = host.attachShadow({ mode: 'closed' });
@@ -61,7 +240,6 @@
 
   let frame;
   let timeout;
-  let link;
   const storageKey = 'scarab-shared-floating-v1';
   const canSync = typeof GM !== 'undefined' && Boolean(GM.getValue && GM.setValue && GM.xmlHttpRequest);
   async function exchange(code) {
@@ -142,6 +320,7 @@
         }
       };
       target.contentWindow.postMessage({type:'scarab-floating-link',state:existing},origin,[channel.port2]);
+      if (mtSnapshot) link.postMessage({type:'mt-snapshot',snapshot:mtSnapshot});
     } catch (error) {
       status.hidden = false;
       status.textContent = '共享授權儲存無法使用。請確認 Userscripts 已更新。';
@@ -197,6 +376,11 @@
   }, true);
   window.addEventListener('resize', restorePosition);
   shadow.append(style, panel, button);
-  (document.body || document.documentElement).append(host);
-  restorePosition();
+  function mount() {
+    if (!document.body || host.isConnected) return;
+    document.body.append(host);
+    restorePosition();
+  }
+  if (document.body) mount();
+  else document.addEventListener('DOMContentLoaded',mount,{once:true});
 })();

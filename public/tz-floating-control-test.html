@@ -17,6 +17,7 @@ header,.row{display:flex;justify-content:space-between;align-items:center;gap:10
 body.embedded main,body.embedded #ball,body.embedded #close{display:none}
 body.embedded #panel h1{font-size:19px;margin:0}
 body.embedded #panel{position:static;width:100%;max-height:none;border:0;border-radius:0;box-shadow:none}
+#mtLive{margin-top:14px;border-top:1px solid #394152;padding-top:12px}#mtLive select{width:100%}#mtRoad{display:flex;flex-wrap:wrap;gap:4px;font-size:.8rem}#mtRoad span{border:1px solid #6b7689;border-radius:50%;width:25px;height:25px;display:grid;place-items:center}#mtRoad [data-side="莊"]{color:#ffaaa4}#mtRoad [data-side="閒"]{color:#9ecaff}#mtRoad [data-side="和"]{color:#94dfb0}
 small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{display:grid;gap:8px;margin-top:12px}.error{color:#ffabab;min-height:1.4em}
 </style>
 <main>
@@ -50,6 +51,14 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <div class="row"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
 <div class="row"><div>AutoTable<small id="auto-status"></small></div><button type="button" data-program="auto" aria-label="AutoTable"></button></div>
 <div class="row"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
+<section id="mtLive" hidden aria-label="MT 多桌即時資料">
+<label for="mtTable">MT 即時桌況</label>
+<select id="mtTable" aria-label="選擇桌號"></select>
+<p id="mtState" class="note"></p>
+<div class="row"><div>閒 <strong id="mtPlayer">—</strong></div><div>莊 <strong id="mtBanker">—</strong></div></div>
+<div><small id="mtRoadLabel">牌路</small><div id="mtRoad"></div></div>
+<p id="mtPnl" class="note">今日損益：等待 MT 今日投注報表</p>
+</section>
 </div>
 </aside>
 <button id="ball" type="button" aria-label="開啟程式總控" aria-controls="panel" aria-expanded="false">✦</button>
@@ -62,6 +71,8 @@ const mt = embedded && params.get('site') === 'mt';
 const sync = embedded && params.get('sync') === '1';
 let link;
 let sharedState = null;
+let mtSnapshot;
+let selectedTable = "";
 let access = null;
 let checking = false;
 const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
@@ -104,7 +115,7 @@ function render() {
   byId('pairControls').hidden = !active || mt || sync;
   byId('sharedControls').hidden = !sync || !link || !active;
   byId('enableShared').hidden = Boolean(sharedState);
-  if (!active) return;
+  if (!active) { byId('mtLive').hidden=true;return; }
   byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW') +
     (persistent ? '' : '。瀏覽器限制內嵌儲存，本次授權無法跨次保留。');
   for (const button of buttons) {
@@ -115,9 +126,51 @@ function render() {
     const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
     button.textContent = enabled ? '已開啟' : '已關閉';
     button.setAttribute('aria-pressed', String(enabled));
-    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? '已選擇，正式功能尚未接入' : compatible ? '運行中（模擬）' : '待命';
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? (mt&&program==='multi' ? '即時桌況面板' : '已選擇，正式功能尚未接入') : compatible ? '運行中（模擬）' : '待命';
   }
+  renderMt();
 }
+function rank(card) {
+  if (!Number.isInteger(card) || card<1 || card>52) return '';
+  return ['A','2','3','4','5','6','7','8','9','10','J','Q','K'][(card-1)%13];
+}
+function renderMt(){
+  const state=read();
+  const live=byId('mtLive');
+  live.hidden=!(mt&&authorized(state)&&state.mode==='multi'&&access.programs['baccarat-helper']===true);
+  if(live.hidden)return;
+  const tables=(Array.isArray(mtSnapshot?.tables)?mtSnapshot.tables:[]).slice(0,100)
+    .filter(table=>typeof table?.id==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table.id));
+  const select=byId('mtTable');
+  const ids=tables.map(table=>table.id).join('|');
+  if(select.dataset.ids!==ids){
+    select.dataset.ids=ids;
+    select.replaceChildren(...(tables.length?tables.map(table=>new Option(table.id,table.id)):[new Option('等待 MT 桌況','')]));
+  }
+  const table=tables.find(table=>table.id===selectedTable)||tables.find(table=>table.id===mtSnapshot?.latestTable)||tables[0];
+  select.value=table?.id||'';
+  const countdown=table?.deadline>0?Math.max(0,Math.ceil((table.deadline-Date.now())/1000)):null;
+  byId('mtState').textContent=table ? [
+    typeof table.dealer==='string'&&table.dealer?'荷官 '+table.dealer.slice(0,40):'',
+    Number.isFinite(table.round)&&table.round>0?'第 '+table.round+' 局':'',
+    countdown==null?'':countdown?'倒數 '+countdown+' 秒':'倒數結束'
+  ].filter(Boolean).join(' · ')||'等待本桌更新':'等待 MT 遊戲頁的即時資料';
+  for(const [side,indices] of [['Player',[0,2,4]],['Banker',[1,3,5]]]){
+    byId('mt'+side).textContent=indices.map(i=>rank(table?.cards?.[i])).filter(Boolean).join('　')||'—';
+  }
+  const road=(Array.isArray(table?.road)?table.road:[]).filter(x=>['莊','閒','和'].includes(x));
+  byId('mtRoadLabel').textContent=table?.roadSnapshot?'牌路快照與即時更新':'牌路（本次觀測）';
+  byId('mtRoad').replaceChildren(...road.slice(-36).map(side=>{
+    const chip=document.createElement('span');chip.dataset.side=side;chip.textContent=side;return chip;
+  }));
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
+  const pnl=mtSnapshot?.pnl;
+  byId('mtPnl').textContent=Number.isFinite(pnl?.value)&&pnl.day===today
+    ? '今日損益：'+new Intl.NumberFormat('zh-TW').format(pnl.value)
+    : '今日損益：等待 MT「今日」投注報表';
+}
+byId('mtTable').addEventListener('change',event=>{selectedTable=event.target.value;renderMt();});
+setInterval(renderMt,1000);
 function togglePanel(open) {
   panel.hidden = !open;
   ball.setAttribute('aria-expanded', String(open));
@@ -199,6 +252,7 @@ if (sync) addEventListener('message', event => {
   }
   link.onmessage = ({data}) => {
     if (data?.type === 'state') apply(data.state);
+    if (data?.type === 'mt-snapshot' && mt) { mtSnapshot=data.snapshot;renderMt(); }
     if (data?.type === 'sync-error') {
       byId('sharedMessage').textContent = data.message;
       byId('enableShared').disabled = false;
