@@ -1,12 +1,14 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      0.3.0
+// @version      0.4.0
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
 // @match        https://tz6868.com/*
 // @match        https://*.tz6868.com/*
+// @match        https://gsb.ofalive99.net/*
+// @match        https://gsa.ofalive99.net/*
 // @run-at       document-end
 // @noframes
 // ==/UserScript==
@@ -70,7 +72,9 @@
     frame.title = '聖甲之心程式總控';
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
-    frame.src = origin + '/tz-floating-control-test.html?embed=1&loaded=' + Date.now();
+    const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
+    frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
+      (game ? 'mt' : 'tz') + '&loaded=' + Date.now();
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';

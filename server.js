@@ -803,7 +803,7 @@ app.all('/slotFramework/*', express.raw({ type: '*/*', limit: '256kb' }), async 
 
 app.get('/tz-floating-control-test.html', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.set('Content-Security-Policy', "frame-ancestors 'self' https://tz6868.com https://*.tz6868.com");
+  res.set('Content-Security-Policy', "frame-ancestors 'self' https://tz6868.com https://*.tz6868.com https://gsa.ofalive99.net https://gsb.ofalive99.net");
   res.sendFile(path.join(publicDir, 'tz-floating-control-test.html'));
 });
 app.get('/tz-iphone-install.html', (_req, res) => {

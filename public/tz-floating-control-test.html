@@ -34,13 +34,18 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <aside id="panel" aria-label="程式總控" hidden>
 <header><h1>聖甲之心程式總控</h1><button id="close" type="button" aria-label="關閉面板">✕</button></header>
 <form id="license">
-<label for="code">授權碼</label>
+<label for="code">授權碼或跨頁碼</label>
 <input id="code" autocomplete="off" autocapitalize="characters" required>
 <button>啟用授權</button>
 <span id="error" class="error" role="alert"></span>
 </form>
 <div id="controls" hidden>
 <p id="expiry" class="note"></p>
+<div id="pairControls" hidden>
+<button id="generatePair" type="button">產生 MT 跨頁碼</button>
+<label id="pairResult" hidden>跨頁碼（五分鐘內一次有效） <input id="pairValue" readonly></label>
+<p id="pairMessage" class="note" role="status"></p>
+</div>
 <div class="row"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
 <div class="row"><div>AutoTable<small id="auto-status"></small></div><button type="button" data-program="auto" aria-label="AutoTable"></button></div>
 <div class="row"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
@@ -50,7 +55,9 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <script>
 'use strict';
 const key = 'tz-floating-license-v1';
-const embedded = new URLSearchParams(location.search).get('embed') === '1' && window.parent !== window;
+const params = new URLSearchParams(location.search);
+const embedded = params.get('embed') === '1' && window.parent !== window;
+const mt = embedded && params.get('site') === 'mt';
 let access = null;
 let checking = false;
 const programIds = {multi:'baccarat-helper',auto:'autobac',scarab:'scarab-heart'};
@@ -83,6 +90,7 @@ function render() {
   license.hidden = active;
   license.style.display = active ? 'none' : '';
   byId('controls').hidden = !active;
+  byId('pairControls').hidden = !active || mt;
   if (!active) return;
   byId('expiry').textContent = '測試授權到期 ' + new Date(access.expiresAt).toLocaleString('zh-TW') +
     (persistent ? '' : '。瀏覽器限制內嵌儲存，本次授權無法跨次保留。');
@@ -134,13 +142,32 @@ license.addEventListener('submit', async event => {
   const submit = license.querySelector('button');
   submit.disabled = true;
   try {
-    const {token, ...fresh} = await request('redeem', {code:byId('code').value.trim()});
+    const code = byId('code').value.trim();
+    const pair = code.startsWith('P-');
+    const {token, mode = null, scarab = false, ...fresh} = await request(
+      pair ? 'join' : 'redeem', {code:pair ? code.slice(2) : code});
     access = fresh;
-    save({token, mode:null, scarab:false});
+    save({token, mode, scarab});
     byId('code').value = '';
     error.textContent = '';
   } catch (failure) { error.textContent = failure.message; }
   finally { submit.disabled = false; render(); }
+});
+byId('generatePair').addEventListener('click', async () => {
+  const state = read();
+  if (!authorized(state)) return;
+  const button = byId('generatePair');
+  button.disabled = true;
+  byId('pairMessage').textContent = '';
+  byId('pairResult').hidden = true;
+  byId('pairValue').value = '';
+  try {
+    const {code} = await request('pair', {token:state.token,mode:state.mode,scarab:state.scarab});
+    byId('pairValue').value = code;
+    byId('pairResult').hidden = false;
+    byId('pairMessage').textContent = '複製後貼到 MT 遊戲頁的聖甲之心浮球。';
+  } catch (failure) { byId('pairMessage').textContent = failure.message; }
+  finally { button.disabled = false; }
 });
 for (const button of buttons) {
   button.addEventListener('click', () => {
