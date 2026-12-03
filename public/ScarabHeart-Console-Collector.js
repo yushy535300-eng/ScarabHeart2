@@ -1,4 +1,4 @@
-/* ScarabHeart Console Collector 1.2 — visible scene diagnostics and local export. */
+/* ScarabHeart Console Collector 1.3 — visible field coverage and local export. */
 (function(w){
 'use strict';
 if(w.ScarabCollector?.destroy)w.ScarabCollector.destroy();else w.ScarabCollector?.stop?.();
@@ -62,6 +62,7 @@ function readVisibleFields(w,list){
   settledWin:{names:/^(?:settledwin|settledpayout|finalresultamount|finalwinamount)$/,prefix:/^(?:已結算得分|已結算派彩|最終結算得分|settled payout|settled win)\s*[:：]\s*/i}
  };
  const sets=Object.fromEntries(Object.keys(defs).map(k=>[k,new Set()]));
+ const coverage=Object.fromEntries(Object.keys(defs).map(k=>[k,{matched:0,parsed:0,rejected:0}]));
  for(const n of list){
   const path=ancestors(n).map(p=>String(p.name||'')).join('/');
   if(/paytable|pay[_-]?table|help|rules|template|history|lobby|machineList|slotTableItem/i.test(path)||ancestors(n).some(p=>p.opacity===0)||!visibleInMask(n,w))continue;
@@ -71,11 +72,13 @@ function readVisibleFields(w,list){
    const explicit=def.prefix.test(t);
    // Final settlement requires an explicit displayed settlement label, not merely a node name.
    if(!explicit&&(key==='settledWin'||!def.names.test(name)))continue;
+   coverage[key].matched++;
    const amount=parseAmount(explicit?t.replace(def.prefix,''):t);
-   if(amount!==null&&(key!=='freeRemaining'||Number.isInteger(amount)))sets[key].add(amount);
+   if(amount!==null&&(key!=='freeRemaining'||Number.isInteger(amount))){sets[key].add(amount);coverage[key].parsed++;}else coverage[key].rejected++;
   }
  }
- return Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,v.size===1?[...v][0]:null]));
+ for(const [k,v] of Object.entries(sets)){coverage[k].status=v.size===1?'observed':v.size>1?'ambiguous':coverage[k].matched?'unparseable':'not-observed';}
+ return {values:Object.fromEntries(Object.entries(sets).map(([k,v])=>[k,v.size===1?[...v][0]:null])),coverage};
 }
 
 const LIMIT=12000, BYTE_LIMIT=3000000, STORE_LIMIT=1000000;
@@ -93,7 +96,7 @@ function log(kind,data){
  while(entries.length>LIMIT||bytes>BYTE_LIMIT){bytes-=entries.shift().size;dropped++;}
  refreshUI();
 }
-function report(){return {schema:'scarab-visible-diagnostics/1.2',startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:entries.map(x=>x.row)};}
+function report(){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.3',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:entries.map(x=>x.row)};}
 function flush(force=false){
  if(!persist||(!force&&Date.now()-lastFlushAt<5000))return;
  lastFlushAt=Date.now();
@@ -114,17 +117,17 @@ function restore(){
  }catch(_){storageStatus='儲存不可用';}
 }
 function collect(){
- let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null},boardDetails=null,roomSource=null;
+ let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null},boardDetails=null,roomSource=null,fieldCoverage=null;
  try{const list=nodes(w);if(!list.length)error='scene-unavailable';else{
   const observed=readBoard(w,list);board=observed.board;
   const r=board?readRoom(w,list,board):{room:null,source:'none'};room=r.room;roomSource=r.source;
   boardDetails={source:observed.source,candidateCount:observed.candidateCount,visibleCells:room?(observed.cells||[]):[],error:observed.error||null,activeSceneNodeCount:list.length};
-  balance=room?readBalance(w,list):null;if(room)fields=readVisibleFields(w,list);
+  balance=room?readBalance(w,list):null;if(room){const observedFields=readVisibleFields(w,list);fields=observedFields.values;fieldCoverage=observedFields.coverage;}
  }}catch(_){room=null;board=null;balance=null;boardDetails=null;roomSource=null;fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null};error='read-failed';}
  if(!room||room!==lastRoom)baseline=null;
  lastRoom=room;
  if(room&&balance!==null&&baseline===null)baseline=balance;
- const snapshot={room,roomSource,board:room?board:null,boardDetails,balance,...fields,balanceChange:balance!==null&&baseline!==null?Math.round((balance-baseline)*100)/100:null,status:error||(room?(balance===null?'balance-unavailable':'ready'):'waiting-room')};
+ const snapshot={room,roomSource,board:room?board:null,boardDetails,balance,...fields,fieldCoverage,balanceChange:balance!==null&&baseline!==null?Math.round((balance-baseline)*100)/100:null,status:error||(room?(balance===null?'balance-unavailable':'ready'):'waiting-room')};
  const fingerprint=JSON.stringify(snapshot),now=Date.now();
  const previous=current;
  current={timestamp:timestamp(),...snapshot};
@@ -155,7 +158,7 @@ function refreshUI(){
  if(!ui)return;
  ui.count.textContent=String(entries.length)+' 筆事件｜'+(timer!==null?'採集中':'已暫停');
  ui.detail.textContent='房號：'+(current?.room??'—')+'｜狀態：'+(current?.status??'等待採集')+'｜'+storageStatus;
- ui.fields.textContent='餘額 '+(current?.balance??'—')+'｜投注 '+(current?.bet??'—')+'｜得分 '+(current?.displayedWin??'—')+'｜FREE '+(current?.freeRemaining??'—');
+ ui.fields.textContent='餘額 '+(current?.balance??'—')+'｜投注 '+(current?.bet??'—')+'｜得分 '+(current?.displayedWin??'—')+'｜FREE '+(current?.freeRemaining??'—')+'｜已公開結算 '+(current?.settledWin??'—');
  ui.loss.textContent=dropped?'已淘汰 '+dropped+' 筆舊事件（容量限制）':'尚無容量淘汰';
  ui.pause.textContent=timer!==null?'暫停採集':'繼續採集';
  ui.persist.checked=persist;
