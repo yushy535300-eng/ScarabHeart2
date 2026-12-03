@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.12
+// @version      1.0.13
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -277,7 +277,7 @@
         window.__SC_GAME_CODE = 'golden-seth';
         window.__SCARAB_VISIBLE_SIGNAL = {assetOrigin,loadRule:(_game,room)=>new Promise(resolve=>{
           const replyName=eventName+':rule:'+room;
-          const finish=event=>{clearTimeout(timer);document.removeEventListener(replyName,finish);resolve(event?JSON.parse(event.detail):null);};
+          const finish=event=>{clearTimeout(timer);document.removeEventListener(replyName,finish);try{resolve(event?JSON.parse(event.detail):null);}catch(_){resolve(null);}};
           const timer=setTimeout(finish,9000);
           document.addEventListener(replyName,finish,{once:true});
           document.dispatchEvent(new CustomEvent(eventName,{detail:room}));
@@ -292,7 +292,7 @@
         if (document.documentElement.dataset.scarabIphoneReady !== bridge) throw Error('訊號模組未完成初始化');
         mounted = true;
         document.getElementById('scarab-iphone-status')?.remove();
-        window.addEventListener('pagehide', () => document.removeEventListener(bridge,onRuleRequest), {once:true});
+        window.addEventListener('pagehide', event => { if (!event.persisted) document.removeEventListener(bridge,onRuleRequest); });
       } finally {
         script.remove();
         delete document.documentElement.dataset.scarabIphoneReady;
