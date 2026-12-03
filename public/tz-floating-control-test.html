@@ -31,6 +31,43 @@ body.mt-game #mtTable{background:#0B2234;border-color:#315F78}
 body.mt-game .mtTools{display:flex;gap:6px;margin:9px 0}
 body.mt-game .mtTools button{background:#214A70;border-color:#315F78;border-radius:8px;flex:1}
 body.mt-game #mtDetail{margin:8px 0;padding:9px;background:#0B2234;border:1px solid #315F78;border-radius:8px}
+body.mt-game #panel{font-size:12px}
+body.mt-game #panel>header{min-height:44px;gap:4px;padding:5px 6px}
+body.mt-game #panel>header>div:first-child{display:flex;gap:5px;align-items:center;flex:none}
+body.mt-game #panel #controlTitle{font-size:10px;line-height:1.2;white-space:nowrap;letter-spacing:.3px}
+body.mt-game #panel #mtConnection{font-size:8px;margin-top:2px;line-height:1;white-space:nowrap}
+body.mt-game #panel .mtSignature{font-size:7px;color:#B6C5D0;line-height:1.05;margin-top:2px}
+body.mt-game #panel .mtHeaderMark{display:grid;place-items:center;color:#EAF9FF;background:#071521;border:1px solid #4DA8D8;border-radius:5px;width:20px;height:20px;font-size:8px;font-weight:900}
+body.mt-game #mtControlsHead{display:flex;gap:3px;align-items:center;justify-content:flex-end}
+body.mt-game #mtControlsHead button,body.mt-game #panel #close{font-size:9px;min-height:27px;padding:3px 5px;border-radius:5px;background:#214A70;border-color:#315F78;white-space:nowrap}
+body.mt-game #mtAi{font-size:9px;min-height:27px;width:61px;padding:3px 2px;background:#123149;border-color:#315D79;border-radius:5px}
+body.mt-game #controls{padding:0 6px 2px}
+body.mt-game #mtLive{padding-top:5px}
+body.mt-game #mtTable{min-height:30px;padding:4px 7px;border-color:#31516B;border-radius:5px;background:#09151F}
+body.mt-game #mtState{margin:2px 0 4px;font-size:9px}
+.mt-page{min-height:116px;touch-action:pan-y}
+.mt-grid{display:grid;grid-auto-columns:1fr;grid-auto-flow:column;gap:4px}
+.mt-box{background:#102335;border:1px solid #294B64;border-radius:5px;padding:5px;min-width:0}
+.mt-decisions .mt-box{min-height:45px}
+.mt-box small,.mt-ai small,.mt-stats small{display:block;color:#fff;margin:0 0 3px;font-size:9px;font-weight:900}
+.mt-box strong{font-size:12px;color:#f5fafc}
+.mt-box .mt-value{font-size:14px;font-weight:900}
+.mt-today{display:flex;align-items:center;justify-content:space-between;margin-top:4px}
+.mt-ai{margin-top:4px;padding:5px;background:#0B1925;border-radius:5px;color:#C6D2DB;font-size:9px}
+.mt-ai-head,.mt-record{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.mt-small,.mt-record button{font-size:8px!important;min-height:18px!important;padding:2px 5px!important;border-radius:4px;background:#123149;border-color:#315D79}
+.mt-strategy-list{display:flex;gap:3px;overflow-x:auto;margin:5px 0}
+.mt-strategy-list button{white-space:nowrap;background:#172B3B;color:#AABCC8;font-size:8px;min-height:21px;padding:2px 5px;border-radius:4px}
+.mt-strategy-list .selected{background:#2B78B5;color:#fff}
+.mt-actions{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:5px}
+.mt-actions button{min-height:28px;font-size:10px;color:#fff;font-weight:900;border-radius:5px}
+.mt-actions button:disabled{opacity:.82}
+.mt-dots{display:flex;justify-content:center;gap:5px;padding:2px 0}
+.mt-dots button{border:0;background:none;padding:5px;min-height:20px}
+.mt-dots button::after{content:'';display:block;width:6px;height:6px;border-radius:50%;background:#526574}
+.mt-dots button[aria-pressed="true"]::after{background:#fff}
+.mt-data{border-top:1px solid #234A63;font-size:9px;padding-top:3px}
+.mt-data summary{cursor:pointer}
 small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{display:grid;gap:8px;margin-top:12px}.error{color:#ffabab;min-height:1.4em}
 </style>
 <main>
@@ -46,7 +83,9 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <p class="note">授權由聖甲之心後端驗證。三套程式的運行狀態為模擬。</p>
 </main>
 <aside id="panel" aria-label="程式總控" hidden>
-<header><div><h1 id="controlTitle">聖甲之心程式總控</h1><small id="mtConnection" hidden></small></div><button id="close" type="button" aria-label="關閉面板">✕</button></header>
+<header><div><span id="mtHeaderMark" hidden>MT</span><div><h1 id="controlTitle">聖甲之心程式總控</h1><small id="mtConnection" hidden></small><small id="mtSignature" class="mtSignature" hidden>Threads @hacklook_</small></div></div>
+<div id="mtControlsHead"><span id="mtHeaderControls" hidden><select id="mtAi" aria-label="AI 分析來源"><option>ChatGPT</option><option>Gemini</option><option>Grok</option><option>Meta AI</option><option selected>AI綜合</option><option>牌路策略</option></select>
+<button type="button" id="mtSync">同步</button><button type="button" data-mt-tool="cards" aria-pressed="false">算牌</button><button type="button" data-mt-tool="parity" aria-pressed="false">奇偶</button></span><button id="close" type="button" aria-label="關閉面板">✕</button></div></header>
 <form id="license">
 <label for="code">授權碼或跨頁碼</label>
 <input id="code" autocomplete="off" autocapitalize="characters" required>
@@ -66,13 +105,39 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <div class="row program-switch"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
 <p id="mtWaiting" class="note" hidden>請先在 TZ 主頁開啟多桌輔助，再回到 MT 開啟浮球。</p>
 <section id="mtLive" hidden aria-label="MT 多桌即時資料">
-<label for="mtTable">MT 即時桌況</label>
 <select id="mtTable" aria-label="選擇桌號"></select>
 <p id="mtState" class="note"></p>
-<div class="mtTools"><button type="button" id="mtSync">同步</button><button type="button" data-mt-tool="cards" aria-pressed="false">算牌</button><button type="button" data-mt-tool="parity" aria-pressed="false">奇偶</button></div><div id="mtDetail" hidden></div>
+<div id="mtDetail" hidden></div>
+<div id="mtPages">
+<div class="mt-page" data-mt-page="0">
+<div class="mt-grid mt-decisions">
+<div class="mt-box"><small>最近</small><strong id="mtLatest" class="mt-value">—</strong></div>
+<div class="mt-box"><small>牌型</small><strong id="mtPattern">—</strong></div>
+<div class="mt-box"><div class="mt-ai-head"><small>推薦下注</small><button type="button" class="mt-small" disabled>重置</button></div><strong>—</strong><small>馬丁｜第 1 階｜下一注 —</small></div>
+</div>
+<div class="mt-box mt-today"><small>今日輸贏</small><strong id="mtPnl" class="mt-value">—</strong></div>
+<div class="mt-ai"><div class="mt-ai-head"><strong>AI分析</strong><button type="button" class="mt-small" disabled>止損設定</button></div><p id="mtAnalysis">等待牌局資料。</p></div>
+</div>
+<div class="mt-page" data-mt-page="1" hidden>
+<div class="mt-grid">
+<div class="mt-box"><small>目前本金</small><strong>—</strong></div>
+<div class="mt-box"><small>基本單注</small><strong>—</strong></div>
+<div class="mt-box"><small>下一注</small><strong>—</strong></div>
+</div>
+<div id="mtStrategies" class="mt-strategy-list"></div>
+<div class="mt-ai"><small>策略進度</small><span id="mtStrategyProgress">馬丁 · 第 1 階　→　下一注 —</span></div>
+</div>
+<div class="mt-page" data-mt-page="2" hidden>
+<div class="mt-actions"><button type="button" style="background:#B8323B" disabled>本局莊</button><button type="button" style="background:#1764C0" disabled>本局閒</button><button type="button" style="background:#238A4B" disabled>和局</button></div>
+<div class="mt-grid mt-stats mt-box"><div><small>目前本金</small><strong>—</strong></div><div><small>總損益</small><strong>—</strong></div><div><small>勝／負</small><strong>—</strong></div><div><small>勝率</small><strong>—</strong></div></div>
+<div class="mt-record"><small>連續 —　最大回撤 —</small><button type="button" disabled>重置統計</button></div>
+</div>
+</div>
+<nav class="mt-dots" aria-label="多桌面板分頁"><button type="button" data-mt-dot="0" aria-label="分析" aria-pressed="true"></button><button type="button" data-mt-dot="1" aria-label="策略" aria-pressed="false"></button><button type="button" data-mt-dot="2" aria-label="統計" aria-pressed="false"></button></nav>
+<details class="mt-data"><summary>即時牌面與牌路</summary>
 <div class="row"><div>閒 <strong id="mtPlayer">—</strong></div><div>莊 <strong id="mtBanker">—</strong></div></div>
-<div><small id="mtRoadLabel">牌路</small><div id="mtRoad"></div></div>
-<p id="mtPnl" class="note">今日損益：等待 MT 今日投注報表</p>
+<small id="mtRoadLabel">牌路</small><div id="mtRoad"></div>
+</details>
 </section>
 </div>
 </aside>
@@ -225,11 +290,137 @@ for(const button of document.querySelectorAll('[data-mt-tool]'))button.addEventL
   renderMt();
 });
 byId('mtSync').addEventListener('click',()=>{link?.postMessage({type:'mt-sync'});void check();renderMt();});
+function roadSides(results) {
+  return results.filter(r => r === "莊" || r === "閒");
+}
+
+function columnRuns(results) {
+  const seq = roadSides(results);
+  const runs = [];
+  for (const side of seq) {
+    const last = runs[runs.length - 1];
+    if (last?.side === side) last.length += 1;
+    else runs.push({ side, length: 1 });
+  }
+  return runs;
+}
+
+function tailAlternating(
+  runs,
+  size,
+  len,
+) {
+  if (runs.length < size) return false;
+  const x = runs.slice(-size);
+  return (
+    x.every((r) => r.length === len) &&
+    x.every((r, i) => i === 0 || r.side !== x[i - 1].side)
+  );
+}
+
+function getPatternInfo(results) {
+  const seq = roadSides(results);
+  const runs = columnRuns(results);
+  if (seq.length < 3 || !runs.length)
+    return { type: "資料累積中", label: "資料累積中" };
+  const lastRun = runs[runs.length - 1];
+
+  // 使用實際大路「柱」判斷，不再只抓 raw results 最後三顆。
+  // 使用者規則：連 4 起才叫龍；連 2/3 只叫連。
+  if (lastRun.length >= 4)
+    return {
+      type: "連龍",
+      label: `${lastRun.side}龍${lastRun.length}顆`,
+      side: lastRun.side,
+      run: lastRun.length,
+    };
+
+  // 單跳：至少最近四柱都是 1 格。
+  if (tailAlternating(runs, 4, 1))
+    return { type: "單跳", label: "單跳", side: lastRun.side };
+
+  // 雙跳：至少最近三柱都是 2 格。
+  if (tailAlternating(runs, 3, 2))
+    return { type: "雙跳", label: "雙跳", side: lastRun.side };
+
+  // 兩閒一莊 / 兩莊一閒：
+  // 禁止只看最後 3 柱的 2-1-2 就命名。至少要看到兩次完整重複節奏，
+  // 才能確認這是一個持續牌型；否則視為轉型/混合路，再交由下三路與問路確認。
+  if (runs.length >= 6) {
+    const x = runs.slice(-6);
+    const twoPlayerOneBanker =
+      x[0].side === "閒" &&
+      x[0].length === 2 &&
+      x[1].side === "莊" &&
+      x[1].length === 1 &&
+      x[2].side === "閒" &&
+      x[2].length === 2 &&
+      x[3].side === "莊" &&
+      x[3].length === 1 &&
+      x[4].side === "閒" &&
+      x[4].length === 2 &&
+      x[5].side === "莊" &&
+      x[5].length === 1;
+    const twoBankerOnePlayer =
+      x[0].side === "莊" &&
+      x[0].length === 2 &&
+      x[1].side === "閒" &&
+      x[1].length === 1 &&
+      x[2].side === "莊" &&
+      x[2].length === 2 &&
+      x[3].side === "閒" &&
+      x[3].length === 1 &&
+      x[4].side === "莊" &&
+      x[4].length === 2 &&
+      x[5].side === "閒" &&
+      x[5].length === 1;
+    if (twoPlayerOneBanker)
+      return { type: "一房兩廳", label: "兩閒一莊", side: "閒" };
+    if (twoBankerOnePlayer)
+      return { type: "一房兩廳", label: "兩莊一閒", side: "莊" };
+  }
+
+  if (lastRun.length >= 2)
+    return {
+      type: "一般連",
+      label: `${lastRun.side}連${lastRun.length}`,
+      side: lastRun.side,
+      run: lastRun.length,
+    };
+  return { type: "混合", label: "轉型／混合路", side: lastRun.side };
+}
+
+let mtPage=0;
+function switchMtPage(next){
+  mtPage=Math.max(0,Math.min(2,next));
+  for(const page of document.querySelectorAll('[data-mt-page]'))page.hidden=Number(page.dataset.mtPage)!==mtPage;
+  for(const dot of document.querySelectorAll('[data-mt-dot]'))dot.setAttribute('aria-pressed',String(Number(dot.dataset.mtDot)===mtPage));
+}
+for(const dot of document.querySelectorAll('[data-mt-dot]'))dot.addEventListener('click',()=>switchMtPage(Number(dot.dataset.mtDot)));
+let sweep;
+byId('mtPages').addEventListener('touchstart',event=>{const touch=event.touches[0];sweep=touch?[touch.clientX,touch.clientY]:null;},{passive:true});
+byId('mtPages').addEventListener('touchend',event=>{
+  const touch=event.changedTouches[0];if(!sweep||!touch)return;
+  const x=touch.clientX-sweep[0],y=touch.clientY-sweep[1];sweep=null;
+  if(Math.abs(x)>42&&Math.abs(x)>Math.abs(y)*1.4)switchMtPage(mtPage+(x<0?1:-1));
+},{passive:true});
+const mtStrategies=['平注','馬丁','達朗貝爾','Fibonacci','Paroli','1-3-2-6','Labouchere',"Oscar's Grind"];
+for(const name of mtStrategies){
+  const option=document.createElement('button');option.type='button';option.textContent=name;
+  if(name==='馬丁')option.className='selected';
+  option.onclick=()=>{
+    for(const sibling of byId('mtStrategies').children)sibling.classList.toggle('selected',sibling===option);
+    byId('mtStrategyProgress').textContent=name+' · 第 1 階　→　下一注 —';
+  };
+  byId('mtStrategies').append(option);
+}
+byId('mtAi').onchange=()=>{byId('mtAnalysis').textContent='【'+byId('mtAi').value+'】分析服務尚未連接。';};
 function renderMt(){
   const state=read();
   const live=byId('mtLive');
   live.hidden=!(mt&&authorized(state)&&state.mode==='multi'&&access.programs['baccarat-helper']===true);
   byId('mtWaiting').hidden=!(mt&&authorized(state)&&live.hidden);
+  byId('mtHeaderControls').hidden=live.hidden;
   if(live.hidden)return;
   const tables=(Array.isArray(mtSnapshot?.tables)?mtSnapshot.tables:[]).slice(0,100)
     .filter(table=>typeof table?.id==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table.id));
@@ -266,15 +457,20 @@ function renderMt(){
     byId('mt'+side).textContent=indices.map(i=>rank(table?.cards?.[i])).filter(Boolean).join('　')||'—';
   }
   const road=(Array.isArray(table?.road)?table.road:[]).filter(x=>['莊','閒','和'].includes(x));
+  byId('mtLatest').textContent=road.at(-1)||'—';
+  byId('mtLatest').style.color=({'莊':'#EE424D','閒':'#348BFF','和':'#20B66B'})[road.at(-1)]||'';
+  byId('mtPattern').textContent=road.length?getPatternInfo(road).label:'—';
   byId('mtRoadLabel').textContent=table?.roadSnapshot?'牌路快照與即時更新':'牌路（本次觀測）';
   byId('mtRoad').replaceChildren(...road.slice(-36).map(side=>{
     const chip=document.createElement('span');chip.dataset.side=side;chip.textContent=side;return chip;
   }));
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(new Date());
   const pnl=mtSnapshot?.pnl;
-  byId('mtPnl').textContent=Number.isFinite(pnl?.value)&&pnl.day===today
-    ? '今日損益：'+new Intl.NumberFormat('zh-TW').format(pnl.value)
-    : '今日損益：等待 MT「今日」投注報表';
+  const valid=Number.isFinite(pnl?.value)&&pnl.day===today;
+  byId('mtPnl').textContent=valid
+    ? (pnl.value>0?'+':'')+new Intl.NumberFormat('zh-TW').format(pnl.value)
+    : '—';
+  byId('mtPnl').style.color=valid&&pnl.value!==0?(pnl.value>0?'#4ED58B':'#FF6973'):'#FFFFFF';
 }
 byId('mtTable').addEventListener('change',event=>{selectedTable=event.target.value;renderMt();});
 setInterval(renderMt,1000);
@@ -406,7 +602,7 @@ addEventListener('storage', event => { if (event.key === key || event.key === nu
 addEventListener('keydown', event => { if (event.key === 'Escape' && !panel.hidden) { togglePanel(false); ball.focus(); } });
 if (embedded) {
   document.body.classList.add('embedded');
-  if(mt){document.body.classList.add('mt-game');byId('controlTitle').textContent='MATRIX ASSIST';byId('mtConnection').hidden=false;}
+  if(mt){document.body.classList.add('mt-game');byId('controlTitle').textContent='MATRIX ASSIST';byId('mtConnection').hidden=false;byId('mtHeaderMark').hidden=false;byId('mtHeaderMark').className='mtHeaderMark';byId('mtSignature').hidden=false;}
   togglePanel(true);
   const parentOrigin = (() => {
     try { return new URL(document.referrer).origin; } catch { return ''; }
