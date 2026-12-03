@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.3
+// @version      1.0.4
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -232,8 +232,11 @@
       pointer-events:auto;background:#151d2b;border:1px solid #766342;border-radius:14px;
       overflow:hidden;box-shadow:0 12px 35px #0008}
     iframe{display:block;width:100%;height:100%;border:0}
-    iframe.mt-tool{position:absolute;pointer-events:auto;max-width:calc(100vw - 16px);
-      max-height:calc(100dvh - 20px);background:transparent;border:0}
+    .mt-tool{position:absolute;pointer-events:auto;max-width:calc(100vw - 16px);
+      max-height:calc(100dvh - 20px);background:transparent;border:0;overflow:hidden;
+      border-radius:var(--mt-radius);clip-path:inset(0 round var(--mt-radius));
+      -webkit-clip-path:inset(0 round var(--mt-radius))}
+    .mt-tool iframe{background:transparent}
     #status{position:absolute;left:12px;right:12px;top:9px;color:#f5eee0;font:14px system-ui;
       background:#151d2b;margin:0;padding:8px}
     #toggle[aria-busy="true"] .connection{background:#e8bf6f;animation:scarab-pulse 850ms ease-in-out infinite alternate}
@@ -317,16 +320,16 @@
     },toolOrigin);
   }
   function placeTool(item,left,top) {
-    const rect=item.frame.getBoundingClientRect();
-    item.frame.style.left=Math.round(Math.max(0,Math.min(window.innerWidth-rect.width,left)))+'px';
-    item.frame.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
+    const rect=item.surface.getBoundingClientRect();
+    item.surface.style.left=Math.round(Math.max(0,Math.min(window.innerWidth-rect.width,left)))+'px';
+    item.surface.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
   }
   function hideMain() {
     mainWanted=false;
     setMtPending(false);
     button.setAttribute('aria-expanded','false');
     const item=tools.get('main');
-    if(item)item.frame.style.visibility='hidden';
+    if(item)item.surface.style.visibility='hidden';
   }
   function preloadMain() {
     if(preloadQueued||frame||button.hidden)return;
@@ -341,7 +344,7 @@
   function removeTool(tool) {
     const item=tools.get(tool);
     clearTimeout(item?.loadTimeout);
-    const target=item?.frame;
+    const target=item?.surface;
     if(tool==='main'&&target){
       const rect=target.getBoundingClientRect();
       mainPosition={left:rect.left,top:rect.top};
@@ -371,25 +374,28 @@
   function toggleTool(tool) {
     if(tools.has(tool)){removeTool(tool);return;}
     const child=document.createElement('iframe');
-    child.className='mt-tool';
+    const surface=document.createElement('div');
+    surface.className='mt-tool';
+    surface.style.setProperty('--mt-radius',tool==='main'?'clamp(4px, 1.6vw, 9px)':tool==='cards'?'10px':'9px');
+    surface.append(child);
     child.title=tool==='main'?'MATRIX ASSIST':tool==='cards'?'V38 四式算牌':'終值奇偶模型';
     child.referrerPolicy='no-referrer';
     child.setAttribute('sandbox','allow-scripts allow-same-origin');
     const width=tool==='main'?Math.min(520,window.innerWidth-20):tool==='cards'?340:300;
-    child.style.width=width+'px';
-    child.style.height='220px';
-    child.style.visibility='hidden';
-    child.style.zIndex=String(2+tools.size);
+    surface.style.width=width+'px';
+    surface.style.height='220px';
+    surface.style.visibility='hidden';
+    surface.style.zIndex=String(2+tools.size);
     child.src=toolOrigin+'/?scarabFloating=1&scarabHost='+encodeURIComponent(location.origin)+
       (tool==='main'?'':'&scarabTool='+tool);
-    const item={frame:child,ready:false,measured:false};
+    const item={frame:child,surface,ready:false,measured:false};
     item.loadTimeout=setTimeout(()=>{
       if(tools.get(tool)!==item)return;
       if(tool!=='main'||mainWanted)mtNoticeText('面板尚未載入，請再點一次。');
       removeTool(tool);
     },15000);
     tools.set(tool,item);
-    shadow.append(child);
+    shadow.append(surface);
     if(tool==='main'){
       panel.hidden=true;
       placeTool(item,mainPosition?.left??window.innerWidth-width-10,mainPosition?.top??window.innerHeight-330);
@@ -399,10 +405,10 @@
     if(!item.ready||!item.measured)return;
     clearTimeout(item.loadTimeout);
     if(tool==='main'){
-      item.frame.style.visibility=mainWanted?'visible':'hidden';
+      item.surface.style.visibility=mainWanted?'visible':'hidden';
       button.setAttribute('aria-expanded',String(mainWanted));
       setMtPending(false);
-    }else item.frame.style.visibility='visible';
+    }else item.surface.style.visibility='visible';
   }
   function handleToolMessage(event) {
     if(event.origin!==toolOrigin)return false;
@@ -414,15 +420,15 @@
       sendToolData(item);
       revealTool(tool,item);
     }else if(data?.type==='scarab-mt-original-size'&&Number.isFinite(data.height)&&data.height>0){
-      const rect=item.frame.getBoundingClientRect();
-      item.frame.style.height=Math.min(620,Math.ceil(data.height))+'px';
+      const rect=item.surface.getBoundingClientRect();
+      item.surface.style.height=Math.min(620,Math.ceil(data.height))+'px';
       item.measured=true;
       revealTool(tool,item);
       placeTool(item,rect.left,rect.top);
     }else if(data?.type==='scarab-mt-original-drag'&&Number.isFinite(data.dx)&&Number.isFinite(data.dy)){
-      const rect=item.frame.getBoundingClientRect();
+      const rect=item.surface.getBoundingClientRect();
       placeTool(item,rect.left+data.dx,rect.top+data.dy);
-      for(const other of tools.values())other.frame.style.zIndex=other===item?'4':'2';
+      for(const other of tools.values())other.surface.style.zIndex=other===item?'4':'2';
     }else if(tool==='main'&&data?.type==='scarab-mt-original-sync'){
       sendToolData(item);
     }else if(tool==='main'&&data?.type==='scarab-mt-original-tool'&&['cards','parity'].includes(data.tool)){
@@ -619,7 +625,7 @@
   window.addEventListener('resize', () => {
     restorePosition();
     for(const item of tools.values()){
-      const rect=item.frame.getBoundingClientRect();
+      const rect=item.surface.getBoundingClientRect();
       placeTool(item,rect.left,rect.top);
     }
   });
