@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.2
+// @version      1.0.3
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -293,6 +293,8 @@
   let mainAuthorized = false;
   let mainPosition;
   let mtPending = false;
+  let mainWanted = false;
+  let preloadQueued = false;
   let noticeTimeout;
   const mtNotice=document.createElement('p');
   mtNotice.id='mtNotice';
@@ -318,6 +320,23 @@
     const rect=item.frame.getBoundingClientRect();
     item.frame.style.left=Math.round(Math.max(0,Math.min(window.innerWidth-rect.width,left)))+'px';
     item.frame.style.top=Math.round(Math.max(0,Math.min(window.innerHeight-rect.height,top)))+'px';
+  }
+  function hideMain() {
+    mainWanted=false;
+    setMtPending(false);
+    button.setAttribute('aria-expanded','false');
+    const item=tools.get('main');
+    if(item)item.frame.style.visibility='hidden';
+  }
+  function preloadMain() {
+    if(preloadQueued||frame||button.hidden)return;
+    preloadQueued=true;
+    const start=()=>{
+      preloadQueued=false;
+      if(!frame&&!button.hidden)open(true);
+    };
+    if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(start,{timeout:700});
+    else setTimeout(start,150);
   }
   function removeTool(tool) {
     const item=tools.get(tool);
@@ -346,7 +365,8 @@
       mainAuthorized=false;
       for(const tool of [...tools.keys()])removeTool(tool);
       if(frame)open(false);
-    }
+      hideMain();
+    } else preloadMain();
   }
   function toggleTool(tool) {
     if(tools.has(tool)){removeTool(tool);return;}
@@ -365,22 +385,24 @@
     const item={frame:child,ready:false,measured:false};
     item.loadTimeout=setTimeout(()=>{
       if(tools.get(tool)!==item)return;
-      mtNoticeText('面板尚未載入，請再點一次。');
+      if(tool!=='main'||mainWanted)mtNoticeText('面板尚未載入，請再點一次。');
       removeTool(tool);
     },15000);
     tools.set(tool,item);
     shadow.append(child);
     if(tool==='main'){
       panel.hidden=true;
-      button.setAttribute('aria-expanded','true');
       placeTool(item,mainPosition?.left??window.innerWidth-width-10,mainPosition?.top??window.innerHeight-330);
     }else placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
   }
   function revealTool(tool,item){
     if(!item.ready||!item.measured)return;
     clearTimeout(item.loadTimeout);
-    item.frame.style.visibility='visible';
-    if(tool==='main')setMtPending(false);
+    if(tool==='main'){
+      item.frame.style.visibility=mainWanted?'visible':'hidden';
+      button.setAttribute('aria-expanded',String(mainWanted));
+      setMtPending(false);
+    }else item.frame.style.visibility='visible';
   }
   function handleToolMessage(event) {
     if(event.origin!==toolOrigin)return false;
@@ -410,16 +432,17 @@
       if(typeof table==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table))selectedMtTable=table;
       for(const child of tools.values())if(child!==item&&child.ready)sendToolData(child);
     }else if(data?.type==='scarab-mt-original-close'){
-      removeTool(tool);
+      if(tool==='main')hideMain();
+      else removeTool(tool);
     }
     return true;
   }
 
   function open(value) {
     panel.hidden = isMt || !value;
-    button.setAttribute('aria-expanded', String(value));
+    if(!isMt)button.setAttribute('aria-expanded', String(value));
     if (!value) {
-      if(isMt)setMtPending(false);
+      if(isMt)hideMain();
       if (isMt && tools.size && frame) return;
       clearTimeout(timeout);
       link?.close();
@@ -442,7 +465,7 @@
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';
-      if(isMt){setMtPending(false);mtNoticeText('連線逾時，請再點一次。');}
+      if(isMt&&mainWanted){hideMain();mtNoticeText('連線逾時，請再點一次。');}
       frame.remove();
       frame = undefined;
     }, 12000);
@@ -465,12 +488,12 @@
     }
     if(isMt&&event.data?.type==='scarab-floating-main'){
       mainAuthorized=true;
-      if(!tools.has('main')&&mtPending)toggleTool('main');
+      if(!tools.has('main')&&!button.hidden)toggleTool('main');
       return;
     }
     if(isMt&&event.data?.type==='scarab-floating-unavailable'){
-      setMtPending(false);
-      mtNoticeText('請到 TZ 主頁確認共用授權。');
+      if(mainWanted)mtNoticeText('請到 TZ 主頁確認共用授權。');
+      hideMain();
       open(false);
       return;
     }
@@ -531,17 +554,19 @@
     } catch (error) {
       status.hidden = false;
       status.textContent = '共享授權儲存無法使用。請確認 Userscripts 已更新。';
-      if(isMt){setMtPending(false);mtNoticeText('無法讀取授權，請重新開啟。');open(false);}
+      if(isMt){if(mainWanted)mtNoticeText('無法讀取授權，請重新開啟。');open(false);}
     }
   });
   button.addEventListener('click', () => {
     if(button.hidden)return;
     if(isMt){
-      if(tools.has('main')){removeTool('main');return;}
-      if(mtPending){open(false);return;}
+      if(mainWanted){hideMain();return;}
+      mainWanted=true;
+      const item=tools.get('main');
+      if(item?.ready&&item.measured){revealTool('main',item);return;}
       setMtPending(true);
-      if(frame&&mainAuthorized)toggleTool('main');
-      else open(true);
+      if(!item&&frame&&mainAuthorized)toggleTool('main');
+      else if(!frame)open(true);
       return;
     }
     if (!frame) status.hidden = false;
