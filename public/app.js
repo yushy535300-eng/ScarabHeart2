@@ -192,15 +192,6 @@
       ? ['https://www.ofa1188.net']
       : Array.from(new Set([primaryBase, 'https://www.tz6868.com', 'https://www.tz6868.cc'].filter(Boolean)));
     const devId = deviceId(actualPlatform);
-    if (
-      actualPlatform !== 'OFA' &&
-      typeof window !== 'undefined' &&
-      window.__tzTurnstileLogin &&
-      typeof window.__tzTurnstileLogin.loginWithTurnstile === 'function'
-    ) {
-      const res = await window.__tzTurnstileLogin.loginWithTurnstile(candidates, account, password, devId);
-      return { base: res.base, token: String(res.token) };
-    }
     let lastError = null;
     for (let i = 0; i < candidates.length; i++) {
       const base = candidates[i];
