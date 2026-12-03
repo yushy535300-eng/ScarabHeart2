@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.4
+// @version      1.0.5
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -113,14 +113,20 @@
           const road=roadOf(trend.bead_plate2??trend.bead_plate??source.bead_plate2);
           const changed=table.shoe&&shoe&&table.shoe!==shoe;
           if(changed&&!(round<=3&&road.length<=3))continue;
-          if(changed){ table.road=[];table.roadSnapshot=false;table.cards=[];table.lastRound=0;table.cardRound=0;table.cardShoe='';table.round=0; }
+          if(changed){ table.road=[];table.roadSnapshot=false;table.lastRound=0;table.round=0; }
           table.shoe=shoe;
           if(Number.isFinite(round))table.round=Math.max(table.round,round);
           if(road.length>=table.road.length){table.road=road.slice(0,200);table.roadSnapshot=true;}
           const dealer=source.dealer??source.dealer_info??{};
           const label=dealer.nick_name??dealer.nickname??dealer.name??source.dealer_name;
           if(typeof label==='string'&&label.trim())table.dealer=label.slice(0,40);
-          mergeCards(table,hand(source.game_data??source.gameData),shoe,round);
+          const history = hand(source.game_data??source.gameData);
+          // Lobby metadata can advance to the betting round before its game_data
+          // changes. It may seed a newly opened panel, but never starts a new hand.
+          if(history?.some(Boolean) &&
+             (!table.cardRound || (round === table.cardRound && (!shoe || shoe === table.cardShoe)))) {
+            mergeCards(table,history,shoe,round);
+          }
         }
         emit();return;
       }
@@ -134,7 +140,7 @@
       if(name.endsWith('/wait')){
         const count=toNumber(roots.find(root=>root.count!=null)?.count);
         if(Number.isFinite(count)&&count>=0&&count<=120)table.deadline=Date.now()+count*1000;
-        if(round>0&&table.cardRound>0&&round>table.cardRound){table.cards=[];table.cardRound=round;}
+
       }
       if(name.endsWith('/end')||name.endsWith('/show_win'))table.deadline=0;
       if(name.endsWith('/show_win')){
@@ -145,7 +151,16 @@
       }
       if(name.endsWith('/show_poker')||name.endsWith('/summary')){
         const cards=roots.map(root=>hand(root.result)).find(Boolean);
-        if(cards&&(!table.cardRound||!round||round>=table.cardRound||shoe!==table.cardShoe)){
+        // A new face-down show_poker packet marks the start of the reveal.
+        // Some streams jump straight to visible cards. In that case mergeCards
+        // starts a fresh hand before publishing any cards from the new round.
+        const visible=cards?.some(Boolean);
+        const poker=name.endsWith('/show_poker');
+        const sameShoe=!shoe||!table.cardShoe||shoe===table.cardShoe;
+        const knownRound=Number.isFinite(round)&&round>0;
+        const staleRound=sameShoe&&knownRound&&table.cardRound>0&&round<table.cardRound;
+        const staleShoe=table.shoe&&shoe&&shoe!==table.shoe&&table.cardShoe===table.shoe;
+        if(cards&&(visible||(poker&&knownRound))&&!staleRound&&!staleShoe){
           mergeCards(table,cards,shoe,round);latestTable=table.id;
         }
       }
