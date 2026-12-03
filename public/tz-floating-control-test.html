@@ -61,7 +61,7 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 </div>
 <div class="row program-switch"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
 <div class="row program-switch"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
-<p class="note" id="scarabTestLink"><a href="https://scarabheart2.onrender.com/?tzScarabTest=1" target="_blank" rel="noopener">開啟聖甲之心測試入口</a></p>
+<p class="note" id="scarabTestLink"><a href="https://scarabheart2.onrender.com/?tzScarabTest=1" target="_blank" rel="noopener">開啟聖甲之心遊戲中心</a></p>
 <p id="mtWaiting" class="note" hidden>請先在 TZ 主頁開啟多桌輔助，再回到 MT 開啟浮球。</p>
 <section id="mtLive" hidden aria-label="原版 MT 多桌輔助">
 <p id="mtOriginalStatus" class="note" role="status" hidden></p>
@@ -134,7 +134,7 @@ function render() {
     const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
     button.textContent = enabled ? '已開啟' : '已關閉';
     button.setAttribute('aria-pressed', String(enabled));
-    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? (mt&&program==='multi' ? '即時桌況面板' : '已選擇，正式功能尚未接入') : compatible ? '運行中（模擬）' : '待命';
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? (program==='scarab' ? '請從聖甲之心遊戲中心進入遊戲' : mt ? '即時桌況面板' : '進入 MT 後可用') : compatible ? '運行中（模擬）' : '待命';
   }
   renderMt();
 }

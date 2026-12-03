@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.9
+// @version      1.0.10
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -554,7 +554,7 @@
     frame = document.createElement('iframe');
     frame.title = isMt ? 'MATRIX ASSIST' : '聖甲之心程式總控';
     frame.referrerPolicy = 'no-referrer';
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.setAttribute('sandbox', isMt ? 'allow-scripts allow-same-origin' : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
       (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(isMt?'1':'0')+'&loaded=' + Date.now();
