@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.23
+// @version      1.0.24
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -9,6 +9,8 @@
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
+// @match        https://new-dd-cn.ahsy114.com/ddnewpc/*
+// @match        https://new-dd-cn.ahsy114.com/ddnewwap/*
 // @run-at       document-start
 // @noframes
 // @grant        GM.getValue
@@ -23,6 +25,51 @@
   if (window.top !== window || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
+  if (location.hostname === 'new-dd-cn.ahsy114.com') {
+    if (!/^\/(?:ddnewpc|ddnewwap)\//i.test(location.pathname)) return;
+    let orb, validation = 0;
+    async function syncDgOrb() {
+      if (!document.body || document.visibilityState !== 'visible') return;
+      const check = ++validation;
+      try {
+        const state = await GM.getValue('scarab-shared-floating-v1', null);
+        if (check !== validation) return;
+        if (state?.mode !== 'multi' || !/^[A-Za-z0-9_-]{32}$/.test(state.token || '')) {
+          orb?.remove();
+          return;
+        }
+        const reply = await GM.xmlHttpRequest({
+          url:origin+'/api/floating-license/check',method:'POST',
+          headers:{'Content-Type':'application/json'},data:JSON.stringify({token:state.token}),
+          responseType:'text',timeout:10000
+        });
+        if (check !== validation) return;
+        if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['baccarat-helper'] !== true) {
+          orb?.remove();
+          return;
+        }
+        if (!orb) {
+          orb = document.createElement('a');
+          orb.id = 'scarab-dg-multitable-orb';
+          orb.href = 'https://mt-assistant-web-v3.onrender.com/';
+          orb.target = '_blank';
+          orb.rel = 'noopener noreferrer';
+          orb.textContent = 'DG';
+          orb.setAttribute('aria-label','開啟百家多桌輔助網頁');
+          orb.style.cssText = 'position:fixed;right:16px;bottom:max(34px,env(safe-area-inset-bottom));z-index:2147483647;display:grid;place-items:center;width:52px;height:52px;box-sizing:border-box;border:2px solid #6cc8ff;border-radius:50%;background:#07131e;color:#eafaff;font:bold 18px system-ui;text-decoration:none;box-shadow:0 0 14px #6cc8ff66';
+        }
+        if (!orb.isConnected) document.body.append(orb);
+      } catch (_) {
+        if (check === validation) orb?.remove();
+      }
+    }
+    if (document.body) void syncDgOrb();
+    else document.addEventListener('DOMContentLoaded',syncDgOrb,{once:true});
+    addEventListener('pageshow',syncDgOrb);
+    document.addEventListener('visibilitychange',syncDgOrb);
+    setInterval(syncDgOrb,30000);
+    return;
+  }
   let presencePending = false;
   const reportPresence = async () => {
     if (document.visibilityState !== 'visible' || presencePending || typeof GM === 'undefined') return;
