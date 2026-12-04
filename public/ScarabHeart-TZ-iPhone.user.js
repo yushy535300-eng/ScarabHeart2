@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.31
+// @version      1.0.32
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -31,6 +31,7 @@
   if ((!isDgGame && window.top !== window) || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
+  let dgSnapshot = null;
   if (isDgGame) {
     function mtCardRank(cardId) {
       if (!Number.isFinite(cardId) || cardId <= 0) return null;
@@ -40,75 +41,6 @@
       if (rank === 12) return "Q";
       if (rank === 13) return "K";
       return String(rank);
-    }
-    function terminalParityFaceValue(card) {
-      if (card === "A") return 1;
-      if (card === "J") return 11;
-      if (card === "Q") return 12;
-      if (card === "K") return 13;
-      const n = Number(card);
-      return Number.isFinite(n) && n >= 2 && n <= 10 ? n : 0;
-    }
-    function terminalParityResult(cards) {
-      const values = cards.map(terminalParityFaceValue);
-      const total = values.reduce((sum, n) => sum + n, 0);
-      const first = Math.floor(total / 10) + (total % 10);
-      const finalValue = first >= 10 ? first % 10 : first;
-      return {
-        values,
-        total,
-        first,
-        finalValue,
-        side: (finalValue % 2 === 0 ? "莊" : "閒"),
-      };
-    }
-    function baccaratCardValue(card) {
-      if (card === "A") return 1;
-      const n = Number(card);
-      return Number.isFinite(n) && n >= 2 && n <= 9 ? n : 0;
-    }
-    function baccaratPoint(cards) {
-      return cards.reduce((sum, c) => sum + baccaratCardValue(c), 0) % 10;
-    }
-    function isBaccaratPokerComplete(player, banker) {
-      if (player.length < 2 || banker.length < 2) return false;
-      const playerInitial = baccaratPoint(player.slice(0, 2)),
-        bankerInitial = baccaratPoint(banker.slice(0, 2));
-      if (playerInitial >= 8 || bankerInitial >= 8) return true;
-      const playerDraws = playerInitial <= 5;
-      if (playerDraws && player.length < 3) return false;
-      const bankerDraws = (() => {
-        if (!playerDraws) return bankerInitial <= 5;
-        const third = baccaratCardValue(player[2]);
-        if (bankerInitial <= 2) return true;
-        if (bankerInitial === 3) return third !== 8;
-        if (bankerInitial === 4) return third >= 2 && third <= 7;
-        if (bankerInitial === 5) return third >= 4 && third <= 7;
-        if (bankerInitial === 6) return third === 6 || third === 7;
-        return false;
-      })();
-      return !bankerDraws || banker.length >= 3;
-    }
-    function v38RawFormulas(banker, player) {
-      const sum = [...banker, ...player].reduce(
-        (n, c) => n + baccaratCardValue(c),
-        0,
-      );
-      const pb = baccaratPoint(banker),
-        pp = baccaratPoint(player);
-      const formulas = {
-        A: (sum % 3 === 0 ? "莊" : "閒"),
-        B: (sum % 2 === 0 ? "莊" : "閒"),
-        MUL: ((pb * pp) % 2 === 0 ? "莊" : "閒"),
-        ADD: ((pb + pp) % 2 === 0 ? "莊" : "閒"),
-      };
-      const votes = Object.values(formulas);
-      const b = votes.filter((x) => x === "莊").length,
-        p = votes.filter((x) => x === "閒").length;
-      return {
-        formulas,
-        recommendation: (b === p ? "觀望" : b > p ? "莊" : "閒"),
-      };
     }
     function parsePokerFace(token) {
       const value = String(token || "").trim().toUpperCase();
@@ -309,15 +241,14 @@
         document.dispatchEvent(new CustomEvent(eventName,{detail:value}));
       },500);
     }
-    let host, validation = 0, canvasTables = [], repaintTables;
-    let roadTables=[], dgReport=null;
+    let canvasTables = [], roadTables = [], dgReport = null;
     const roadEvent='scarab-dg-visible-roads-v1';
     document.addEventListener(roadEvent+':pnl',event=>{
       try{
         const data=JSON.parse(event.detail);
         if(Number.isFinite(data?.value)&&/^\d{4}-\d{2}-\d{2}$/.test(data.day)){
           dgReport=data;
-          repaintTables?.();
+          publishDgSnapshot();
         }
       }catch(_){}
     });
@@ -326,7 +257,7 @@
         const next=JSON.parse(event.detail);
         if(!Array.isArray(next))return;
         roadTables=next.slice(0,100).filter(x=>x&&/^[A-Z]{1,4}\d{1,5}$/.test(x.id)&&Array.isArray(x.road));
-        repaintTables?.();
+        publishDgSnapshot();
       }catch(_){}
     });
     const canvasEvent = 'scarab-dg-visible-tables-v1';
@@ -335,7 +266,7 @@
         const ids=JSON.parse(event.detail);
         if(!Array.isArray(ids))return;
         canvasTables=ids.slice(0,80).filter(id=>typeof id==='string'&&/^[A-Z]{1,3}\d{2,4}$/.test(id));
-        repaintTables?.();
+        publishDgSnapshot();
       }catch(_){}
     });
     function installDgCanvasObserver(){
@@ -347,177 +278,13 @@
     }
     if(document.documentElement)installDgCanvasObserver();
     else document.addEventListener('DOMContentLoaded',installDgCanvasObserver,{once:true});
-    function mountDgPanel() {
-      host = document.createElement('div');
-      host.id = 'scarab-tz-controller';
-      const ui = host.attachShadow({mode:'closed'});
-      const style = document.createElement('style');
-      style.textContent = `
-        :host{position:fixed;right:16px;bottom:max(34px,env(safe-area-inset-bottom));z-index:2147483647;color:#eafaff;font:14px system-ui}
-        button{font:inherit;cursor:pointer;color:inherit}
-        .orb{width:52px;height:52px;border:2px solid #6cc8ff;border-radius:50%;background:#07131e;font-weight:800;box-shadow:0 0 14px #6cc8ff66}
-        section{position:absolute;right:0;bottom:62px;width:min(300px,calc(100vw - 32px));box-sizing:border-box;border:1px solid #416e89;border-radius:14px;background:#0b1724;box-shadow:0 10px 28px #0008;padding:12px}
-        [hidden]{display:none!important}
-        header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-        .close{padding:4px 8px;background:#173049;border:1px solid #416e89;border-radius:6px}
-        p{margin:8px 0 0;line-height:1.45}
-      `;
-      const panel = document.createElement('section');
-      panel.hidden = true;
-      panel.setAttribute('aria-label','DG 多桌輔助');
-      const header = document.createElement('header');
-      const title = document.createElement('strong');
-      title.textContent = 'DG 多桌輔助';
-      const close = document.createElement('button');
-      close.className = 'close';
-      close.type = 'button';
-      close.textContent = '關閉';
-      header.append(title,close);
-      const status = document.createElement('p');
-      status.setAttribute('role','status');
-      const picker=document.createElement('select');
-      picker.setAttribute('aria-label','DG 桌台');
-      picker.style.cssText='width:100%;margin-top:10px;padding:6px;background:#12273b;color:#eafaff;border:1px solid #416e89;border-radius:6px';
-      const road=document.createElement('div');
-      road.style.cssText='margin-top:10px;display:grid;grid-template-columns:repeat(10,1fr);gap:3px';
-      const pnlStatus=document.createElement('p');
-      const handStatus=document.createElement('p');
-      const tools=document.createElement('div');
-      tools.style.cssText='display:flex;gap:6px;margin-top:8px';
-      const toolWindows=new Map();
-      for(const [name,label] of [['v38','四式算牌'],['parity','終值奇偶']]){
-        const button=document.createElement('button');
-        button.type='button';button.className='close';button.textContent=label;
-        const window=document.createElement('section');
-        window.hidden=true;
-        window.style.bottom='auto';window.style.top='-200px';
-        window.style.right=name==='v38'?'0':'12px';
-        const heading=document.createElement('header');
-        heading.style.touchAction='none';
-        const title=document.createElement('strong');title.textContent=label;
-        const close=document.createElement('button');close.type='button';close.className='close';close.textContent='關閉';
-        const detail=document.createElement('p');detail.style.whiteSpace='pre-line';
-        heading.append(title,close);window.append(heading,detail);
-        let drag;
-        heading.addEventListener('pointerdown',event=>{
-          if(event.target===close)return;
-          const rect=window.getBoundingClientRect();
-          const parent=host.getBoundingClientRect();
-          drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top,parent};
-          heading.setPointerCapture(event.pointerId);
-        });
-        heading.addEventListener('pointermove',event=>{
-          if(drag?.id!==event.pointerId)return;
-          const left=Math.max(0,Math.min(innerWidth-window.offsetWidth,event.clientX-drag.x));
-          const top=Math.max(0,Math.min(innerHeight-window.offsetHeight,event.clientY-drag.y));
-          window.style.right='auto';
-          window.style.left=(left-drag.parent.left)+'px';
-          window.style.top=(top-drag.parent.top)+'px';
-        });
-        heading.addEventListener('lostpointercapture',()=>{drag=undefined;});
-        close.onclick=()=>{window.hidden=true;};
-        button.onclick=()=>{window.hidden=!window.hidden;renderTables();};
-        toolWindows.set(name,{window,detail});
-        tools.append(button);ui.append(window);
-      }
-      panel.append(header,status,picker,road,pnlStatus,handStatus,tools);
-      let selected='';
-      let shownIds='';
-      function renderTables() {
-        const visible=document.body.innerText.slice(0,20000);
-        const ids=[...new Set([...roadTables.map(x=>x.id),...canvasTables,
-          ...Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi),m=>m[1].toUpperCase())])].slice(0,100);
-        if(!ids.includes(selected))selected=ids[0]||'';
-        const fingerprint=ids.join(',');
-        if(shownIds!==fingerprint){
-          shownIds=fingerprint;
-          picker.replaceChildren(...ids.map(id=>{
-            const option=document.createElement('option');option.value=id;option.textContent=id;return option;
-          }));
-        }
-        picker.value=selected;
-        picker.hidden=!ids.length;
-        const table=roadTables.find(x=>x.id===selected);
-        status.textContent=table
-          ? ('第 '+(Number.isSafeInteger(table.round)?table.round:'—')+' 局 · 最近已結算牌路')
-          : (selected?'等待此桌的牌路':'等待 DG 桌況');
-        const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-        pnlStatus.textContent=dgReport?.day===today
-          ? ('今日損益 '+dgReport.value.toLocaleString('zh-TW',{maximumFractionDigits:2}))
-          : '今日損益：等待 DG 今日報表';
-        const hand=table?.hand;
-        const complete=hand&&isBaccaratPokerComplete(hand.player,hand.banker);
-        handStatus.textContent=hand
-          ? ('靴 '+hand.shoe+' · 第 '+hand.round+' 局｜莊 '+(hand.banker.join(' ')||'—')+'｜閒 '+(hand.player.join(' ')||'—'))
-          : '等待這桌的牌面';
-        for(const [name,{detail}] of toolWindows){
-          if(!complete){detail.textContent='等待完整牌面';continue;}
-          if(name==='v38'){
-            const result=v38RawFormulas(hand.banker,hand.player);
-            detail.textContent=Object.entries(result.formulas).map(([key,value])=>key+' '+value).join(' · ')+'\n四式投票 '+result.recommendation;
-          }else{
-            const result=terminalParityResult([...hand.banker,...hand.player]);
-            detail.textContent='終值 '+result.finalValue+' · '+result.side;
-          }
-        }
-        road.replaceChildren(...(table?.road||[]).slice(-60).filter(value=>['莊','閒','和'].includes(value)).map(value=>{
-          const bead=document.createElement('span');
-          bead.textContent=value;
-          bead.style.cssText='text-align:center;border-radius:8px;padding:2px;background:'+
-            ({莊:'#8d2738',閒:'#204b7a',和:'#23684d'}[value]);
-          return bead;
-        }));
-      }
-      picker.addEventListener('change',()=>{selected=picker.value;renderTables();});
-      const orb = document.createElement('button');
-      orb.type = 'button';
-      orb.id = 'scarab-dg-multitable-orb';
-      orb.className = 'orb';
-      orb.textContent = 'DG';
-      orb.setAttribute('aria-label','展開 DG 多桌輔助');
-      function setOpen(open) {
-        panel.hidden = !open;
-        orb.setAttribute('aria-expanded', String(open));
-        if(open)renderTables();
-      }
-      repaintTables=()=>{if(!panel.hidden||[...toolWindows.values()].some(tool=>!tool.window.hidden))renderTables();};
-      setOpen(false);
-      orb.addEventListener('click',()=>setOpen(panel.hidden));
-      close.addEventListener('click',()=>setOpen(false));
-      ui.append(style,panel,orb);
+    function publishDgSnapshot(){
+      const current=new Map(roadTables.map(table=>[table.id,table]));
+      for(const id of canvasTables)if(!current.has(id))current.set(id,{id,road:[]});
+      dgSnapshot={tables:[...current.values()].slice(0,100),pnl:dgReport};
+      for(const item of tools.values())if(item.ready)sendToolData(item);
+      updateMtOrb();
     }
-    async function syncDgOrb() {
-      if (!document.body || document.visibilityState !== 'visible') return;
-      const check = ++validation;
-      try {
-        const state = await GM.getValue('scarab-shared-floating-v1', null);
-        if (check !== validation) return;
-        if (state?.mode !== 'multi' || !/^[A-Za-z0-9_-]{32}$/.test(state.token || '')) {
-          host?.remove();
-          return;
-        }
-        const reply = await GM.xmlHttpRequest({
-          url:origin+'/api/floating-license/check',method:'POST',
-          headers:{'Content-Type':'application/json'},data:JSON.stringify({token:state.token}),
-          responseType:'text',timeout:10000
-        });
-        if (check !== validation) return;
-        if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['baccarat-helper'] !== true) {
-          host?.remove();
-          return;
-        }
-        if (!host) mountDgPanel();
-        if (!host.isConnected) document.body.append(host);
-      } catch (_) {
-        if (check === validation) host?.remove();
-      }
-    }
-    if (document.body) void syncDgOrb();
-    else document.addEventListener('DOMContentLoaded',syncDgOrb,{once:true});
-    addEventListener('pageshow',syncDgOrb);
-    document.addEventListener('visibilitychange',syncDgOrb);
-    setInterval(syncDgOrb,30000);
-    return;
   }
   let presencePending = false;
   const reportPresence = async () => {
@@ -540,6 +307,7 @@
   void reportPresence();
   let link;
   const isMt = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
+  const usesInlineTools = isMt || isDgGame;
   const feedEvent = 'scarab-mt-observation-v1';
   let mtSnapshot = null;
   if (isMt) document.addEventListener(feedEvent, event => {
@@ -790,19 +558,19 @@
   const button = document.createElement('button');
   button.id = 'toggle';
   button.type = 'button';
-  if (isMt) {
+  if (usesInlineTools) {
     button.className = 'mt';
     button.hidden = true;
     panel.className = 'mt';
-    button.innerHTML = '<span class="matrix" aria-hidden="true"><span>MT</span></span><span class="connection" aria-hidden="true"></span>';
-    button.setAttribute('aria-label', 'MT 多桌輔助');
-    panel.setAttribute('aria-label', 'MT 多桌輔助');
+    button.innerHTML = '<span class="matrix" aria-hidden="true"><span>'+ (isDgGame?'DG':'MT') +'</span></span><span class="connection" aria-hidden="true"></span>';
+    button.setAttribute('aria-label', (isDgGame?'DG':'MT')+' 多桌輔助');
+    panel.setAttribute('aria-label', (isDgGame?'DG':'MT')+' 多桌輔助');
   } else {
     button.textContent = '聖';
     button.setAttribute('aria-label', '聖甲之心程式總控');
   }
   function updateMtOrb() {
-    if (isMt) button.dataset.live = String(Boolean(mtSnapshot?.tables?.length));
+    if (usesInlineTools) button.dataset.live = String(Boolean((isDgGame?dgSnapshot:mtSnapshot)?.tables?.length));
   }
   button.setAttribute('aria-controls', panel.id);
   button.setAttribute('aria-expanded', 'false');
@@ -849,7 +617,8 @@
 
   function sendToolData(item) {
     item.frame.contentWindow.postMessage({
-      type:'scarab-mt-live',snapshot:mtSnapshot??{tables:[]},selectedTable:selectedMtTable
+      type:isDgGame?'scarab-dg-live':'scarab-mt-live',
+      snapshot:(isDgGame?dgSnapshot:mtSnapshot)??{tables:[]},selectedTable:selectedMtTable
     },toolOrigin);
   }
   function placeTool(item,left,top,rect=item.surface.getBoundingClientRect()) {
@@ -904,11 +673,13 @@
     if(item)item.surface.style.visibility='hidden';
   }
   function preloadMain() {
-    if(preloadQueued||frame||button.hidden)return;
+    if(preloadQueued||frame||button.hidden||tools.has('main'))return;
     preloadQueued=true;
     const start=()=>{
       preloadQueued=false;
-      if(!frame&&!button.hidden)open(true);
+      if(frame||button.hidden||tools.has('main'))return;
+      if(isDgGame){if(mainAuthorized)toggleTool('main');}
+      else open(true);
     };
     if(typeof window.requestIdleCallback==='function')window.requestIdleCallback(start,{timeout:700});
     else setTimeout(start,150);
@@ -929,12 +700,24 @@
   }
   let visibilityCheck = 0;
   async function syncMtOrbVisibility() {
-    if (!isMt || !canSync) return;
+    if (!usesInlineTools || !canSync) return;
     const id=++visibilityCheck;
     let state;
     try { state=await GM.getValue(storageKey,null); } catch { return; }
     if(id!==visibilityCheck)return;
-    const visible=state?.mode==='multi'&&/^[A-Za-z0-9_-]{32}$/.test(state.token||'');
+    let visible=state?.mode==='multi'&&/^[A-Za-z0-9_-]{32}$/.test(state.token||'');
+    if(isDgGame&&visible){
+      try{
+        const reply=await GM.xmlHttpRequest({
+          url:origin+'/api/floating-license/check',method:'POST',
+          headers:{'Content-Type':'application/json'},data:JSON.stringify({token:state.token}),
+          responseType:'text',timeout:10000
+        });
+        visible=reply.status===200&&JSON.parse(reply.responseText).programs?.['baccarat-helper']===true;
+      }catch(_){visible=false;}
+      if(id!==visibilityCheck)return;
+      mainAuthorized=visible;
+    }
     button.hidden=!visible;
     if(!visible){
       mainAuthorized=false;
@@ -1009,7 +792,7 @@
       toggleTool(data.tool);
     }else if(tool==='main'&&data?.type==='scarab-mt-original-table'){
       const table=data.tableId;
-      if(typeof table==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table))selectedMtTable=table;
+      if(typeof table==='string'&&(isDgGame?/^[A-Z]{1,4}\d{1,5}$/:/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/).test(table))selectedMtTable=table;
       for(const child of tools.values())if(child!==item&&child.ready)sendToolData(child);
     }else if(data?.type==='scarab-mt-original-close'){
       if(tool==='main')hideMain();
@@ -1019,11 +802,11 @@
   }
 
   function open(value) {
-    panel.hidden = isMt || !value;
-    if(!isMt)button.setAttribute('aria-expanded', String(value));
+    panel.hidden = usesInlineTools || !value;
+    if(!usesInlineTools)button.setAttribute('aria-expanded', String(value));
     if (!value) {
-      if(isMt)hideMain();
-      if (isMt && tools.size && frame) return;
+      if(usesInlineTools)hideMain();
+      if (usesInlineTools && tools.size && frame) return;
       clearTimeout(timeout);
       link?.close();
       link = undefined;
@@ -1032,30 +815,30 @@
       return;
     }
     if (frame) return;
-    if (isMt) panel.style.removeProperty('height');
+    if (usesInlineTools) panel.style.removeProperty('height');
     status.hidden = false;
     status.textContent = '正在載入程式總控…';
     frame = document.createElement('iframe');
-    frame.title = isMt ? 'MATRIX ASSIST' : '聖甲之心程式總控';
+    frame.title = usesInlineTools ? 'MATRIX ASSIST' : '聖甲之心程式總控';
     frame.referrerPolicy = 'no-referrer';
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
-      (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(isMt?'1':'0')+'&loaded=' + Date.now();
+      (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(usesInlineTools?'1':'0')+'&loaded=' + Date.now();
     panel.prepend(frame);
     timeout = setTimeout(() => {
       status.textContent = '總控頁無法載入。請關閉再開啟重試。';
-      if(isMt&&mainWanted){hideMain();mtNoticeText('連線逾時，請再點一次。');}
+      if(usesInlineTools&&mainWanted){hideMain();mtNoticeText('連線逾時，請再點一次。');}
       frame.remove();
       frame = undefined;
     }, 12000);
   }
 
   window.addEventListener('message', async event => {
-    if (isMt&&handleToolMessage(event))return;
+    if (usesInlineTools&&handleToolMessage(event))return;
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
     if (event.data?.type === 'scarab-floating-close') { open(false);return; }
-    if(isMt&&event.data?.type==='scarab-floating-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
       const rect=panel.getBoundingClientRect();
       panel.style.left=Math.max(0,Math.min(window.innerWidth-rect.width,rect.left+event.data.dx))+'px';
       panel.style.top=Math.max(0,Math.min(window.innerHeight-rect.height,rect.top+event.data.dy))+'px';
@@ -1063,32 +846,32 @@
       panel.style.bottom='auto';
       return;
     }
-    if(isMt&&event.data?.type==='scarab-floating-tool'&&['cards','parity'].includes(event.data.tool)){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-tool'&&['cards','parity'].includes(event.data.tool)){
       toggleTool(event.data.tool);return;
     }
-    if(isMt&&event.data?.type==='scarab-floating-main'){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-main'){
       mainAuthorized=true;
       if(!tools.has('main')&&!button.hidden)toggleTool('main');
       return;
     }
-    if(isMt&&event.data?.type==='scarab-floating-unavailable'){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-unavailable'){
       if(mainWanted)mtNoticeText('請到 TZ 主頁確認共用授權。');
       hideMain();
       open(false);
       return;
     }
-    if(isMt&&event.data?.type==='scarab-floating-tools-off'){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-tools-off'){
       mainAuthorized=false;
       for(const tool of [...tools.keys()])removeTool(tool);
       return;
     }
-    if(isMt&&event.data?.type==='scarab-floating-table'){
+    if(usesInlineTools&&event.data?.type==='scarab-floating-table'){
       const table=event.data.tableId;
-      if(typeof table==='string'&&/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/.test(table))selectedMtTable=table;
+      if(typeof table==='string'&&(isDgGame?/^[A-Z]{1,4}\d{1,5}$/:/^(BAG|BAV|SBG)[A-Z0-9_]{1,23}$/).test(table))selectedMtTable=table;
       for(const item of tools.values())if(item.ready)sendToolData(item);
       return;
     }
-    if (isMt && event.data?.type === 'scarab-floating-size' && Number.isFinite(event.data.height)) {
+    if (usesInlineTools && event.data?.type === 'scarab-floating-size' && Number.isFinite(event.data.height)) {
       const height = Math.max(1,Math.min(530,event.data.height));
       panel.style.height = `min(${height}px,calc(100dvh - 110px))`;
       return;
@@ -1106,7 +889,7 @@
       link.onmessage = async ({data}) => {
         if (frame !== target) return;
         try {
-          if (data?.type === 'mt-sync' && isMt && mtSnapshot) {
+          if (data?.type === 'mt-sync' && usesInlineTools && mtSnapshot) {
             link.postMessage({type:'mt-snapshot',snapshot:mtSnapshot});
           } else if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
             const state = await exchange(data.code);
@@ -1134,25 +917,25 @@
     } catch (error) {
       status.hidden = false;
       status.textContent = '共享授權儲存無法使用。請確認 Userscripts 已更新。';
-      if(isMt){if(mainWanted)mtNoticeText('無法讀取授權，請重新開啟。');open(false);}
+      if(usesInlineTools){if(mainWanted)mtNoticeText('無法讀取授權，請重新開啟。');open(false);}
     }
   });
   button.addEventListener('click', () => {
     if(button.hidden)return;
-    if(isMt){
+    if(usesInlineTools){
       if(mainWanted){hideMain();return;}
       mainWanted=true;
       const item=tools.get('main');
       if(item?.ready&&item.measured){revealTool('main',item);return;}
       setMtPending(true);
-      if(!item&&frame&&mainAuthorized)toggleTool('main');
-      else if(!frame)open(true);
+      if(!item&&mainAuthorized&&(isDgGame||frame))toggleTool('main');
+      else if(!isDgGame&&!frame)open(true);
       return;
     }
     if (!frame) status.hidden = false;
     open(panel.hidden);
   });
-  const positionKey = isMt ? 'scarab-mt-float-position-v1' : 'scarab-tz-float-position-v1';
+  const positionKey = isDgGame ? 'scarab-dg-float-position-v1' : usesInlineTools ? 'scarab-mt-float-position-v1' : 'scarab-tz-float-position-v1';
   let drag;
   let suppressClick = false;
 
@@ -1208,8 +991,9 @@
     if (!document.body || host.isConnected) return;
     document.body.append(host);
     restorePosition();
-    if(isMt){
+    if(usesInlineTools){
       void syncMtOrbVisibility();
+      if(isDgGame)setInterval(()=>{if(document.visibilityState==='visible')void syncMtOrbVisibility();},30000);
       window.addEventListener('pageshow',syncMtOrbVisibility);
       window.addEventListener('focus',syncMtOrbVisibility);
       document.addEventListener('visibilitychange',()=>{
