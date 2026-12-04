@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.35
+// @version      1.0.36
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -147,6 +147,43 @@
         const ref=decodeText.decode(value);
         return /^\d{4,20}R\d{1,7}$/i.test(ref)?ref.toUpperCase():'';
       }
+      function referenceMatches(ref, tableId, table){
+        if(!ref||!table)return false;
+        if(table.gameRef)return ref===table.gameRef;
+        // DG renders an identifier composed of the table, zero-padded shoe and R-round.
+        const match=/^(\d+)(\d{4})R(\d{4})$/.exec(ref);
+        return Boolean(match&&Number(match[1])===tableId&&Number(match[2])===table.shoe&&
+          Number(match[3])%1000===table.round);
+      }
+      function applyDealEnvelope(bytes, depth=0){
+        if(depth>2||bytes.length>32768)return false;
+        let cmd=0,key=0,ref='';
+        const segments=[];
+        try{
+          fields(bytes,(id,wire,value)=>{
+            if(wire===0&&id===1)cmd=value;
+            if(wire===0&&id===6)key=value;
+            if(wire===2&&id!==2&&value.length<=4096&&segments.length<24){
+              if(value.length<=32)ref=readGameRef(value)||ref;
+              if(value.length>=2)segments.push(value);
+            }
+          });
+        }catch(_){return false;}
+        if((cmd===1002||cmd===1003)&&referenceMatches(ref,key,tables.get(key))){
+          const current=tables.get(key);
+          const hands=segments.filter(value=>value[0]===123&&value.length<=1024)
+            .map(value=>readHand(decodeText.decode(value),current.shoe,current.round))
+            .filter(hand=>hand&&(hand.player.length||hand.banker.length));
+          if(hands.length===1){
+            tables.set(key,{...current,gameRef:ref,hand:mergeHand(current.hand,hands[0])});
+            return true;
+          }
+        }
+        if(depth===2)return false;
+        let changed=false;
+        for(const child of segments)if(child[0]!==123&&applyDealEnvelope(child,depth+1))changed=true;
+        return changed;
+      }
       function consume(bytes) {
         let cmd=0,currentId=0,gameRef='',cardObject;
         const snapshots=[],roadUpdate=[];
@@ -200,13 +237,14 @@
           changed=true;
         }
         const current=tables.get(currentId);
-        if(cardObject&&gameRef&&current?.gameRef===gameRef){
+        if(cardObject&&referenceMatches(gameRef,currentId,current)&&[1002,1003].includes(cmd)){
           const hand=readHand(decodeText.decode(cardObject),current.shoe,current.round);
           if(hand&&(hand.player.length||hand.banker.length)){
             tables.set(currentId,{...current,hand:mergeHand(current.hand,hand)});
             changed=true;
           }
         }
+        if(applyDealEnvelope(bytes))changed=true;
         if(changed)document.dispatchEvent(new CustomEvent(eventName,{detail:JSON.stringify([...tables.values()])}));
       }
       window.WebSocket=new Proxy(NativeSocket,{construct(target,args,newTarget){
