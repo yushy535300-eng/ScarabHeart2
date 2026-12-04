@@ -30,18 +30,65 @@ if(window.__SCARAB_VISIBLE_SIGNAL){
  host.remove();
  host.querySelector('.shPnl small').textContent='餘額變動';
  host.querySelector('#scPnl').textContent='—';
- host.querySelectorAll('.scPane').forEach(function(pane){pane.remove();});
+ var speedPane=host.querySelector('.scPane[data-pane="speed"]');
+ var speedButton=host.querySelector('.scNav [data-tab="speed"]');
+ var speedStatus=host.querySelector('#scSpeedState');
+ var speedOptions=host.querySelectorAll('#scSpeedGrid [data-sp]');
+ host.querySelectorAll('.scPane').forEach(function(pane){if(pane!==speedPane)pane.remove();});
+ function speedTarget(){
+  try{
+   var time=window.cc?.js?.getClassByName?.('TimeManager')?.instance;
+   var scheduler=window.cc?.director?.getScheduler?.();
+   return time&&typeof time.setTimeScale==='function'&&scheduler&&
+    typeof scheduler.getTimeScale==='function'&&typeof scheduler.setTimeScale==='function'
+     ? {time:time,scheduler:scheduler}:null;
+  }catch(_){return null;}
+ }
+ function setNativeSpeed(value){
+  var target=speedTarget();
+  if(!target||![1,2,4,8,16,32].includes(value))return false;
+  var oldTime=Number(target.time._timeScale),oldScheduler=Number(target.scheduler.getTimeScale());
+  if(!Number.isFinite(oldTime)||!Number.isFinite(oldScheduler))return false;
+  try{
+   target.time.setTimeScale(value);
+   if(Number(target.scheduler.getTimeScale())!==value)target.scheduler.setTimeScale(value);
+   if(Number(target.time._timeScale)===value&&Number(target.scheduler.getTimeScale())===value)return true;
+  }catch(_){}
+  try{target.time.setTimeScale(oldTime);target.scheduler.setTimeScale(oldScheduler);}catch(_){}
+  return false;
+ }
+ function closeSpeed(){speedPane.classList.remove('on');speedButton.classList.remove('on');}
+ speedOptions.forEach(function(option){
+  option.onclick=function(){
+   var scale=option.dataset.sp==='max'?32:Number(option.dataset.sp);
+   if(!setNativeSpeed(scale)){speedStatus.textContent='遊戲未確認倍速，設定未套用';return;}
+   speedOptions.forEach(function(item){item.classList.toggle('speedActive',item===option);});
+   speedStatus.textContent='已套用 '+scale+'X';
+  };
+ });
+ speedButton.onclick=function(){
+  if(speedPane.classList.contains('on')){closeSpeed();return;}
+  speedPane.classList.add('on');speedButton.classList.add('on');
+  var selectedScale=Number(speedTarget()?.scheduler.getTimeScale());
+  speedOptions.forEach(function(item){item.classList.toggle('speedActive',(item.dataset.sp==='max'?32:Number(item.dataset.sp))===selectedScale);});
+  speedStatus.textContent=Number.isFinite(selectedScale)?'目前 '+selectedScale+'X':'等待遊戲倍速控制';
+  placePane(speedPane);
+ };
+ document.addEventListener('pointerdown',function(event){if(!host.contains(event.target))closeSpeed();},true);
+ window.addEventListener('resize',function(){if(speedPane.classList.contains('on'))placePane(speedPane);});
  host.querySelectorAll('.scNav button').forEach(function(button){
   if(button.dataset.tab==='signal'){
    button.onclick=function(){document.dispatchEvent(new Event('scarab:native-signal-open'));};
    return;
   }
+  if(button===speedButton)return;
   button.disabled=true;
   button.title='此操作尚未接通';
   button.style.opacity='.55';
  });
  nativeSignal.setPanel=function(state){
-  if(!state){host.remove();return;}
+  if(!state){if(host.isConnected)closeSpeed();host.remove();return;}
+  speedButton.disabled=!speedTarget();
   if(!host.isConnected)document.body.appendChild(host);
   var value=state.balanceChange;
   host.querySelector('#scPnl').textContent=Number.isFinite(value)
