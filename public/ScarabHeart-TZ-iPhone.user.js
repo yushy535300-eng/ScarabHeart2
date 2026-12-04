@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.24
+// @version      1.0.25
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -12,7 +12,6 @@
 // @match        https://new-dd-cn.ahsy114.com/ddnewpc/*
 // @match        https://new-dd-cn.ahsy114.com/ddnewwap/*
 // @run-at       document-start
-// @noframes
 // @grant        GM.getValue
 // @grant        GM.setValue
 // @grant        GM.xmlHttpRequest
@@ -22,11 +21,12 @@
 
 (() => {
   'use strict';
-  if (window.top !== window || document.getElementById('scarab-tz-controller')) return;
+  const isDgGame = location.hostname === 'new-dd-cn.ahsy114.com' &&
+    /^\/(?:ddnewpc|ddnewwap)\//i.test(location.pathname);
+  if ((!isDgGame && window.top !== window) || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
-  if (location.hostname === 'new-dd-cn.ahsy114.com') {
-    if (!/^\/(?:ddnewpc|ddnewwap)\//i.test(location.pathname)) return;
+  if (isDgGame) {
     let orb, validation = 0;
     async function syncDgOrb() {
       if (!document.body || document.visibilityState !== 'visible') return;
