@@ -84,9 +84,10 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     if (!canManage(actor)) return res.status(403).json({error:'未開放浮球授權管理'});
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const action = req.body?.action;
+    const permanent = req.body?.days === 'forever';
     const days = Number(req.body?.days);
     if (!username || username.length > 100 || !['status', 'issue', 'pause', 'resume', 'extend'].includes(action) ||
-        (['issue','extend'].includes(action) && (!Number.isInteger(days) || days < 1 || days > 365))) {
+        (['issue','extend'].includes(action) && (!permanent && ![7,15,30].includes(days)))) {
       return res.status(400).json({error:'請確認 TZ 會員帳號及有效天數'});
     }
     const pool = await poolForLicenses();
@@ -107,7 +108,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       }
       const code = action === 'issue' ? secret() : null;
       if (code) {
-        const expiry = new Date(Date.now() + days * 86400000);
+        const expiry = permanent ? new Date('9999-12-31T23:59:59.000Z') : new Date(Date.now() + days * 86400000);
         await client.query(`
           INSERT INTO scarab_floating_license
             (member_id,code_hash,expires_at,issued_at,code_suffix,encrypted_code)
@@ -122,7 +123,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
         await client.query('UPDATE scarab_floating_license SET paused=$2 WHERE member_id=$1',
           [member.id, action === 'pause']);
       } else if (action === 'extend') {
-        const expiry = new Date(Math.max(Date.now(), new Date(existing.expires_at).getTime()) + days * 86400000);
+        const expiry = permanent || new Date(existing.expires_at).getUTCFullYear() >= 9999 ? new Date('9999-12-31T23:59:59.000Z') : new Date(Math.max(Date.now(), new Date(existing.expires_at).getTime()) + days * 86400000);
         await client.query('UPDATE scarab_floating_license SET expires_at=$2 WHERE member_id=$1', [member.id, expiry]);
       }
       const result = action === 'status' ? existing : (await client.query(
@@ -134,7 +135,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       }
       await client.query('COMMIT');
       res.json({
-        code: code || (result?.code_hash ? reveal(result.encrypted_code) : null),
+        code: code || reveal(result?.encrypted_code),
         license: result ? {
           issuedAt: result.issued_at, expiresAt: result.expires_at, redeemedAt: result.redeemed_at,
           codeSuffix: result.code_suffix, paused: result.paused, redeemed: Boolean(result.session_hash),
@@ -221,7 +222,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       }
       const token = secret();
       const result = await pool.query(`
-        UPDATE scarab_floating_license SET code_hash=NULL, encrypted_code=NULL, session_hash=$2, redeemed_at=NOW()
+        UPDATE scarab_floating_license SET code_hash=NULL, session_hash=$2, redeemed_at=NOW()
         WHERE code_hash=$1 AND paused=false AND expires_at>NOW()
       `, [hashed, digest(token)]);
       if (!result.rowCount) return res.status(401).json({error:'授權碼已使用或已失效'});
