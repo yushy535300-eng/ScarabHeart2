@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.22
+// @version      1.0.23
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -9,8 +9,6 @@
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
-// @match        https://scarabheart2.onrender.com/*
-// @match        https://play.godeebxp.com/egames/*/game/*
 // @run-at       document-start
 // @noframes
 // @grant        GM.getValue
@@ -232,133 +230,6 @@
     (document.head || document.documentElement).append(script);
     script.remove();
   }
-  if (location.hostname === 'play.godeebxp.com') {
-    if (!/^\/egames\/[a-f0-9]{40}\/game\/$/i.test(location.pathname)) return;
-    if (new URLSearchParams(location.search).get('gn') !== 'golden-seth') return;
-    let starting = false, mounted = false, needsReload = false;
-    const showStatus = (message, retry = false) => {
-      let panel = document.getElementById('scarab-iphone-status');
-      if (!panel) {
-        panel = document.createElement('aside');
-        panel.id = 'scarab-iphone-status';
-        panel.setAttribute('role', 'status');
-        panel.style.cssText = 'position:fixed;right:12px;top:max(12px,env(safe-area-inset-top));z-index:2147483647;max-width:min(290px,calc(100vw - 24px));padding:10px;border:1px solid #766342;border-radius:10px;background:#151d2b;color:#f3d28e;font:13px system-ui;';
-        document.body.append(panel);
-      }
-      const label = document.createElement('span');
-      label.textContent = message;
-      const close = document.createElement('button');
-      close.textContent = '×';
-      close.setAttribute('aria-label','關閉狀態');
-      close.onclick = () => panel.remove();
-      panel.replaceChildren(label, close);
-      if (retry) {
-        const button = document.createElement('button');
-        button.textContent = needsReload ? '重新整理' : '重試';
-        button.onclick = needsReload ? () => location.reload() : run;
-        panel.append(button);
-      }
-    };
-    const start = async () => {
-      const setting = await GM.getValue('scarab-shared-floating-v1', null);
-      if (setting?.scarab !== true || !/^[A-Za-z0-9_-]{32}$/.test(setting.token || '')) { showStatus('聖甲之心未啟用或尚未完成授權', true); return; }
-      const reply = await GM.xmlHttpRequest({
-        url: origin+'/api/floating-license/check',method:'POST',
-        headers:{'Content-Type':'application/json'},data:JSON.stringify({token:setting.token}),
-        responseType:'text',timeout:12000
-      });
-      if (reply.status >= 500 || reply.status === 0) throw Error('授權服務暫時無法連線');
-      if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['scarab-heart'] !== true) { showStatus('聖甲之心授權未通過', true); return; }
-      const scripts = await Promise.all(['signal-data','overlay-runtime','signal-runtime'].map(async name => {
-        const response = await GM.xmlHttpRequest({url:origin+'/__runtime/'+name+'.js',method:'GET',
-          responseType:'text',timeout:12000});
-        if (response.status !== 200) throw Error('訊號模組載入失敗');
-        return response.responseText;
-      }));
-      const bridge = crypto.randomUUID();
-      let lastSignalRequest = 0;
-      const onRuleRequest = async event => {
-        const room = String(event.detail || '');
-        const now = Date.now();
-        if (!/^[1-9][0-9]{0,5}$/.test(room) || now-lastSignalRequest<500) return;
-        lastSignalRequest = now;
-        try {
-          const answer = await GM.xmlHttpRequest({url:origin+'/api/signals?game=golden-seth&room='+room,
-            method:'GET',responseType:'text',timeout:8000});
-          const rule = answer.status === 200 ? JSON.parse(answer.responseText) : null;
-          document.dispatchEvent(new CustomEvent(bridge+':rule:'+room,{detail:JSON.stringify(rule)}));
-        } catch {
-          document.dispatchEvent(new CustomEvent(bridge+':rule:'+room,{detail:'null'}));
-        }
-      };
-      document.addEventListener(bridge, onRuleRequest);
-      const setup = (eventName, assetOrigin) => {
-        window.__SC_GAME_CODE = 'golden-seth';
-        window.__SCARAB_VISIBLE_SIGNAL = {assetOrigin,loadRule:(_game,room)=>new Promise(resolve=>{
-          const replyName=eventName+':rule:'+room;
-          const finish=event=>{clearTimeout(timer);document.removeEventListener(replyName,finish);try{resolve(event?JSON.parse(event.detail):null);}catch(_){resolve(null);}};
-          const timer=setTimeout(finish,9000);
-          document.addEventListener(replyName,finish,{once:true});
-          document.dispatchEvent(new CustomEvent(eventName,{detail:room}));
-        })};
-      };
-      const script = document.createElement('script');
-      script.textContent='('+setup.toString()+')('+JSON.stringify(bridge)+','+JSON.stringify(origin)+');\n'+scripts.join('\n');
-      try {
-        needsReload = true;
-        script.textContent += '\n;if(window.__SCARAB_SIGNALS && window.__SCARAB_SIGNAL_DATA) document.documentElement.dataset.scarabIphoneReady='+JSON.stringify(bridge)+';';
-        document.documentElement.append(script);
-        if (document.documentElement.dataset.scarabIphoneReady !== bridge) throw Error('訊號模組未完成初始化');
-        mounted = true;
-        document.getElementById('scarab-iphone-status')?.remove();
-        window.addEventListener('pagehide', event => { if (!event.persisted) document.removeEventListener(bridge,onRuleRequest); });
-      } finally {
-        script.remove();
-        delete document.documentElement.dataset.scarabIphoneReady;
-        if (!mounted) document.removeEventListener(bridge,onRuleRequest);
-      }
-    };
-    const run = async () => {
-      if (starting || mounted) return;
-      starting = true;
-      showStatus('正在確認聖甲之心授權與訊號模組…');
-      try { await start(); }
-      catch (_) { showStatus('聖甲之心初始化失敗，請重試或重新整理遊戲頁', true); }
-      finally { starting = false; }
-    };
-    if(document.body)run();else document.addEventListener('DOMContentLoaded',run,{once:true});
-    return;
-  }
-  if (location.origin === origin) {
-    if (location.pathname !== '/' || new URLSearchParams(location.search).get('tzScarabTest') !== '1') return;
-    let checkId = 0;
-    const check = async () => {
-      const id = ++checkId;
-      const status = document.documentElement.dataset;
-      status.tzScarabTest = 'pending';
-      try {
-        const setting = await GM.getValue('scarab-shared-floating-v1', null);
-        let result = 'unpaired';
-        if (/^[A-Za-z0-9_-]{32}$/.test(setting?.token || '')) {
-          const response = await GM.xmlHttpRequest({
-            url: origin + '/api/floating-license/check', method: 'POST',
-            headers: {'Content-Type': 'application/json'}, data: JSON.stringify({token:setting.token}),
-            responseType: 'text', timeout: 12000
-          });
-          const allowed = response.status === 200 && JSON.parse(response.responseText).programs?.['scarab-heart'] === true;
-          result = allowed ? (setting.scarab === true ? 'on' : 'off') : 'denied';
-        }
-        if (id === checkId) status.tzScarabTest = result;
-      } catch {
-        if (id === checkId) status.tzScarabTest = 'error';
-      }
-    };
-    if (document.documentElement) void check();
-    else document.addEventListener('DOMContentLoaded', check, {once:true});
-    window.addEventListener('pageshow', check);
-    window.addEventListener('focus', check);
-    return;
-  }
   if (document.documentElement) installMtObservation();
   else {
     const observer = new MutationObserver(() => {
@@ -453,7 +324,7 @@
     if (response.status !== 200 || !/^[A-Za-z0-9_-]{32}$/.test(result.token || '')) {
       throw Error(result.error || '無法同步授權');
     }
-    return {token:result.token,mode:result.mode==='multi' ? 'multi' : null,scarab:result.scarab};
+    return {token:result.token,mode:result.mode==='multi' ? 'multi' : null};
   }
 
   const toolOrigin = 'https://mt-assistant-web-v3.onrender.com';
@@ -671,7 +542,7 @@
     frame = document.createElement('iframe');
     frame.title = isMt ? 'MATRIX ASSIST' : '聖甲之心程式總控';
     frame.referrerPolicy = 'no-referrer';
-    frame.setAttribute('sandbox', isMt ? 'allow-scripts allow-same-origin' : 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
       (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(isMt?'1':'0')+'&loaded=' + Date.now();
@@ -755,7 +626,7 @@
           } else if (data?.type === 'settings') {
             const current = await GM.getValue(storageKey, null);
             if (current?.token) await GM.setValue(storageKey, {
-              token:current.token,mode:data.mode==='multi' ? data.mode : null,scarab:data.scarab === true
+              token:current.token,mode:data.mode==='multi' ? data.mode : null
             });
           }
         } catch (error) {

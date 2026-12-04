@@ -33,11 +33,10 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 </style>
 <main>
 <h1>TZ 浮球控制測試</h1>
-<p>點右下角浮球，輸入由你的後台發放的授權碼。可開啟多桌輔助與聖甲之心。重新整理可驗證授權是否保留。</p>
+<p>點右下角浮球，輸入由你的後台發放的授權碼。可開啟多桌輔助。重新整理可驗證授權是否保留。</p>
 <fieldset>
 <legend>模擬所在頁面</legend>
 <select id="page" aria-label="模擬所在頁面">
-<option value="home">TZ 主頁</option><option value="baccarat">百家樂頁</option><option value="slot">電子遊戲頁</option><option value="signed-out">TZ 已登出</option>
 </select>
 <button id="reset" type="button">清除本機授權</button>
 </fieldset>
@@ -60,8 +59,6 @@ small{display:block;color:#c5c9d4;margin-top:4px}.note{font-size:.9rem}form{disp
 <p id="pairMessage" class="note" role="status"></p>
 </div>
 <div class="row program-switch"><div>多桌輔助<small id="multi-status"></small></div><button type="button" data-program="multi" aria-label="多桌輔助"></button></div>
-<div class="row program-switch"><div>聖甲之心<small id="scarab-status"></small></div><button type="button" data-program="scarab" aria-label="聖甲之心"></button></div>
-<p class="note" id="scarabTestLink"><a href="https://scarabheart2.onrender.com/?tzScarabTest=1" target="_blank" rel="noopener" style="display:block;padding:10px 8px;border:1px solid #92733c;border-radius:9px;text-align:center;font-weight:700">開啟原版聖甲之心遊戲中心</a><small style="display:block;margin-top:6px">從原版遊戲中心選擇遊戲，使用既有登入與完整面板流程。</small></p>
 <p id="mtWaiting" class="note" hidden>請先在 TZ 主頁開啟多桌輔助，再回到 MT 開啟浮球。</p>
 <section id="mtLive" hidden aria-label="原版 MT 多桌輔助">
 <p id="mtOriginalStatus" class="note" role="status" hidden></p>
@@ -82,7 +79,7 @@ let sharedState = null;
 let mtSnapshot;
 let access = null;
 let checking = false;
-const programIds = {multi:'baccarat-helper',scarab:'scarab-heart'};
+const programIds = {multi:'baccarat-helper'};
 const byId = id => document.getElementById(id);
 const panel = byId('panel');
 const ball = byId('ball');
@@ -101,7 +98,7 @@ function save(state) {
   if (sharedState) {
     const active = Boolean(state.token);
     sharedState = state;
-    if (active) link?.postMessage({type:'settings',mode:state.mode,scarab:state.scarab});
+    if (active) link?.postMessage({type:'settings',mode:state.mode});
     return;
   }
   fallback = state;
@@ -119,7 +116,6 @@ function render() {
   license.hidden = active;
   license.style.display = active ? 'none' : '';
   byId('controls').hidden = !active;
-  byId('scarabTestLink').hidden = mt;
   byId('pairControls').hidden = !active || mt || sync;
   byId('sharedControls').hidden = !sync || !link || !active;
   byId('enableShared').hidden = Boolean(sharedState);
@@ -129,12 +125,12 @@ function render() {
   for (const button of buttons) {
     const program = button.dataset.program;
     const allowed = access.programs[programIds[program]] === true;
-    const enabled = allowed && (program === 'scarab' ? state.scarab === true : state.mode === program);
+    const enabled = allowed && state.mode === program;
     button.disabled = !allowed;
-    const compatible = page.value === (program === 'scarab' ? 'slot' : 'baccarat');
+    const compatible = page.value === 'baccarat';
     button.textContent = enabled ? '已開啟' : '已關閉';
     button.setAttribute('aria-pressed', String(enabled));
-    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? (program==='scarab' ? '請從聖甲之心遊戲中心進入遊戲' : mt ? '即時桌況面板' : '進入 MT 後可用') : compatible ? '運行中（模擬）' : '待命';
+    byId(program + '-status').textContent = !allowed ? '未開通' : !enabled ? '已關閉' : embedded ? (mt ? '即時桌況面板' : '進入 MT 後可用') : compatible ? '運行中（模擬）' : '待命';
   }
   renderMt();
 }
@@ -259,10 +255,10 @@ license.addEventListener('submit', async event => {
   try {
     const code = byId('code').value.trim();
     const pair = code.startsWith('P-');
-    const {token, mode = null, scarab = false, ...fresh} = await request(
+    const {token, mode = null, ...fresh} = await request(
       pair ? 'join' : 'redeem', {code:pair ? code.slice(2) : code});
     access = fresh;
-    save({token, mode, scarab});
+    save({token, mode});
     byId('code').value = '';
     error.textContent = '';
   } catch (failure) { error.textContent = failure.message; }
@@ -273,7 +269,7 @@ byId('enableShared').addEventListener('click', async () => {
   if (!link || !authorized(state) || sharedState) return;
   byId('enableShared').disabled = true;
   try {
-    const {code} = await request('pair',{token:state.token,mode:state.mode,scarab:state.scarab});
+    const {code} = await request('pair',{token:state.token,mode:state.mode});
     link.postMessage({type:'activate',code:code.slice(2)});
   } catch (failure) {
     byId('sharedMessage').textContent = failure.message;
@@ -287,7 +283,7 @@ if (sync) addEventListener('message', event => {
   link = event.ports[0];
   function apply(state) {
     if (!/^[A-Za-z0-9_-]{32}$/.test(state?.token || '')) return;
-    sharedState = {token:state.token,mode:state.mode,scarab:state.scarab};
+    sharedState = {token:state.token,mode:state.mode};
     access = null;
     byId('sharedMessage').textContent = '共用授權已啟用';
     render();
@@ -315,7 +311,7 @@ byId('generatePair').addEventListener('click', async () => {
   byId('pairResult').hidden = true;
   byId('pairValue').value = '';
   try {
-    const {code} = await request('pair', {token:state.token,mode:state.mode,scarab:state.scarab});
+    const {code} = await request('pair', {token:state.token,mode:state.mode});
     byId('pairValue').value = code;
     byId('pairResult').hidden = false;
     byId('pairMessage').textContent = '複製後貼到 MT 遊戲頁的聖甲之心浮球。';
@@ -327,8 +323,7 @@ for (const button of buttons) {
     const state = read();
     if (authorized(state)) {
       const program = button.dataset.program;
-      if (program === 'scarab') state.scarab = !state.scarab;
-      else state.mode = state.mode === program ? null : program;
+      state.mode = state.mode === program ? null : program;
       save(state);
     }
     render();
