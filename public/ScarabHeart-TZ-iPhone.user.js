@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.29
+// @version      1.0.30
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -32,6 +32,95 @@
 
   const origin = 'https://scarabheart2.onrender.com';
   if (isDgGame) {
+    function observeDgRoads(eventName) {
+      const NativeSocket = window.WebSocket;
+      if (typeof NativeSocket !== 'function') return;
+      const decodeText = new TextDecoder();
+      const tables = new Map();
+      function fields(bytes, visit) {
+        let pos = 0;
+        function number() {
+          let value = 0, scale = 1;
+          for (let i=0;i<10 && pos<bytes.length;i++){
+            const byte=bytes[pos++];
+            value+=(byte&127)*scale;
+            if(!(byte&128))return value;
+            scale*=128;
+          }
+          throw Error('invalid integer');
+        }
+        while(pos<bytes.length){
+          const key=number(), wire=key%8, id=Math.floor(key/8);
+          if(!id)throw Error('invalid field');
+          if(wire===0){visit(id,wire,number());continue;}
+          const size=wire===2?number():wire===1?8:wire===5?4:-1;
+          if(size<0||size>bytes.length-pos)throw Error('invalid size');
+          if(wire===2)visit(id,wire,bytes.subarray(pos,pos+size));
+          pos+=size;
+        }
+      }
+      function parseRoad(roads) {
+        return roads.slice(0,120).reverse().map(value=>{
+          const parts=value.split('#',2), number=Number(parts[1]??parts[0]);
+          return Number.isInteger(number)&&number>=1&&number<=12
+            ? (number<=4?'莊':number<=8?'閒':'和') : null;
+        }).filter(Boolean);
+      }
+      function consume(bytes) {
+        let cmd=0,currentId=0;
+        const snapshots=[],roadUpdate=[];
+        fields(bytes,(id,wire,value)=>{
+          if(wire===0&&id===1)cmd=value;
+          if(wire===0&&id===6)currentId=value;
+          if(wire===2&&id===12&&roadUpdate.length<120&&value.length<64)roadUpdate.push(value);
+          if(wire===2&&id===17&&snapshots.length<100)snapshots.push(value);
+        });
+        let changed=false;
+        if(cmd===1004&&tables.has(currentId)&&roadUpdate.length){
+          const table=tables.get(currentId);
+          tables.set(currentId,{...table,road:parseRoad(roadUpdate.map(value=>decodeText.decode(value)))});
+          changed=true;
+        }
+        for(const bytes of snapshots){
+          let key=0,id='',game=0,round,shoe;
+          const roads=[];
+          fields(bytes,(field,wire,value)=>{
+            if(wire===0&&field===1)key=value;
+            if(wire===0&&field===2)shoe=value;
+            if(wire===0&&field===3)round=value;
+            if(wire===0&&field===18)game=value;
+            if(wire===2&&field===10&&roads.length<120&&value.length<64)roads.push(decodeText.decode(value));
+            if(wire===2&&field===12&&value.length<20)id=decodeText.decode(value).toUpperCase();
+          });
+          if(!key||!Number.isSafeInteger(key))continue;
+          const old=tables.get(key);
+          if((!old&&game!==1)||(game&&game!==1))continue;
+          id=id||old?.id||'';
+          if(!/^[A-Z]{1,4}\d{1,5}$/.test(id))continue;
+          const sameShoe=old&&(shoe==null||old.shoe===shoe);
+          if(!old&&tables.size>=100)continue;
+          tables.set(key,{id,shoe:shoe??old?.shoe,round:round??old?.round,road:roads.length?parseRoad(roads):sameShoe?old.road:[]});
+          changed=true;
+        }
+        if(changed)document.dispatchEvent(new CustomEvent(eventName,{detail:JSON.stringify([...tables.values()])}));
+      }
+      window.WebSocket=new Proxy(NativeSocket,{construct(target,args,newTarget){
+        const socket=Reflect.construct(target,args,newTarget);
+        let url;
+        try{url=new URL(String(args[0]),location.href);}catch(_){return socket;}
+        if(url.protocol!=='wss:'||!/^newappa\d*\.ywjxi\.com$/i.test(url.hostname))return socket;
+        let queue=Promise.resolve();
+        socket.addEventListener('message',event=>{
+          const data=event.data;
+          if(!((data instanceof ArrayBuffer&&data.byteLength<=1000000)||(data instanceof Blob&&data.size<=1000000)))return;
+          queue=queue.then(async()=>{
+            const bytes=data instanceof Blob?new Uint8Array(await data.arrayBuffer()):new Uint8Array(data);
+            consume(bytes);
+          }).catch(()=>{});
+        });
+        return socket;
+      }});
+    }
     function observeDgTableLabels(eventName) {
       const prototype = window.CanvasRenderingContext2D?.prototype;
       if (!prototype) return;
@@ -62,6 +151,16 @@
       },500);
     }
     let host, validation = 0, canvasTables = [], repaintTables;
+    let roadTables=[];
+    const roadEvent='scarab-dg-visible-roads-v1';
+    document.addEventListener(roadEvent,event=>{
+      try{
+        const next=JSON.parse(event.detail);
+        if(!Array.isArray(next))return;
+        roadTables=next.slice(0,100).filter(x=>x&&/^[A-Z]{1,4}\d{1,5}$/.test(x.id)&&Array.isArray(x.road));
+        repaintTables?.();
+      }catch(_){}
+    });
     const canvasEvent = 'scarab-dg-visible-tables-v1';
     document.addEventListener(canvasEvent,event=>{
       try{
@@ -73,7 +172,8 @@
     });
     function installDgCanvasObserver(){
       const script=document.createElement('script');
-      script.textContent='('+observeDgTableLabels.toString()+')('+JSON.stringify(canvasEvent)+');';
+      script.textContent='('+observeDgRoads.toString()+')('+JSON.stringify(roadEvent)+');\n'+
+        '('+observeDgTableLabels.toString()+')('+JSON.stringify(canvasEvent)+');';
       document.documentElement.append(script);
       script.remove();
     }
@@ -107,19 +207,41 @@
       header.append(title,close);
       const status = document.createElement('p');
       status.setAttribute('role','status');
-      const tables = document.createElement('ul');
-      tables.style.cssText = 'max-height:36vh;overflow:auto;margin:8px 0 0;padding-left:22px';
-      panel.append(header,status,tables);
+      const picker=document.createElement('select');
+      picker.setAttribute('aria-label','DG 桌台');
+      picker.style.cssText='width:100%;margin-top:10px;padding:6px;background:#12273b;color:#eafaff;border:1px solid #416e89;border-radius:6px';
+      const road=document.createElement('div');
+      road.style.cssText='margin-top:10px;display:grid;grid-template-columns:repeat(10,1fr);gap:3px';
+      panel.append(header,status,picker,road);
+      let selected='';
+      let shownIds='';
       function renderTables() {
-        const visible = document.body.innerText.slice(0,20000);
-        const ids = [...new Set([...canvasTables,...Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi),m=>m[1].toUpperCase())])].slice(0,40);
-        status.textContent = ids.length ? 'DG 畫面可見桌號' : '這個 DG 畫面沒有提供可讀的桌號。';
-        tables.replaceChildren(...ids.map(id=>{
-          const row=document.createElement('li');
-          row.textContent=id;
-          return row;
+        const visible=document.body.innerText.slice(0,20000);
+        const ids=[...new Set([...roadTables.map(x=>x.id),...canvasTables,
+          ...Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi),m=>m[1].toUpperCase())])].slice(0,100);
+        if(!ids.includes(selected))selected=ids[0]||'';
+        const fingerprint=ids.join(',');
+        if(shownIds!==fingerprint){
+          shownIds=fingerprint;
+          picker.replaceChildren(...ids.map(id=>{
+            const option=document.createElement('option');option.value=id;option.textContent=id;return option;
+          }));
+        }
+        picker.value=selected;
+        picker.hidden=!ids.length;
+        const table=roadTables.find(x=>x.id===selected);
+        status.textContent=table
+          ? ('第 '+(Number.isSafeInteger(table.round)?table.round:'—')+' 局 · 最近已結算牌路')
+          : (selected?'等待此桌的牌路':'等待 DG 桌況');
+        road.replaceChildren(...(table?.road||[]).slice(-60).filter(value=>['莊','閒','和'].includes(value)).map(value=>{
+          const bead=document.createElement('span');
+          bead.textContent=value;
+          bead.style.cssText='text-align:center;border-radius:8px;padding:2px;background:'+
+            ({莊:'#8d2738',閒:'#204b7a',和:'#23684d'}[value]);
+          return bead;
         }));
       }
+      picker.addEventListener('change',()=>{selected=picker.value;renderTables();});
       const orb = document.createElement('button');
       orb.type = 'button';
       orb.id = 'scarab-dg-multitable-orb';
