@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.28
+// @version      1.0.29
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -32,7 +32,53 @@
 
   const origin = 'https://scarabheart2.onrender.com';
   if (isDgGame) {
-    let host, validation = 0;
+    function observeDgTableLabels(eventName) {
+      const prototype = window.CanvasRenderingContext2D?.prototype;
+      if (!prototype) return;
+      const rendered = new Map();
+      const isTableLabel = /^(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})$/i;
+      for (const method of ['fillText','strokeText']) {
+        const original = prototype[method];
+        if (typeof original !== 'function') continue;
+        prototype[method] = function (text) {
+          const result = Reflect.apply(original,this,arguments);
+          const match = typeof text === 'string' && text.length <= 32 && isTableLabel.exec(text.trim());
+          if (match && this.canvas?.isConnected) {
+            const id = match[1].toUpperCase();
+            if (!rendered.has(id) && rendered.size >= 80) rendered.delete(rendered.keys().next().value);
+            rendered.set(id,Date.now());
+          }
+          return result;
+        };
+      }
+      let last = '';
+      window.setInterval(()=>{
+        const now=Date.now();
+        for(const [id,seen] of rendered)if(now-seen>15000)rendered.delete(id);
+        const value=JSON.stringify([...rendered.keys()].sort());
+        if(value===last)return;
+        last=value;
+        document.dispatchEvent(new CustomEvent(eventName,{detail:value}));
+      },500);
+    }
+    let host, validation = 0, canvasTables = [], repaintTables;
+    const canvasEvent = 'scarab-dg-visible-tables-v1';
+    document.addEventListener(canvasEvent,event=>{
+      try{
+        const ids=JSON.parse(event.detail);
+        if(!Array.isArray(ids))return;
+        canvasTables=ids.slice(0,80).filter(id=>typeof id==='string'&&/^[A-Z]{1,3}\d{2,4}$/.test(id));
+        repaintTables?.();
+      }catch(_){}
+    });
+    function installDgCanvasObserver(){
+      const script=document.createElement('script');
+      script.textContent='('+observeDgTableLabels.toString()+')('+JSON.stringify(canvasEvent)+');';
+      document.documentElement.append(script);
+      script.remove();
+    }
+    if(document.documentElement)installDgCanvasObserver();
+    else document.addEventListener('DOMContentLoaded',installDgCanvasObserver,{once:true});
     function mountDgPanel() {
       host = document.createElement('div');
       host.id = 'scarab-tz-controller';
@@ -66,7 +112,7 @@
       panel.append(header,status,tables);
       function renderTables() {
         const visible = document.body.innerText.slice(0,20000);
-        const ids = [...new Set(Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi), m=>m[1].toUpperCase()))].slice(0,40);
+        const ids = [...new Set([...canvasTables,...Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi),m=>m[1].toUpperCase())])].slice(0,40);
         status.textContent = ids.length ? 'DG 畫面可見桌號' : '這個 DG 畫面沒有提供可讀的桌號。';
         tables.replaceChildren(...ids.map(id=>{
           const row=document.createElement('li');
@@ -85,6 +131,7 @@
         orb.setAttribute('aria-expanded', String(open));
         if(open)renderTables();
       }
+      repaintTables=()=>{if(!panel.hidden)renderTables();};
       setOpen(false);
       orb.addEventListener('click',()=>setOpen(panel.hidden));
       close.addEventListener('click',()=>setOpen(false));
