@@ -499,8 +499,11 @@
     });
   }
 
+  const REMEMBERED_ACCOUNT_KEY = 'scarab_remembered_account';
+
   async function login(trialCredentials = null) {
     const button = $('loginBtn');
+    if (button.disabled) return;
     // Shared trial credentials stay in JS memory; never write them to the
     // browser's account/password inputs or form autofill state.
     const account = trialCredentials ? String(trialCredentials.user || '').trim() : $('u').value.trim();
@@ -512,7 +515,7 @@
       return;
     }
     button.disabled = true;
-    button.textContent = '登入中…';
+    button.textContent = '安全連線驗證中，請稍候…';
     try {
       // Routing is resolved by the backend's active whitelist; it is never
       // inferred from the fixed TZ display label.
@@ -529,7 +532,12 @@
       session = { base, token, account, password, platform: validatedPlatform, game: '', accessSessionId: access.data.sessionId };
       startAccessWatch();
       startPresence(access.data.sessionId);
-      try { localStorage.removeItem('scarab_login'); } catch (_) {}
+      if (!trialCredentials) {
+        try {
+          if ($('rememberAccount')?.checked) localStorage.setItem(REMEMBERED_ACCOUNT_KEY, account);
+          else localStorage.removeItem(REMEMBERED_ACCOUNT_KEY);
+        } catch (_) {}
+      }
       showGameCenter();
       refreshMember();
       if (window.SethEyeAPI && SethEyeAPI.bindLogin) {
@@ -1585,7 +1593,16 @@
     window.parent.postMessage({type:'sc:trial:ready'},'*');
   }
 
-  $('p').addEventListener('keydown', event => { if (event.key === 'Enter') login(); });
+  for (const input of [$('u'), $('p')]) {
+    input.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) login();
+    });
+  }
+  $('rememberAccount')?.addEventListener('change', event => {
+    if (!event.target.checked) {
+      try { localStorage.removeItem(REMEMBERED_ACCOUNT_KEY); } catch (_) {}
+    }
+  });
   $('gcLogout').onclick = logout;
   $('moreGamesBtn').onclick = showMoreGames;
   $('moreBack').onclick = () => { gameOpenSerial++; if (window.ScarabWebLauncher) ScarabWebLauncher.close(); showGameCenter(); };
@@ -1633,7 +1650,15 @@
   // even when the layout width is unchanged. Do NOT reset grid on that event.
 
   // Avoid restoring a stored username on shared trial or regular login.
-  try { localStorage.removeItem('scarab_login'); } catch (_) {}
+  try {
+    localStorage.removeItem('scarab_login');
+    const account = localStorage.getItem(REMEMBERED_ACCOUNT_KEY);
+    const rememberAccount = $('rememberAccount');
+    if (account && rememberAccount && !$('u').value) {
+      $('u').value = account;
+      rememberAccount.checked = true;
+    }
+  } catch (_) {}
   renderGames();
   loadAnnouncement();
 })();
