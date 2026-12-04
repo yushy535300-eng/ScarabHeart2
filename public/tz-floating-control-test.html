@@ -376,6 +376,19 @@ if (embedded) {
   })();
   // Content Security Policy restricts embedding the panel to the TZ domain.
   window.parent.postMessage({type:'scarab-floating-ready'}, parentOrigin || '*');
+  if(!mt){
+    const target=parentOrigin || '*';
+    let lastHeight=0;
+    const measure=()=>{
+      const height=Math.ceil(panel.getBoundingClientRect().height);
+      if(height>0 && height!==lastHeight){
+        lastHeight=height;
+        window.parent.postMessage({type:'matrix-tz-portrait-size',height},target);
+      }
+    };
+    if(typeof ResizeObserver==='function')new ResizeObserver(measure).observe(panel);
+    requestAnimationFrame(measure);
+  }
 }
 render();
 void check();
