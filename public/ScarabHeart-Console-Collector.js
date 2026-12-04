@@ -1,4 +1,4 @@
-/* ScarabHeart Console Collector 1.5 — visible page changes and persistent export. */
+/* ScarabHeart Console Collector 1.5.1 — visible page changes and persistent export. */
 (function(w){
 'use strict';
 if(w.ScarabCollector?.destroy)w.ScarabCollector.destroy();else w.ScarabCollector?.stop?.();
@@ -56,7 +56,7 @@ function readBalance(w,list){
 // Only explicit, visible label values. Never infer a round result from a balance change.
 function readVisibleFields(w,list){
  const defs={
-  bet:{names:/^(?:totalbet|betamount|totalbetlabel|wageramount|currentbet|betvalue)$/,prefix:/^(?:總投注|總押注|本局投注|投注金額|下注金額|total bet|bet amount|wager)\s*[:：]\s*/i},
+  bet:{names:/^(?:totalbet|betamount|totalbetlabel|wageramount|currentbet|betvalue|betlabel|betamountlabel|betnumlabel)$/,path:/^label\/betContent(?:\/|$)/i,prefix:/^(?:總投注|總押注|本局投注|投注金額|下注金額|total bet|bet amount|wager)\s*[:：]\s*/i},
   displayedWin:{names:/^(?:totalwin|totalwinlabel|winamount|winvalue|payoutamount|totalwinvalue)$/,prefix:/^(?:累計得分|總得分|總贏分|本局得分|本局派彩|total win|win amount|payout)\s*[:：]\s*/i},
   freeRemaining:{names:/^(?:freeremaining|freegamesremaining|freespinsremaining|remainingfreegames|remainingfreespins|freecountremaining)$/,prefix:/^(?:剩餘免費遊戲|剩餘免費轉|剩餘免遊|free spins remaining|free games remaining)\s*[:：]\s*/i},
   settledWin:{names:/^(?:settledwin|settledpayout|finalresultamount|finalwinamount)$/,prefix:/^(?:已結算得分|已結算派彩|最終結算得分|settled payout|settled win)\s*[:：]\s*/i}
@@ -71,7 +71,7 @@ function readVisibleFields(w,list){
   for(const [key,def] of Object.entries(defs)){
    const explicit=def.prefix.test(t);
    // Final settlement requires an explicit displayed settlement label, not merely a node name.
-   if(!explicit&&(key==='settledWin'||!def.names.test(name)))continue;
+   if(!explicit&&(key==='settledWin'||!def.names.test(name)&&!def.path?.test(path)))continue;
    coverage[key].matched++;
    const amount=parseAmount(explicit?t.replace(def.prefix,''):t);
    if(amount!==null&&(key!=='freeRemaining'||Number.isInteger(amount))){sets[key].add(amount);coverage[key].parsed++;}else coverage[key].rejected++;
@@ -97,7 +97,7 @@ function log(kind,data){
  while(entries.length>LIMIT||bytes>BYTE_LIMIT){bytes-=entries.shift().size;dropped++;}
  refreshUI();
 }
-function report(includeArchive=true){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.5',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:includeArchive&&shared?[...(shared.archive||[]),...entries.map(x=>x.row)].sort((a,b)=>a.time.localeCompare(b.time)):entries.map(x=>x.row)};}
+function report(includeArchive=true){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.5.1',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:includeArchive&&shared?[...(shared.archive||[]),...entries.map(x=>x.row)].sort((a,b)=>a.time.localeCompare(b.time)):entries.map(x=>x.row)};}
 function flush(force=false){
  if(!persist||(!force&&Date.now()-lastFlushAt<5000))return;
  lastFlushAt=Date.now();
