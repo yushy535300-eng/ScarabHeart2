@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.27
+// @version      1.0.28
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -32,7 +32,64 @@
 
   const origin = 'https://scarabheart2.onrender.com';
   if (isDgGame) {
-    let orb, validation = 0;
+    let host, validation = 0;
+    function mountDgPanel() {
+      host = document.createElement('div');
+      host.id = 'scarab-tz-controller';
+      const ui = host.attachShadow({mode:'closed'});
+      const style = document.createElement('style');
+      style.textContent = `
+        :host{position:fixed;right:16px;bottom:max(34px,env(safe-area-inset-bottom));z-index:2147483647;color:#eafaff;font:14px system-ui}
+        button{font:inherit;cursor:pointer;color:inherit}
+        .orb{width:52px;height:52px;border:2px solid #6cc8ff;border-radius:50%;background:#07131e;font-weight:800;box-shadow:0 0 14px #6cc8ff66}
+        section{position:absolute;right:0;bottom:62px;width:min(300px,calc(100vw - 32px));box-sizing:border-box;border:1px solid #416e89;border-radius:14px;background:#0b1724;box-shadow:0 10px 28px #0008;padding:12px}
+        [hidden]{display:none!important}
+        header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+        .close{padding:4px 8px;background:#173049;border:1px solid #416e89;border-radius:6px}
+        p{margin:8px 0 0;line-height:1.45}
+      `;
+      const panel = document.createElement('section');
+      panel.hidden = true;
+      panel.setAttribute('aria-label','DG 多桌輔助');
+      const header = document.createElement('header');
+      const title = document.createElement('strong');
+      title.textContent = 'DG 多桌輔助';
+      const close = document.createElement('button');
+      close.className = 'close';
+      close.type = 'button';
+      close.textContent = '關閉';
+      header.append(title,close);
+      const status = document.createElement('p');
+      status.setAttribute('role','status');
+      const tables = document.createElement('ul');
+      tables.style.cssText = 'max-height:36vh;overflow:auto;margin:8px 0 0;padding-left:22px';
+      panel.append(header,status,tables);
+      function renderTables() {
+        const visible = document.body.innerText.slice(0,20000);
+        const ids = [...new Set(Array.from(visible.matchAll(/(?:百家樂|百家|Baccarat)\s*([A-Z]{1,3}\d{2,4})\b/gi), m=>m[1].toUpperCase()))].slice(0,40);
+        status.textContent = ids.length ? 'DG 畫面可見桌號' : '這個 DG 畫面沒有提供可讀的桌號。';
+        tables.replaceChildren(...ids.map(id=>{
+          const row=document.createElement('li');
+          row.textContent=id;
+          return row;
+        }));
+      }
+      const orb = document.createElement('button');
+      orb.type = 'button';
+      orb.id = 'scarab-dg-multitable-orb';
+      orb.className = 'orb';
+      orb.textContent = 'DG';
+      orb.setAttribute('aria-label','展開 DG 多桌輔助');
+      function setOpen(open) {
+        panel.hidden = !open;
+        orb.setAttribute('aria-expanded', String(open));
+        if(open)renderTables();
+      }
+      setOpen(false);
+      orb.addEventListener('click',()=>setOpen(panel.hidden));
+      close.addEventListener('click',()=>setOpen(false));
+      ui.append(style,panel,orb);
+    }
     async function syncDgOrb() {
       if (!document.body || document.visibilityState !== 'visible') return;
       const check = ++validation;
@@ -40,7 +97,7 @@
         const state = await GM.getValue('scarab-shared-floating-v1', null);
         if (check !== validation) return;
         if (state?.mode !== 'multi' || !/^[A-Za-z0-9_-]{32}$/.test(state.token || '')) {
-          orb?.remove();
+          host?.remove();
           return;
         }
         const reply = await GM.xmlHttpRequest({
@@ -50,22 +107,13 @@
         });
         if (check !== validation) return;
         if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['baccarat-helper'] !== true) {
-          orb?.remove();
+          host?.remove();
           return;
         }
-        if (!orb) {
-          orb = document.createElement('a');
-          orb.id = 'scarab-dg-multitable-orb';
-          orb.href = 'https://mt-assistant-web-v3.onrender.com/';
-          orb.target = '_blank';
-          orb.rel = 'noopener noreferrer';
-          orb.textContent = 'DG';
-          orb.setAttribute('aria-label','開啟百家多桌輔助網頁');
-          orb.style.cssText = 'position:fixed;right:16px;bottom:max(34px,env(safe-area-inset-bottom));z-index:2147483647;display:grid;place-items:center;width:52px;height:52px;box-sizing:border-box;border:2px solid #6cc8ff;border-radius:50%;background:#07131e;color:#eafaff;font:bold 18px system-ui;text-decoration:none;box-shadow:0 0 14px #6cc8ff66';
-        }
-        if (!orb.isConnected) document.body.append(orb);
+        if (!host) mountDgPanel();
+        if (!host.isConnected) document.body.append(host);
       } catch (_) {
-        if (check === validation) orb?.remove();
+        if (check === validation) host?.remove();
       }
     }
     if (document.body) void syncDgOrb();
