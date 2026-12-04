@@ -169,7 +169,7 @@ async function renderFloatingLicenses(){
   <div class="list-caption"><span id="floatingCount">讀取中…</span><button class="text-button" id="floatingClear">清除篩選</button></div>
   <div id="floatingNotice" class="form-error" hidden role="alert"></div>
   <div class="table-wrap floating-license-table"><table class="member-table"><thead><tr><th>會員帳號</th><th>辦公室／代理</th>
-  <th>授權狀態</th><th>授權碼</th><th>發碼／兌換</th><th>授權期限</th><th>操作</th></tr></thead>
+  <th>授權狀態</th><th>浮球在線</th><th>授權碼</th><th>發碼／兌換</th><th>授權期限</th><th>操作</th></tr></thead>
   <tbody id="floatingRows"></tbody></table></div><div id="floatingPagination" class="pagination"></div></section>`;
  $('floatingState').value=floatingState;
  function change(){floatingPage=1;floatingSelected=null;floatingCode='';drawFloatingLicenses();}
@@ -185,6 +185,28 @@ async function renderFloatingLicenses(){
   if(tab==='floating-license'&&version===floatingVersion){$('floatingNotice').hidden=false;$('floatingNotice').textContent=error.message;}
  }
 }
+function floatingPresence(item){
+ return `<span class="status-pill ${item?.online?'active':'inactive'}"><i></i>${item?.online?'在線':item?.redeemed?'離線':'—'}</span>`+
+  (item?.lastSeenAt?`<br><small>${e(lastUsed(item.lastSeenAt))}</small>`:'');
+}
+let refreshingFloatingPresence=false;
+setInterval(async()=>{
+ const body=$('floatingRows');
+ if(tab!=='floating-license'||!body||document.hidden||busy||refreshingFloatingPresence)return;
+ refreshingFloatingPresence=true;
+ try{
+  const {licenses}=await api('floating-license');
+  if(body!==$('floatingRows')||busy)return;
+  const byMember=new Map(licenses.map(item=>[String(item.id),item]));
+  for(const [id,item] of floatingRows){
+   const next=byMember.get(id);
+   floatingRows.set(id,{...item,online:next?.online===true,lastSeenAt:next?.lastSeenAt});
+  }
+  for(const cell of body.querySelectorAll('[data-floating-presence]')){
+   cell.innerHTML=floatingPresence(byMember.get(cell.dataset.floatingPresence));
+  }
+ }catch(_){}finally{refreshingFloatingPresence=false;}
+},15000);
 function drawFloatingLicenses(){
  if(!$('floatingRows'))return;
  const query=floatingSearch.trim().toLowerCase();
@@ -202,11 +224,12 @@ function drawFloatingLicenses(){
   return `<tr><td data-label="會員帳號"><strong>${e(w.username)}</strong> <span class="platform-tag">TZ</span></td>
    <td data-label="辦公室／代理">${e([w.office_name,w.agent_name].filter(Boolean).join('／')||'—')}</td>
    <td data-label="授權狀態"><span class="status-pill ${kind}"><i></i>${e(label)}</span></td>
+   <td data-label="浮球在線" data-floating-presence="${e(id)}">${floatingPresence(item)}</td>
    <td data-label="授權碼">${e(code)}</td><td data-label="發碼／兌換">${e(item?.issuedAt?lastUsed(item.issuedAt):'—')}<br>
    <small>${e(item?.redeemed?(item.redeemedAt?lastUsed(item.redeemedAt):'已兌換'):item?'未兌換':'—')}</small></td>
    <td data-label="授權期限">${e(item?lastUsed(item.expiresAt):'—')}</td>
    <td data-label="操作"><button type="button" class="manage-button" data-floating-row="${e(id)}" ${disabled}>${open?'收合':'管理'}</button></td></tr>
-   ${open?`<tr class="floating-license-editor"><td colspan="7"><div class="detail-actions">
+   ${open?`<tr class="floating-license-editor"><td colspan="8"><div class="detail-actions">
     <label>有效天數 <input id="floatingDays" type="number" value="30" min="1" max="365" ${disabled}></label>
     <button type="button" class="primary" data-floating-action="issue" ${disabled}>${item?(floatingConfirm?'確認重發':'重發授權碼'):'發放授權碼'}</button>
     ${item?`<button type="button" data-floating-action="extend" ${disabled}>延長</button>
@@ -246,7 +269,12 @@ async function manageFloatingRow(action){
  $('floatingRows').querySelectorAll('button').forEach(button=>button.disabled=true);
  try{
   const result=await api('floating-license',{username:member.username,days,action});
-  if(result.license)floatingRows.set(id,result.license);
+  if(result.license){
+   const current=floatingRows.get(id);
+   floatingRows.set(id,{...result.license,
+    online:action!=='issue'&&!result.license.paused&&current?.online===true,
+    lastSeenAt:action==='issue'?null:current?.lastSeenAt});
+  }
   if(action==='issue'||action==='status')floatingCode=result.code||'';
   floatingConfirm=false;
   if(action==='status'&&!result.code)floatingError='這組完整授權碼已無法讀取，可重發新碼。';

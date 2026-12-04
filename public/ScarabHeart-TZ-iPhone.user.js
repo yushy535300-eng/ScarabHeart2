@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.16
+// @version      1.0.17
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -25,6 +25,25 @@
   if (window.top !== window || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
+  let presencePending = false;
+  const reportPresence = async () => {
+    if (document.visibilityState !== 'visible' || presencePending || typeof GM === 'undefined') return;
+    presencePending = true;
+    try {
+      const state = await GM.getValue('scarab-shared-floating-v1', null);
+      if (!/^[A-Za-z0-9_-]{32}$/.test(state?.token || '')) return;
+      await GM.xmlHttpRequest({
+        url:origin+'/api/floating-license/presence',method:'POST',
+        headers:{'Content-Type':'application/json'},data:JSON.stringify({token:state.token}),timeout:10000
+      });
+    } catch (_) {
+      // Presence is independent of authorization and the game controls.
+    } finally { presencePending = false; }
+  };
+  setInterval(reportPresence,30000);
+  document.addEventListener('visibilitychange',reportPresence);
+  addEventListener('pageshow',reportPresence);
+  void reportPresence();
   let link;
   const isMt = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
   const feedEvent = 'scarab-mt-observation-v1';

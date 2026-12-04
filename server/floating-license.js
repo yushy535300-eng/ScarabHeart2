@@ -51,7 +51,8 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
           ADD COLUMN IF NOT EXISTS encrypted_code text,
           ADD COLUMN IF NOT EXISTS pairing_hash text,
           ADD COLUMN IF NOT EXISTS pairing_payload text,
-          ADD COLUMN IF NOT EXISTS pairing_expiry timestamptz
+          ADD COLUMN IF NOT EXISTS pairing_expiry timestamptz,
+          ADD COLUMN IF NOT EXISTS last_seen_at timestamptz
       `);
     })().catch(error => { schema = undefined; throw error; });
     await schema;
@@ -64,14 +65,17 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     const pool = await poolForLicenses();
     const { rows } = await pool.query(`
       SELECT w.id, w.agent_id, w.office_id, l.issued_at, l.expires_at, l.redeemed_at,
-             l.code_suffix, l.paused, l.session_hash IS NOT NULL AS redeemed
+             l.code_suffix, l.paused, l.last_seen_at, l.session_hash IS NOT NULL AS redeemed,
+             (w.enabled IS DISTINCT FROM false AND (w.expires_at IS NULL OR w.expires_at > NOW())) AS member_active
       FROM scarab_floating_license l
       JOIN tz_whitelist w ON w.id=l.member_id
       WHERE UPPER(w.platform)='TZ'
     `);
     res.json({ licenses: rows.filter(row => inScope(actor, row)).map(row => ({
       id:row.id, issuedAt:row.issued_at, expiresAt:row.expires_at, redeemedAt:row.redeemed_at,
-      codeSuffix:row.code_suffix, paused:row.paused, redeemed:row.redeemed
+      codeSuffix:row.code_suffix, paused:row.paused, redeemed:row.redeemed, lastSeenAt:row.last_seen_at,
+      online:Boolean(row.member_active && row.redeemed && !row.paused &&
+        new Date(row.expires_at).getTime()>Date.now() && Date.now()-new Date(row.last_seen_at).getTime()<90000)
     })) });
   }));
 
@@ -111,7 +115,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
           ON CONFLICT(member_id) DO UPDATE SET code_hash=EXCLUDED.code_hash,
             expires_at=EXCLUDED.expires_at, issued_at=EXCLUDED.issued_at,
             code_suffix=EXCLUDED.code_suffix, encrypted_code=EXCLUDED.encrypted_code,
-            session_hash=NULL, redeemed_at=NULL, paused=false,
+            session_hash=NULL, redeemed_at=NULL, last_seen_at=NULL, paused=false,
             pairing_hash=NULL, pairing_payload=NULL, pairing_expiry=NULL
         `, [member.id, digest(code), expiry, code.slice(-6), protect(code)]);
       } else if (action === 'pause' || action === 'resume') {
@@ -153,7 +157,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     return { programs: Object.fromEntries(programs), expiresAt: entry.license_expiry };
   }
 
-  app.post('/api/floating-license/:action(redeem|check|pair|join)', json, async (req, res) => {
+  app.post('/api/floating-license/:action(redeem|check|pair|join|presence)', json, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const { action } = req.params;
     const redeem = action === 'redeem';
@@ -179,6 +183,13 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       const access = await grantsFor(pool, entry);
       if (!access) return res.status(401).json({error:'授權無效或已失效'});
       if (action === 'check') return res.json(access);
+      if (action === 'presence') {
+        if (!access.programs['scarab-heart'] && !access.programs['baccarat-helper']) return res.sendStatus(403);
+        await pool.query(`UPDATE scarab_floating_license SET last_seen_at=NOW()
+          WHERE session_hash=$1 AND paused=false AND expires_at>NOW()
+          AND (last_seen_at IS NULL OR last_seen_at<NOW()-INTERVAL '20 seconds')`, [hashed]);
+        return res.sendStatus(204);
+      }
       if (action === 'pair') {
         const mode = req.body?.mode;
         const selected = mode === 'multi' && access.programs['baccarat-helper'] ? 'multi' : null;
