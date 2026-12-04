@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.32
+// @version      1.0.33
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -176,7 +176,9 @@
         const socket=Reflect.construct(target,args,newTarget);
         let url;
         try{url=new URL(String(args[0]),location.href);}catch(_){return socket;}
-        if(url.protocol!=='wss:'||!/^newappa\d*\.ywjxi\.com$/i.test(url.hostname))return socket;
+        // Match the DG hosts used by the existing multitable application.
+        const dgSocketHost=/(?:^|\.)(?:kindlestone\.com|taxyss\.com|ywjxi\.com|20299999\.com|dingdangmail\.com)$/i;
+        if(url.protocol!=='wss:'||!(dgSocketHost.test(url.hostname)||url.hostname==='new-dd-cn.ahsy114.com'))return socket;
         let queue=Promise.resolve();
         const pending=[];
         const nativeSend=socket.send;
