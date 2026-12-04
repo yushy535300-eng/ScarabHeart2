@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.30
+// @version      1.0.31
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -32,6 +32,98 @@
 
   const origin = 'https://scarabheart2.onrender.com';
   if (isDgGame) {
+    function mtCardRank(cardId) {
+      if (!Number.isFinite(cardId) || cardId <= 0) return null;
+      const rank = ((Math.trunc(cardId) - 1) % 13) + 1;
+      if (rank === 1) return "A";
+      if (rank === 11) return "J";
+      if (rank === 12) return "Q";
+      if (rank === 13) return "K";
+      return String(rank);
+    }
+    function terminalParityFaceValue(card) {
+      if (card === "A") return 1;
+      if (card === "J") return 11;
+      if (card === "Q") return 12;
+      if (card === "K") return 13;
+      const n = Number(card);
+      return Number.isFinite(n) && n >= 2 && n <= 10 ? n : 0;
+    }
+    function terminalParityResult(cards) {
+      const values = cards.map(terminalParityFaceValue);
+      const total = values.reduce((sum, n) => sum + n, 0);
+      const first = Math.floor(total / 10) + (total % 10);
+      const finalValue = first >= 10 ? first % 10 : first;
+      return {
+        values,
+        total,
+        first,
+        finalValue,
+        side: (finalValue % 2 === 0 ? "莊" : "閒"),
+      };
+    }
+    function baccaratCardValue(card) {
+      if (card === "A") return 1;
+      const n = Number(card);
+      return Number.isFinite(n) && n >= 2 && n <= 9 ? n : 0;
+    }
+    function baccaratPoint(cards) {
+      return cards.reduce((sum, c) => sum + baccaratCardValue(c), 0) % 10;
+    }
+    function isBaccaratPokerComplete(player, banker) {
+      if (player.length < 2 || banker.length < 2) return false;
+      const playerInitial = baccaratPoint(player.slice(0, 2)),
+        bankerInitial = baccaratPoint(banker.slice(0, 2));
+      if (playerInitial >= 8 || bankerInitial >= 8) return true;
+      const playerDraws = playerInitial <= 5;
+      if (playerDraws && player.length < 3) return false;
+      const bankerDraws = (() => {
+        if (!playerDraws) return bankerInitial <= 5;
+        const third = baccaratCardValue(player[2]);
+        if (bankerInitial <= 2) return true;
+        if (bankerInitial === 3) return third !== 8;
+        if (bankerInitial === 4) return third >= 2 && third <= 7;
+        if (bankerInitial === 5) return third >= 4 && third <= 7;
+        if (bankerInitial === 6) return third === 6 || third === 7;
+        return false;
+      })();
+      return !bankerDraws || banker.length >= 3;
+    }
+    function v38RawFormulas(banker, player) {
+      const sum = [...banker, ...player].reduce(
+        (n, c) => n + baccaratCardValue(c),
+        0,
+      );
+      const pb = baccaratPoint(banker),
+        pp = baccaratPoint(player);
+      const formulas = {
+        A: (sum % 3 === 0 ? "莊" : "閒"),
+        B: (sum % 2 === 0 ? "莊" : "閒"),
+        MUL: ((pb * pp) % 2 === 0 ? "莊" : "閒"),
+        ADD: ((pb + pp) % 2 === 0 ? "莊" : "閒"),
+      };
+      const votes = Object.values(formulas);
+      const b = votes.filter((x) => x === "莊").length,
+        p = votes.filter((x) => x === "閒").length;
+      return {
+        formulas,
+        recommendation: (b === p ? "觀望" : b > p ? "莊" : "閒"),
+      };
+    }
+    function parsePokerFace(token) {
+      const value = String(token || "").trim().toUpperCase();
+      if (!value) return null;
+      if (value === "A" || value === "J" || value === "Q" || value === "K") return value;
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0) return null;
+      if (n > 13) return mtCardRank(n);
+      if (n === 1) return "A";
+      if (n === 11) return "J";
+      if (n === 12) return "Q";
+      if (n === 13) return "K";
+      return String(n);
+    }
+
     function observeDgRoads(eventName) {
       const NativeSocket = window.WebSocket;
       if (typeof NativeSocket !== 'function') return;
@@ -55,9 +147,40 @@
           if(wire===0){visit(id,wire,number());continue;}
           const size=wire===2?number():wire===1?8:wire===5?4:-1;
           if(size<0||size>bytes.length-pos)throw Error('invalid size');
-          if(wire===2)visit(id,wire,bytes.subarray(pos,pos+size));
+          if(wire===1||wire===2)visit(id,wire,bytes.subarray(pos,pos+size));
           pos+=size;
         }
+      }
+      const reportDay=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+      function readReport(bytes,request){
+        let command=0, code=-1, lobby=0, table=0, type=0, records=false, objectBytes;
+        const list=[],totals=[];
+        fields(bytes,(id,wire,value)=>{
+          if(wire===0){
+            if(id===1)command=value;
+            if(id===3)code=value;
+            if(id===4)lobby=value;
+            if(id===6)table=value;
+            if(id===10)type=value;
+          }
+          if(wire===2&&id===12&&list.length<5&&value.length<=32)list.push(decodeText.decode(value));
+          if(wire===2&&id===14&&value.length<=262144)objectBytes=value;
+          if(!request&&id===9&&(wire===1||wire===2)&&value.length%8===0&&value.length<=24){
+            const data=new DataView(value.buffer,value.byteOffset,value.byteLength);
+            for(let offset=0;offset<value.length;offset+=8)totals.push(data.getFloat64(offset,true));
+          }
+        });
+        if(command!==13||type!==1||lobby||table||list.length!==4||list[0]!==''||
+           list[1]!==''||list[2]!=='12'||list[3]!=='1')return null;
+        if(request)return objectBytes&&decodeText.decode(objectBytes)==='1'?true:null;
+        if(code!==0||totals.length!==3||!totals.every(Number.isFinite)||!objectBytes)return null;
+        try{records=Array.isArray(JSON.parse(decodeText.decode(objectBytes))?.records);}catch(_){}
+        return records?{value:totals[2]}:null;
+      }
+      function asBytes(data){
+        if(data instanceof ArrayBuffer)return new Uint8Array(data);
+        if(ArrayBuffer.isView(data))return new Uint8Array(data.buffer,data.byteOffset,data.byteLength);
+        return null;
       }
       function parseRoad(roads) {
         return roads.slice(0,120).reverse().map(value=>{
@@ -82,13 +205,14 @@
           changed=true;
         }
         for(const bytes of snapshots){
-          let key=0,id='',game=0,round,shoe;
+          let key=0,id='',game=0,round,shoe,poker;
           const roads=[];
           fields(bytes,(field,wire,value)=>{
             if(wire===0&&field===1)key=value;
             if(wire===0&&field===2)shoe=value;
             if(wire===0&&field===3)round=value;
             if(wire===0&&field===18)game=value;
+            if(wire===2&&field===7&&value.length<=1024)poker=decodeText.decode(value);
             if(wire===2&&field===10&&roads.length<120&&value.length<64)roads.push(decodeText.decode(value));
             if(wire===2&&field===12&&value.length<20)id=decodeText.decode(value).toUpperCase();
           });
@@ -99,7 +223,19 @@
           if(!/^[A-Z]{1,4}\d{1,5}$/.test(id))continue;
           const sameShoe=old&&(shoe==null||old.shoe===shoe);
           if(!old&&tables.size>=100)continue;
-          tables.set(key,{id,shoe:shoe??old?.shoe,round:round??old?.round,road:roads.length?parseRoad(roads):sameShoe?old.road:[]});
+          let hand=sameShoe?old.hand:undefined;
+          const hasIdentity=Number.isSafeInteger(shoe)&&shoe>0&&Number.isSafeInteger(round)&&round>0;
+          if(poker!==undefined&&hasIdentity){
+            try{
+              const payload=JSON.parse(poker);
+              const cards=value=>typeof value==='string'&&value.length<=24
+                ? value.split('-').map(parsePokerFace).filter(Boolean).slice(0,3):[];
+              const player=cards(payload.player),banker=cards(payload.banker);
+              hand={shoe,round,player,banker};
+            }catch(_){hand=undefined;}
+          }
+          tables.set(key,{id,shoe:shoe??old?.shoe,round:round??old?.round,hand,
+            road:roads.length?parseRoad(roads):sameShoe?old.road:[]});
           changed=true;
         }
         if(changed)document.dispatchEvent(new CustomEvent(eventName,{detail:JSON.stringify([...tables.values()])}));
@@ -110,14 +246,37 @@
         try{url=new URL(String(args[0]),location.href);}catch(_){return socket;}
         if(url.protocol!=='wss:'||!/^newappa\d*\.ywjxi\.com$/i.test(url.hostname))return socket;
         let queue=Promise.resolve();
+        const pending=[];
+        const nativeSend=socket.send;
+        socket.send=function(data){
+          const result=Reflect.apply(nativeSend,this,arguments);
+          try{
+            const bytes=asBytes(data);
+            if(bytes?.length<=12000&&readReport(bytes,true)){
+              pending.push({day:reportDay(),at:Date.now()});
+              if(pending.length>4)pending.shift();
+            }
+          }catch(_){}
+          return result;
+        };
         socket.addEventListener('message',event=>{
           const data=event.data;
-          if(!((data instanceof ArrayBuffer&&data.byteLength<=1000000)||(data instanceof Blob&&data.size<=1000000)))return;
+          const raw=asBytes(data);
+          if(!((raw&&raw.byteLength<=1000000)||(data instanceof Blob&&data.size<=1000000)))return;
           queue=queue.then(async()=>{
-            const bytes=data instanceof Blob?new Uint8Array(await data.arrayBuffer()):new Uint8Array(data);
+            const bytes=raw??new Uint8Array(await data.arrayBuffer());
+            if(pending.length){
+              const report=readReport(bytes,false);
+              if(report){
+                const known=pending.shift();
+                if(known.day===reportDay()&&Date.now()-known.at<=15000)
+                  document.dispatchEvent(new CustomEvent(eventName+':pnl',{detail:JSON.stringify({...report,day:known.day})}));
+              }
+            }
             consume(bytes);
           }).catch(()=>{});
         });
+        socket.addEventListener('close',()=>{pending.length=0;});
         return socket;
       }});
     }
@@ -151,8 +310,17 @@
       },500);
     }
     let host, validation = 0, canvasTables = [], repaintTables;
-    let roadTables=[];
+    let roadTables=[], dgReport=null;
     const roadEvent='scarab-dg-visible-roads-v1';
+    document.addEventListener(roadEvent+':pnl',event=>{
+      try{
+        const data=JSON.parse(event.detail);
+        if(Number.isFinite(data?.value)&&/^\d{4}-\d{2}-\d{2}$/.test(data.day)){
+          dgReport=data;
+          repaintTables?.();
+        }
+      }catch(_){}
+    });
     document.addEventListener(roadEvent,event=>{
       try{
         const next=JSON.parse(event.detail);
@@ -212,7 +380,47 @@
       picker.style.cssText='width:100%;margin-top:10px;padding:6px;background:#12273b;color:#eafaff;border:1px solid #416e89;border-radius:6px';
       const road=document.createElement('div');
       road.style.cssText='margin-top:10px;display:grid;grid-template-columns:repeat(10,1fr);gap:3px';
-      panel.append(header,status,picker,road);
+      const pnlStatus=document.createElement('p');
+      const handStatus=document.createElement('p');
+      const tools=document.createElement('div');
+      tools.style.cssText='display:flex;gap:6px;margin-top:8px';
+      const toolWindows=new Map();
+      for(const [name,label] of [['v38','四式算牌'],['parity','終值奇偶']]){
+        const button=document.createElement('button');
+        button.type='button';button.className='close';button.textContent=label;
+        const window=document.createElement('section');
+        window.hidden=true;
+        window.style.bottom='auto';window.style.top='-200px';
+        window.style.right=name==='v38'?'0':'12px';
+        const heading=document.createElement('header');
+        heading.style.touchAction='none';
+        const title=document.createElement('strong');title.textContent=label;
+        const close=document.createElement('button');close.type='button';close.className='close';close.textContent='關閉';
+        const detail=document.createElement('p');detail.style.whiteSpace='pre-line';
+        heading.append(title,close);window.append(heading,detail);
+        let drag;
+        heading.addEventListener('pointerdown',event=>{
+          if(event.target===close)return;
+          const rect=window.getBoundingClientRect();
+          const parent=host.getBoundingClientRect();
+          drag={id:event.pointerId,x:event.clientX-rect.left,y:event.clientY-rect.top,parent};
+          heading.setPointerCapture(event.pointerId);
+        });
+        heading.addEventListener('pointermove',event=>{
+          if(drag?.id!==event.pointerId)return;
+          const left=Math.max(0,Math.min(innerWidth-window.offsetWidth,event.clientX-drag.x));
+          const top=Math.max(0,Math.min(innerHeight-window.offsetHeight,event.clientY-drag.y));
+          window.style.right='auto';
+          window.style.left=(left-drag.parent.left)+'px';
+          window.style.top=(top-drag.parent.top)+'px';
+        });
+        heading.addEventListener('lostpointercapture',()=>{drag=undefined;});
+        close.onclick=()=>{window.hidden=true;};
+        button.onclick=()=>{window.hidden=!window.hidden;renderTables();};
+        toolWindows.set(name,{window,detail});
+        tools.append(button);ui.append(window);
+      }
+      panel.append(header,status,picker,road,pnlStatus,handStatus,tools);
       let selected='';
       let shownIds='';
       function renderTables() {
@@ -233,6 +441,25 @@
         status.textContent=table
           ? ('第 '+(Number.isSafeInteger(table.round)?table.round:'—')+' 局 · 最近已結算牌路')
           : (selected?'等待此桌的牌路':'等待 DG 桌況');
+        const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+        pnlStatus.textContent=dgReport?.day===today
+          ? ('今日損益 '+dgReport.value.toLocaleString('zh-TW',{maximumFractionDigits:2}))
+          : '今日損益：等待 DG 今日報表';
+        const hand=table?.hand;
+        const complete=hand&&isBaccaratPokerComplete(hand.player,hand.banker);
+        handStatus.textContent=hand
+          ? ('靴 '+hand.shoe+' · 第 '+hand.round+' 局｜莊 '+(hand.banker.join(' ')||'—')+'｜閒 '+(hand.player.join(' ')||'—'))
+          : '等待這桌的牌面';
+        for(const [name,{detail}] of toolWindows){
+          if(!complete){detail.textContent='等待完整牌面';continue;}
+          if(name==='v38'){
+            const result=v38RawFormulas(hand.banker,hand.player);
+            detail.textContent=Object.entries(result.formulas).map(([key,value])=>key+' '+value).join(' · ')+'\n四式投票 '+result.recommendation;
+          }else{
+            const result=terminalParityResult([...hand.banker,...hand.player]);
+            detail.textContent='終值 '+result.finalValue+' · '+result.side;
+          }
+        }
         road.replaceChildren(...(table?.road||[]).slice(-60).filter(value=>['莊','閒','和'].includes(value)).map(value=>{
           const bead=document.createElement('span');
           bead.textContent=value;
@@ -253,7 +480,7 @@
         orb.setAttribute('aria-expanded', String(open));
         if(open)renderTables();
       }
-      repaintTables=()=>{if(!panel.hidden)renderTables();};
+      repaintTables=()=>{if(!panel.hidden||[...toolWindows.values()].some(tool=>!tool.window.hidden))renderTables();};
       setOpen(false);
       orb.addEventListener('click',()=>setOpen(panel.hidden));
       close.addEventListener('click',()=>setOpen(false));
