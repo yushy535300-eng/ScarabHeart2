@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MATRIX ASSIST｜百家多桌輔助
 // @namespace    scarabheart
-// @version      1.0.41
+// @version      1.0.42
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  MATRIX ASSIST｜MT・DG 專屬多桌輔助系統
@@ -607,13 +607,13 @@
     #toggle .connection{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;
       border:1px solid #fff;background:#788C9B}
     #toggle[data-live="true"] .connection{background:#36C46B}
-    section:not(.mt){width:min(310px,calc(100vw - 24px));height:min(450px,calc(100dvh - 110px));background:transparent;border:0;border-radius:22px;box-shadow:none}
+    section:not(.mt){width:min(310px,calc(100vw - 24px));height:min(450px,calc(100dvh - 110px));background:transparent;border:0;border-radius:22px;box-shadow:none;padding:0;overflow:hidden}
     section.mt{height:min(240px,calc(100dvh - 110px));background:transparent;border:0;border-radius:9px;box-shadow:none}
     section{position:absolute;right:16px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 75px));
       width:min(360px,calc(100vw - 32px));height:min(430px,calc(100dvh - 110px));
       pointer-events:auto;background:#151d2b;border:1px solid #766342;border-radius:14px;
       overflow:hidden;box-shadow:0 12px 35px #0008}
-    iframe{display:block;width:100%;height:100%;border:0}
+    iframe{display:block;width:100%;height:100%;border:0;background:transparent}
     .mt-tool{position:absolute;pointer-events:auto;max-width:calc(100vw - 16px);
       max-height:calc(100dvh - 20px);background:transparent;border:0;overflow:hidden;
       border-radius:var(--mt-radius);clip-path:inset(0 round var(--mt-radius));
@@ -852,7 +852,7 @@
     }else placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
   }
   function revealTool(tool,item){
-    if(!item.ready)return;
+    if(!item.ready||!item.measured)return;
     clearTimeout(item.loadTimeout);
     if(tool==='main'){
       item.surface.style.visibility=mainWanted?'visible':'hidden';
@@ -987,6 +987,13 @@
         try {
           if (data?.type === 'mt-sync' && usesInlineTools && mtSnapshot) {
             link.postMessage({type:'mt-snapshot',snapshot:mtSnapshot});
+          } else if(data?.type==='persist-license' && /^[A-Za-z0-9_-]{32}$/.test(data.state?.token||'')) {
+            const state={token:data.state.token,mode:data.state.mode==='multi'?'multi':null};
+            const reply=await GM.xmlHttpRequest({url:origin+'/api/floating-license/check',method:'POST',headers:{'Content-Type':'application/json'},data:JSON.stringify({token:state.token}),responseType:'text',timeout:12000});
+            if(reply.status!==200)throw Error('授權確認失敗');
+            await GM.setValue(storageKey,state);
+            existing=state;
+            if(frame===target)link.postMessage({type:'state',state});
           } else if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
             const state = await exchange(data.code);
             await GM.setValue(storageKey, state);
@@ -1008,7 +1015,7 @@
           if (frame === target) link.postMessage({type:'sync-error',message:error.message});
         }
       };
-      target.contentWindow.postMessage({type:'scarab-floating-link',state:existing},origin,[channel.port2]);
+      target.contentWindow.postMessage({type:'scarab-floating-link',state:existing,persistLicense:1},origin,[channel.port2]);
       if (mtSnapshot) link.postMessage({type:'mt-snapshot',snapshot:mtSnapshot});
     } catch (error) {
       status.hidden = false;
@@ -1022,7 +1029,7 @@
       if(mainWanted){hideMain();return;}
       mainWanted=true;
       const item=tools.get('main');
-      if(item?.ready){revealTool('main',item);return;}
+      if(item?.ready&&item.measured){revealTool('main',item);return;}
       setMtPending(true);
       if(!item&&mainAuthorized&&(isDgGame||frame))toggleTool('main');
       else if(!isDgGame&&!frame)open(true);
@@ -1074,6 +1081,7 @@
   }
   button.addEventListener('pointerup', finishDrag);
   button.addEventListener('pointercancel', finishDrag);
+  button.addEventListener('lostpointercapture', finishDrag);
   button.addEventListener('click', event => {
     if (!suppressClick || event.detail === 0) return;
     event.stopImmediatePropagation();
