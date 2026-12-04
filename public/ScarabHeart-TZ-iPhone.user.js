@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.37
+// @version      1.0.38
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -34,30 +34,30 @@
   const origin = 'https://scarabheart2.onrender.com';
   let dgSnapshot = null;
   if (isDgGame) {
-    function mtCardRank(cardId) {
-      if (!Number.isFinite(cardId) || cardId <= 0) return null;
-      const rank = ((Math.trunc(cardId) - 1) % 13) + 1;
-      if (rank === 1) return "A";
-      if (rank === 11) return "J";
-      if (rank === 12) return "Q";
-      if (rank === 13) return "K";
-      return String(rank);
-    }
-    function parsePokerFace(token) {
-      const value = String(token || "").trim().toUpperCase();
-      if (!value) return null;
-      if (value === "A" || value === "J" || value === "Q" || value === "K") return value;
-      const n = Number(value);
-      if (!Number.isFinite(n) || n <= 0) return null;
-      if (n > 13) return mtCardRank(n);
-      if (n === 1) return "A";
-      if (n === 11) return "J";
-      if (n === 12) return "Q";
-      if (n === 13) return "K";
-      return String(n);
-    }
-
     function observeDgRoads(eventName) {
+      function mtCardRank(cardId) {
+        if (!Number.isFinite(cardId) || cardId <= 0) return null;
+        const rank = ((Math.trunc(cardId) - 1) % 13) + 1;
+        if (rank === 1) return "A";
+        if (rank === 11) return "J";
+        if (rank === 12) return "Q";
+        if (rank === 13) return "K";
+        return String(rank);
+      }
+      function parsePokerFace(token) {
+        const value = String(token || "").trim().toUpperCase();
+        if (!value) return null;
+        if (value === "A" || value === "J" || value === "Q" || value === "K") return value;
+        const n = Number(value);
+        if (!Number.isFinite(n) || n <= 0) return null;
+        if (n > 13) return mtCardRank(n);
+        if (n === 1) return "A";
+        if (n === 11) return "J";
+        if (n === 12) return "Q";
+        if (n === 13) return "K";
+        return String(n);
+      }
+
       const NativeSocket = window.WebSocket;
       if (typeof NativeSocket !== 'function') return;
       const decodeText = new TextDecoder();
