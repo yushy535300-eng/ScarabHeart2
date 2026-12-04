@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.33
+// @version      1.0.34
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -121,12 +121,39 @@
             ? (number<=4?'莊':number<=8?'閒':'和') : null;
         }).filter(Boolean);
       }
+      function readHand(poker, shoe, round) {
+        if(!Number.isSafeInteger(shoe)||shoe<=0||!Number.isSafeInteger(round)||round<=0)return undefined;
+        try{
+          const payload=JSON.parse(poker);
+          const cards=value=>{
+            if(typeof value!=='string'||value.length>24)return null;
+            const ranks=value.split('-');
+            if(ranks.length>3)return null;
+            const decoded=ranks.filter(rank=>rank!==''&&rank!=='0').map(rank=>
+              /^(?:[AJQK]|[1-9]|[1-4][0-9]|5[0-2])$/i.test(rank)?parsePokerFace(rank):null);
+            return decoded.includes(null)?null:decoded;
+          };
+          const player=cards(payload?.player),banker=cards(payload?.banker);
+          return player&&banker?{shoe,round,player,banker}:undefined;
+        }catch(_){return undefined;}
+      }
+      function mergeHand(previous, incoming) {
+        if(!previous||previous.shoe!==incoming.shoe||previous.round!==incoming.round)return incoming;
+        const keep=(before,after)=>after.length<before.length&&after.every((card,i)=>card===before[i])?before:after;
+        return {...incoming,player:keep(previous.player,incoming.player),banker:keep(previous.banker,incoming.banker)};
+      }
+      function readGameRef(value) {
+        const ref=decodeText.decode(value);
+        return /^\d{4,20}R\d{1,7}$/i.test(ref)?ref.toUpperCase():'';
+      }
       function consume(bytes) {
-        let cmd=0,currentId=0;
+        let cmd=0,currentId=0,gameRef='',cardObject;
         const snapshots=[],roadUpdate=[];
         fields(bytes,(id,wire,value)=>{
           if(wire===0&&id===1)cmd=value;
           if(wire===0&&id===6)currentId=value;
+          if(wire===2&&id===5&&value.length<=32)gameRef=readGameRef(value);
+          if(wire===2&&id===14&&value.length<=1024)cardObject=value;
           if(wire===2&&id===12&&roadUpdate.length<120&&value.length<64)roadUpdate.push(value);
           if(wire===2&&id===17&&snapshots.length<100)snapshots.push(value);
         });
@@ -137,7 +164,7 @@
           changed=true;
         }
         for(const bytes of snapshots){
-          let key=0,id='',game=0,round,shoe,poker;
+          let key=0,id='',game=0,round,shoe,poker,tableGameRef='';
           const roads=[];
           fields(bytes,(field,wire,value)=>{
             if(wire===0&&field===1)key=value;
@@ -146,6 +173,7 @@
             if(wire===0&&field===18)game=value;
             if(wire===2&&field===7&&value.length<=1024)poker=decodeText.decode(value);
             if(wire===2&&field===10&&roads.length<120&&value.length<64)roads.push(decodeText.decode(value));
+            if(wire===2&&field===11&&value.length<=32)tableGameRef=readGameRef(value);
             if(wire===2&&field===12&&value.length<20)id=decodeText.decode(value).toUpperCase();
           });
           if(!key||!Number.isSafeInteger(key))continue;
@@ -155,20 +183,28 @@
           if(!/^[A-Z]{1,4}\d{1,5}$/.test(id))continue;
           const sameShoe=old&&(shoe==null||old.shoe===shoe);
           if(!old&&tables.size>=100)continue;
+          const ref=tableGameRef||(currentId===key?gameRef:'');
+          const sameContext=sameShoe&&((ref&&ref===old.gameRef)||
+            (!ref&&Number.isSafeInteger(round)&&round===old.round));
+          const resolvedShoe=shoe??old?.shoe;
+          const resolvedRound=round??old?.round;
           let hand=sameShoe?old.hand:undefined;
-          const hasIdentity=Number.isSafeInteger(shoe)&&shoe>0&&Number.isSafeInteger(round)&&round>0;
-          if(poker!==undefined&&hasIdentity){
-            try{
-              const payload=JSON.parse(poker);
-              const cards=value=>typeof value==='string'&&value.length<=24
-                ? value.split('-').map(parsePokerFace).filter(Boolean).slice(0,3):[];
-              const player=cards(payload.player),banker=cards(payload.banker);
-              hand={shoe,round,player,banker};
-            }catch(_){hand=undefined;}
+          if(poker!==undefined&&((shoe!=null&&round!=null)||sameContext)){
+            const incoming=readHand(poker,resolvedShoe,resolvedRound);
+            if(incoming&&(incoming.player.length||incoming.banker.length))hand=mergeHand(hand,incoming);
           }
-          tables.set(key,{id,shoe:shoe??old?.shoe,round:round??old?.round,hand,
+          tables.set(key,{id,shoe:resolvedShoe,round:resolvedRound,hand,
+            gameRef:ref||(sameShoe&&resolvedRound===old.round?old.gameRef:''),
             road:roads.length?parseRoad(roads):sameShoe?old.road:[]});
           changed=true;
+        }
+        const current=tables.get(currentId);
+        if(cardObject&&gameRef&&current?.gameRef===gameRef){
+          const hand=readHand(decodeText.decode(cardObject),current.shoe,current.round);
+          if(hand&&(hand.player.length||hand.banker.length)){
+            tables.set(currentId,{...current,hand:mergeHand(current.hand,hand)});
+            changed=true;
+          }
         }
         if(changed)document.dispatchEvent(new CustomEvent(eventName,{detail:JSON.stringify([...tables.values()])}));
       }
