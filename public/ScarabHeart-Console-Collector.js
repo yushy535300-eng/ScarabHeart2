@@ -1,4 +1,4 @@
-/* ScarabHeart Console Collector 1.4 — visible field coverage and persistent export. */
+/* ScarabHeart Console Collector 1.5 — visible page changes and persistent export. */
 (function(w){
 'use strict';
 if(w.ScarabCollector?.destroy)w.ScarabCollector.destroy();else w.ScarabCollector?.stop?.();
@@ -97,7 +97,7 @@ function log(kind,data){
  while(entries.length>LIMIT||bytes>BYTE_LIMIT){bytes-=entries.shift().size;dropped++;}
  refreshUI();
 }
-function report(includeArchive=true){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.4',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:includeArchive&&shared?[...(shared.archive||[]),...entries.map(x=>x.row)].sort((a,b)=>a.time.localeCompare(b.time)):entries.map(x=>x.row)};}
+function report(includeArchive=true){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.5',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:includeArchive&&shared?[...(shared.archive||[]),...entries.map(x=>x.row)].sort((a,b)=>a.time.localeCompare(b.time)):entries.map(x=>x.row)};}
 function flush(force=false){
  if(!persist||(!force&&Date.now()-lastFlushAt<5000))return;
  lastFlushAt=Date.now();
@@ -115,10 +115,59 @@ function restore(){
   if(data.schema!=='scarab-visible-diagnostics/1.2'||!Array.isArray(data.events))return;
   persist=true;storageStatus=shared?'跨頁紀錄':'本分頁儲存';startedAt=typeof data.startedAt==='string'?data.startedAt:startedAt;
   dropped=Math.max(0,Number(data.retention?.droppedEvents)||0);
-  for(const row of data.events.slice(-LIMIT)){if(!row||!Number.isSafeInteger(row.seq)||typeof row.kind!=='string'||!['sample','environment','diagnostic','marker'].includes(row.kind))continue;const size=JSON.stringify(row).length*2;if(bytes+size>BYTE_LIMIT)break;entries.push({row,size});bytes+=size;seq=Math.max(seq,row.seq);}
+  for(const row of data.events.slice(-LIMIT)){if(!row||!Number.isSafeInteger(row.seq)||typeof row.kind!=='string'||!['sample','environment','diagnostic','marker','page'].includes(row.kind))continue;const size=JSON.stringify(row).length*2;if(bytes+size>BYTE_LIMIT)break;entries.push({row,size});bytes+=size;seq=Math.max(seq,row.seq);}
  }catch(_){storageStatus='儲存不可用';}
 }
+const privateElements='input,textarea,select,option,[contenteditable],script,style,noscript,iframe,[hidden],[aria-hidden="true"],[data-private],#scarab-collector-panel,#scarab-tz-controller,#scarab-iphone-status';
+let lastPageSnapshot='', pageObserver=null, updateTimer=null;
+function safeVisibleText(value){
+ return String(value??'').replace(/https?:\/\/\S+/gi,'[網址省略]')
+  .replace(/\b[A-Za-z0-9_-]{24,}(?:\.[A-Za-z0-9_-]+)*\b/g,'[識別碼省略]')
+  .replace(/(?:密碼|驗證碼|OTP|password|token|cookie|授權碼)\s*[:：=]\s*\S+/gi,'[敏感欄位省略]')
+  .replace(/\s+/g,' ').trim();
+}
+function recordPage(){
+ const d=w.document;
+ if(!shared||!d?.body||d.visibilityState==='hidden')return;
+ const text=[],canvasText=[];
+ const walker=d.createTreeWalker(d.body,w.NodeFilter.SHOW_TEXT);
+ let length=0,truncated=false;
+ for(let item=walker.nextNode();item;item=walker.nextNode()){
+  const parent=item.parentElement;
+  if(!parent||parent.closest(privateElements)||!parent.getClientRects().length)continue;
+  if(w.getComputedStyle(parent).visibility!=='visible')continue;
+  const value=safeVisibleText(item.nodeValue);
+  if(!value)continue;
+  if(length+value.length>32000){truncated=true;break;}
+  text.push(value);length+=value.length;
+ }
+ if(!shared.navigationOnly){
+  for(const item of nodes(w)){
+   if(canvasText.length>=250){truncated=true;break;}
+   if(ancestors(item).some(n=>n.opacity===0)||!visibleInMask(item,w))continue;
+   const value=safeVisibleText(label(item,w));
+   if(value)canvasText.push(value.slice(0,256));
+  }
+ }
+ const location=w.location;
+ const page={site:shared.site,title:safeVisibleText(d.title).slice(0,200),
+  path:location.pathname.split('/').map(part=>part.length>24?'[識別碼省略]':part).join('/'),
+  text,canvasText,truncated};
+ const fingerprint=JSON.stringify({...page,path:location.pathname});
+ if(lastPageSnapshot!==fingerprint){lastPageSnapshot=fingerprint;log('page',page);}
+}
+function watchPage(){
+ if(!shared||!w.document?.body||!w.MutationObserver)return;
+ pageObserver=new w.MutationObserver(records=>{
+  if(records.every(record=>host?.contains(record.target)||record.target.getRootNode()?.host===host))return;
+  if(updateTimer!==null)return;
+  updateTimer=w.setTimeout(()=>{updateTimer=null;recordPage();flush();},150);
+ });
+ pageObserver.observe(w.document.body,{subtree:true,childList:true,characterData:true,attributes:true,
+  attributeFilter:['hidden','class','style','aria-hidden','aria-expanded']});
+}
 function collect(){
+ recordPage();
  if(shared?.navigationOnly){flush();return null;}
  let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null},boardDetails=null,roomSource=null,fieldCoverage=null;
  try{const list=nodes(w);if(!list.length)error='scene-unavailable';else{
@@ -141,8 +190,8 @@ function collect(){
  }
  flush();refreshUI();return clone(current);
 }
-function stop(){if(timer!==null){w.clearInterval(timer);timer=null;}flush(true);refreshUI();}
-function start(){if(timer!==null)return;lastFingerprint='';collect();timer=w.setInterval(collect,500);refreshUI();}
+function stop(){pageObserver?.disconnect();if(updateTimer!==null){w.clearTimeout(updateTimer);updateTimer=null;}if(timer!==null){w.clearInterval(timer);timer=null;}flush(true);refreshUI();}
+function start(){if(timer!==null)return;lastFingerprint='';lastPageSnapshot='';watchPage();collect();timer=w.setInterval(collect,500);refreshUI();}
 function mark(){log('marker',{label:'manual-marker'});flush(true);}
 function clear(){entries=[];bytes=0;dropped=0;seq=0;current=null;baseline=null;lastRoom=null;lastFingerprint='';startedAt=timestamp();try{w.sessionStorage.removeItem(KEY);}catch(_){}if(timer!==null)collect();if(shared)shared.clear();flush(true);refreshUI();}
 function setPersistence(value){persist=!!value;storageStatus=persist?'本分頁儲存':'記憶體';if(persist)flush(true);else try{w.sessionStorage.removeItem(KEY);}catch(_){}refreshUI();}

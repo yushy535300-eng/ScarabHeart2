@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.18
+// @version      1.0.19
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -10,7 +10,7 @@
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
 // @match        https://scarabheart2.onrender.com/*
-// @match        https://play.godeebxp.com/egames/*/game/*
+// @match        https://play.godeebxp.com/*
 // @run-at       document-start
 // @noframes
 // @grant        GM.getValue
@@ -242,11 +242,11 @@
     const otherKey = prefix+(site === 'TZ' ? 'ATG' : 'TZ');
     const eventName = 'scarab-collector:' + crypto.randomUUID();
     const [response, restore, other] = await Promise.all([
-      GM.xmlHttpRequest({url:origin+'/ScarabHeart-Console-Collector.js?v=1.4',
+      GM.xmlHttpRequest({url:origin+'/ScarabHeart-Console-Collector.js?v=1.5',
         method:'GET',responseType:'text',timeout:12000}),
       GM.getValue(key,''), GM.getValue(otherKey,'')
     ]);
-    if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.4'))return;
+    if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.5'))return;
     const parseArchive = raw => {
       try {
         const report=JSON.parse(raw);
@@ -282,7 +282,7 @@
     });
     const configure=(name, snapshot, archive, currentSite) => {
       const emit=value=>document.dispatchEvent(new CustomEvent(name,{detail:value}));
-      const storage={restore:snapshot,archive,navigationOnly:currentSite==='TZ',
+      const storage={restore:snapshot,archive,site:currentSite,navigationOnly:currentSite==='TZ',
         save:emit,refresh:()=>emit('refresh'),clear:()=>{storage.archive=[];emit('clear');}};
       document.addEventListener(name+':archive',event=>{try{storage.archive=JSON.parse(event.detail);}catch(_){}});
       window.__SCARAB_COLLECTOR_STORAGE=storage;
@@ -300,6 +300,8 @@
     if(document.body)collectTz();else document.addEventListener('DOMContentLoaded',collectTz,{once:true});
   }
   if (location.hostname === 'play.godeebxp.com') {
+    const collectAtg=()=>void startSharedCollector('ATG').catch(()=>{});
+    if(document.body)collectAtg();else document.addEventListener('DOMContentLoaded',collectAtg,{once:true});
     if (!/^\/egames\/[a-f0-9]{40}\/game\/$/i.test(location.pathname)) return;
     if (new URLSearchParams(location.search).get('gn') !== 'golden-seth') return;
     let starting = false, mounted = false, needsReload = false;
@@ -378,7 +380,6 @@
         if (document.documentElement.dataset.scarabIphoneReady !== bridge) throw Error('訊號模組未完成初始化');
         mounted = true;
         document.getElementById('scarab-iphone-status')?.remove();
-        void startSharedCollector('ATG').catch(()=>{});
         window.addEventListener('pagehide', event => { if (!event.persisted) document.removeEventListener(bridge,onRuleRequest); });
       } finally {
         script.remove();
