@@ -200,7 +200,8 @@
       const timeoutMs = hasFallback ? 8000 : 15000;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       try {
-        const result = await postJson(base + '/api/v1/login', {
+        const loginPath = base === 'https://www.tz6868.com' ? '/api/v2/login' : '/api/v1/login';
+        const result = await postJson(base + loginPath, {
           username: account,
           password,
           device_id: devId
