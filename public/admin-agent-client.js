@@ -150,6 +150,7 @@ document.addEventListener('click',event=>{if(!event.target.closest('#changeOwnPa
 $('ownPasswordForm').onsubmit=async ev=>{ev.preventDefault();const form=ev.target,body=Object.fromEntries(new FormData(form));if(body.new_password!==body.confirm_password)return errorIn('ownPasswordDialog','兩次輸入的新密碼不一致');if(await run(()=>api('password',body),form.querySelector('[type=submit]'),'ownPasswordDialog')){form.reset();close('ownPasswordDialog');toast('密碼已更新，其他舊登入已失效');}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{if(!busy)close(b.dataset.close);});document.querySelectorAll('dialog').forEach(d=>{d.addEventListener('cancel',ev=>{if(busy)ev.preventDefault();});d.addEventListener('click',ev=>{if(ev.target===d&&!busy){const r=d.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom)close(d.id);}});});$('menuToggle').onclick=()=>{const open=document.body.classList.toggle('menu-open');$('menuToggle').setAttribute('aria-expanded',String(open));};$('sidebarScrim').onclick=()=>{document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');};
 let floatingSearch='',floatingState='',floatingPage=1,floatingVersion=0,floatingRows=new Map();
+let floatingDaysChoice='30';
 let floatingSelected=null,floatingCode='',floatingConfirm=false,floatingError='';
 function floatingStatus(item){
  if(!item)return ['unissued','未發碼'];
@@ -227,14 +228,14 @@ function drawFloatingLicenses(){
    <td data-label="浮球在線" data-floating-presence="${e(id)}">${floatingPresence(item)}</td>
    <td data-label="授權碼">${e(code)}</td><td data-label="發碼／兌換">${e(item?.issuedAt?lastUsed(item.issuedAt):'—')}<br>
    <small>${e(item?.redeemed?(item.redeemedAt?lastUsed(item.redeemedAt):'已兌換'):item?'未兌換':'—')}</small></td>
-   <td data-label="授權期限">${e(item?lastUsed(item.expiresAt):'—')}</td>
+   <td data-label="授權期限">${e(item?(new Date(item.expiresAt).getUTCFullYear()>=9999?'永久有效':lastUsed(item.expiresAt)):'—')}</td>
    <td data-label="操作"><button type="button" class="manage-button" data-floating-row="${e(id)}" ${disabled}>${open?'收合':'管理'}</button></td></tr>
    ${open?`<tr class="floating-license-editor"><td colspan="8"><div class="detail-actions">
-    <label>有效天數 <input id="floatingDays" type="number" value="30" min="1" max="365" ${disabled}></label>
+    <label>授權期限 <select id="floatingDays" ${disabled}>${[['7','7 天'],['15','15 天'],['30','30 天'],['forever','永久授權']].map(([v,l])=>'<option value="'+v+'" '+(v===floatingDaysChoice?'selected':'')+'>'+l+'</option>').join('')}</select></label>
     <button type="button" class="primary" data-floating-action="issue" ${disabled}>${item?(floatingConfirm?'確認重發':'重發授權碼'):'發放授權碼'}</button>
     ${item?`<button type="button" data-floating-action="extend" ${disabled}>延長</button>
     <button type="button" data-floating-action="${item.paused?'resume':'pause'}" ${disabled}>${item.paused?'開啟授權':'關閉授權'}</button>
-    ${!item.redeemed&&!floatingCode?`<button type="button" data-floating-action="status" ${disabled}>顯示授權碼</button>`:''}`:''}
+    ${!floatingCode?`<button type="button" data-floating-action="status" ${disabled}>顯示授權碼</button>`:''}`:''}
     ${floatingCode?`<label>授權碼 <input value="${e(floatingCode)}" readonly></label><button type="button" data-copy="${e(floatingCode)}">複製</button>`:''}
     </div>${floatingError?`<p class="form-error" role="alert">${e(floatingError)}</p>`:''}</td></tr>`:''}`;
  }).join('')||'<tr><td colspan="7">沒有符合的 TZ 會員</td></tr>';
@@ -245,7 +246,7 @@ function drawFloatingLicenses(){
  $('floatingNext').onclick=()=>flip(1);
  $('floatingRows').querySelectorAll('[data-floating-row]').forEach(button=>button.onclick=()=>{
   floatingSelected=floatingSelected===button.dataset.floatingRow?null:button.dataset.floatingRow;
-  floatingCode='';floatingConfirm=false;floatingError='';drawFloatingLicenses();
+  floatingCode='';floatingConfirm=false;floatingError='';floatingDaysChoice='30';drawFloatingLicenses();
  });
  $('floatingRows').querySelectorAll('[data-floating-action]').forEach(button=>button.onclick=()=>manageFloatingRow(button.dataset.floatingAction));
 }
@@ -261,8 +262,9 @@ async function manageFloatingRow(action){
   $('floatingRows').querySelector('.floating-license-editor td').append(alert);
   return;
  }
- const days=Number($('floatingDays').value);
- if(['issue','extend'].includes(action)&&(!Number.isInteger(days)||days<1||days>365)){
+ const days=$('floatingDays').value;
+ floatingDaysChoice=days;
+ if(['issue','extend'].includes(action)&&!['7','15','30','forever'].includes(days)){
   $('floatingDays').reportValidity();return;
  }
  busy=true;
