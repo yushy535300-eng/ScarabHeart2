@@ -1,10 +1,10 @@
 // ==UserScript==
-// @name         聖甲之心｜TZ 程式總控
+// @name         MATRIX ASSIST｜百家多桌輔助
 // @namespace    scarabheart
-// @version      1.0.38
+// @version      1.0.39
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
-// @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
+// @description  MATRIX ASSIST｜MT・DG 專屬多桌輔助系統
 // @match        https://tz6868.com/*
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
@@ -606,6 +606,7 @@
     #toggle .connection{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;
       border:1px solid #fff;background:#788C9B}
     #toggle[data-live="true"] .connection{background:#36C46B}
+    section:not(.mt){width:min(310px,calc(100vw - 24px));height:min(450px,calc(100dvh - 110px));background:transparent;border:0;border-radius:22px;box-shadow:none}
     section.mt{height:min(240px,calc(100dvh - 110px));background:transparent;border:0;border-radius:9px;box-shadow:none}
     section{position:absolute;right:16px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 75px));
       width:min(360px,calc(100vw - 32px));height:min(430px,calc(100dvh - 110px));
@@ -631,7 +632,7 @@
   const panel = document.createElement('section');
   panel.id = 'panel';
   panel.hidden = true;
-  panel.setAttribute('aria-label', '聖甲之心程式總控');
+  panel.setAttribute('aria-label', 'MATRIX ASSIST');
   const status = document.createElement('p');
   status.id = 'status';
   status.setAttribute('role', 'status');
@@ -649,7 +650,7 @@
     panel.setAttribute('aria-label', (isDgGame?'DG':'MT')+' 多桌輔助');
   } else {
     button.textContent = '聖';
-    button.setAttribute('aria-label', '聖甲之心程式總控');
+    button.setAttribute('aria-label', 'MATRIX ASSIST');
   }
   function updateMtOrb() {
     if (usesInlineTools) button.dataset.live = String(Boolean((isDgGame?dgSnapshot:mtSnapshot)?.tables?.length));
@@ -901,9 +902,9 @@
     status.hidden = false;
     status.textContent = '正在載入程式總控…';
     frame = document.createElement('iframe');
-    frame.title = usesInlineTools ? 'MATRIX ASSIST' : '聖甲之心程式總控';
+    frame.title = usesInlineTools ? 'MATRIX ASSIST' : 'MATRIX ASSIST';
     frame.referrerPolicy = 'no-referrer';
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
     const game = /^gs[ab]\.ofalive99\.net$/i.test(location.hostname);
     frame.src = origin + '/tz-floating-control-test.html?embed=1&site=' +
       (game ? 'mt' : 'tz') + '&sync=' + (canSync ? '1' : '0') + '&direct='+(usesInlineTools?'1':'0')+'&loaded=' + Date.now();
@@ -919,6 +920,7 @@
   window.addEventListener('message', async event => {
     if (usesInlineTools&&handleToolMessage(event))return;
     if (event.origin !== origin || event.source !== frame?.contentWindow) return;
+    if (!usesInlineTools && event.data?.type === 'matrix-tz-portrait-size' && Number.isFinite(event.data.height)) { panel.style.height = `min(${Math.max(1,Math.min(650,event.data.height))}px,calc(100dvh - 110px))`; return; }
     if (event.data?.type === 'scarab-floating-close') { open(false);return; }
     if(usesInlineTools&&event.data?.type==='scarab-floating-drag'&&Number.isFinite(event.data.dx)&&Number.isFinite(event.data.dy)){
       const rect=panel.getBoundingClientRect();
@@ -1021,38 +1023,42 @@
   let drag;
   let suppressClick = false;
 
-  function place(top) {
-    const max = Math.max(8, window.innerHeight - button.offsetHeight - 8);
-    const y = Math.min(max, Math.max(8, top));
-    button.style.top = y + 'px';
-    button.style.bottom = 'auto';
+  function place(left,top) {
+    const x=Math.min(Math.max(8,window.innerWidth-button.offsetWidth-8),Math.max(8,left));
+    const y=Math.min(Math.max(8,window.innerHeight-button.offsetHeight-8),Math.max(8,top));
+    Object.assign(button.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto'});
   }
   function restorePosition() {
     try {
-      const saved = localStorage.getItem(positionKey);
-      if (saved !== null && Number.isFinite(Number(saved))) place(Number(saved));
-    } catch {}
+      const saved=localStorage.getItem(positionKey);
+      if(saved===null)return;
+      const p=JSON.parse(saved);
+      if(typeof p==='number'&&Number.isFinite(p))place(button.getBoundingClientRect().left,p);
+      else if(Number.isFinite(p?.x)&&Number.isFinite(p?.y))place(p.x,p.y);
+    }catch{}
   }
-  button.addEventListener('pointerdown', event => {
-    if (!event.isPrimary || event.button !== 0) return;
-    suppressClick = false;
-    drag = {id:event.pointerId, start:event.clientY, top:button.getBoundingClientRect().top, moved:false};
+  button.addEventListener('pointerdown',event=>{
+    if(!event.isPrimary||event.button!==0)return;
+    suppressClick=false;
+    const rect=button.getBoundingClientRect();
+    drag={id:event.pointerId,x:event.clientX,y:event.clientY,left:rect.left,top:rect.top,moved:false};
     button.setPointerCapture(event.pointerId);
   });
-  button.addEventListener('pointermove', event => {
-    if (drag?.id !== event.pointerId) return;
-    const distance = event.clientY - drag.start;
-    if (!drag.moved && Math.abs(distance) < 6) return;
-    drag.moved = true;
-    place(drag.top + distance);
+  button.addEventListener('pointermove',event=>{
+    if(drag?.id!==event.pointerId)return;
+    const dx=event.clientX-drag.x,dy=event.clientY-drag.y;
+    if(!drag.moved&&Math.hypot(dx,dy)<6)return;
+    drag.moved=true;
+    place(drag.left+dx,drag.top+dy);
   });
-  function finishDrag(event) {
-    if (drag?.id !== event.pointerId) return;
-    if (drag.moved) {
-      suppressClick = true;
-      try { localStorage.setItem(positionKey, String(button.getBoundingClientRect().top)); } catch {}
+  function finishDrag(event){
+    if(drag?.id!==event.pointerId)return;
+    if(drag.moved){
+      suppressClick=true;
+      const rect=button.getBoundingClientRect();
+      try{localStorage.setItem(positionKey,JSON.stringify({x:rect.left,y:rect.top}));}catch{}
     }
-    drag = undefined;
+    drag=undefined;
   }
   button.addEventListener('pointerup', finishDrag);
   button.addEventListener('pointercancel', finishDrag);
