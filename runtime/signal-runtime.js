@@ -187,7 +187,7 @@ if(!actual&&!confirmedRoom){try{actual=window.__SCARAB_SIGNAL_DATA.normalizeRoom
 if(actual&&/^\d{1,6}$/.test(String(actual).trim())){lastRoomAt=Date.now();actual=String(Number(actual));if(actual!==room){room=actual;entrySpinId=null;entryCaptured=false;rule=null;board=null;signature='';scoredSignature='';alertVersion++;q('.toast').hidden=true;icons();all('.room').forEach(el=>el.textContent=room.padStart(3,'0')+' 號房 · 載入訊號中');history=[];q('.logs').textContent='尚無命中紀錄';strength=null;request++;fetchRule();}}else if(Date.now()-lastRoomAt>2000){room='';rule=null;board=null;strength=null;request++;all('.room').forEach(el=>el.textContent='等待房間資料');icons();}
 if(sample.room===room&&!entryCaptured&&round.spinId){entrySpinId=round.spinId;entryCaptured=true;}
 if(room&&!round.freeGame&&Date.now()-lastFetch>3000)fetchRule();
-if(enabled&&!round.freeGame&&room&&rule){try{if(sample.room!==room)throw Error('not-seated');if(window.__SCARAB_LIVE?.sockets>0&&!window.__SCARAB_LIVE.connected)throw Error('disconnected');const b=sample.board;if(!b)throw Error('board');const keys=Object.keys(b).sort(),values=keys.map(k=>b[k]),total=values.reduce((a,b)=>a+b,0);if(!keys.length||total>(game==='hades'?25:30)||total!==(game==='hades'?25:30)||values.some(v=>!Number.isInteger(v)||v<0))throw Error('board');const sig=keys.map(k=>k+':'+b[k]).join(',');signature=sig;if(round.settled)board=b;}catch(_){signature='';round={...round,settled:false};}}render();}
+if(enabled&&!round.freeGame&&room&&rule){try{if(sample.room!==room)throw Error('not-seated');if(window.__SCARAB_LIVE?.sockets>0&&!window.__SCARAB_LIVE.connected)throw Error('disconnected');const b=sample.board;if(!b)throw Error('board');const keys=Object.keys(b).sort();if(!window.__SCARAB_SIGNAL_DATA.completeSignalBoard(game,b))throw Error('board');const sig=keys.map(k=>k+':'+b[k]).join(',');signature=sig;if(round.settled)board=b;}catch(_){signature='';round={...round,settled:false};}}render();}
 // Observe the committed idle event before other handlers enqueue the next auto spin.
 // Never trigger on spin packet arrival or unfinished cascading symbols.
 let originalDispatch=null,wrappedDispatch=null;
@@ -209,43 +209,52 @@ function hookDispatch(){if(wrappedDispatch&&window.dispatch===wrappedDispatch)re
 const visibleSignal=window.__SCARAB_VISIBLE_SIGNAL;
 if(visibleSignal){
  all('.brand-logo').forEach(img=>img.src=visibleSignal.assetOrigin+'/media/scarab-logo.webp');
- let visibleRequest=0;
+ let visibleRequest=0, loadingRule=false, baselineBalance=null;
+ document.addEventListener('scarab:native-signal-open',()=>show(mode==='full'?'mini':'full'));
  const refreshVisible=async()=>{
+  if(alertLocked)return;
   const sample=window.__SCARAB_SIGNAL_DATA.sampleVisibleScene(window);
   if(!sample.room){
-   visibleRequest++;room='';board=null;rule=null;strength=null;host.remove();
+   visibleRequest++;loadingRule=false;room='';board=null;rule=null;strength=null;entrySpinId=null;entryCaptured=false;baselineBalance=null;host.remove();visibleSignal.setPanel?.(null);
    return;
   }
   window.__SCARAB_SIGNAL_DIAG=sample;
   if(!host.isConnected)show('mini');
   if(room!==sample.room){
-   visibleRequest++;room=sample.room;rule=null;board=null;strength=null;
-   lastFetch=0;icons();
+   visibleRequest++;loadingRule=false;room=sample.room;rule=null;board=null;strength=null;entrySpinId=null;entryCaptured=false;
+   baselineBalance=null;lastFetch=0;icons();
    all('.room').forEach(el=>el.textContent=room.padStart(3,'0')+' 號房');
   }
-  board=sample.board;
-  renderVisible();
-  if(Date.now()-lastFetch<3000)return;
-  lastFetch=Date.now();
+  const wasFreeGame=round.freeGame;
+  const data=window.__SCARAB_SIGNAL_DATA;
+  round=data.roundState(window);
+  const balance=data.sampleVisibleBalance(window);
+  if(baselineBalance===null&&balance!==null)baselineBalance=balance;
+  visibleSignal.setPanel?.({freeGame:round.freeGame,
+   balanceChange:baselineBalance===null||balance===null?null:balance-baselineBalance});
+  if(!miniPlaced)placeMini();
+  if(!wasFreeGame&&round.freeGame){visibleRequest++;loadingRule=false;}
+  if(wasFreeGame&&!round.freeGame){entrySpinId=null;entryCaptured=false;lastFetch=0;}
+  if(!entryCaptured&&round.spinId){entrySpinId=round.spinId;entryCaptured=true;}
+  board=round.settled&&data.completeSignalBoard(game,sample.board)?sample.board:null;
+  render();
+  if(round.freeGame||loadingRule||Date.now()-lastFetch<3000)return;
+  loadingRule=true;lastFetch=Date.now();
   const id=++visibleRequest;
   try{
    const result=await visibleSignal.loadRule(game,room);
-   if(id!==visibleRequest)return;
+   if(id!==visibleRequest||!result)return;
    rule=result;
    strength=Number.isFinite(result?.strength)?result.strength:null;
-   icons();renderVisible();
-  }catch(_){}
+   icons();render();
+  }catch(_){}finally{if(id===visibleRequest)loadingRule=false;}
  };
- function renderVisible(){
-  render();
-  q('.mini-status').textContent=enabled?(rule?'已讀取盤面':'載入房間訊號中'):'已暫停偵測';
-  all('[data-symbol]').forEach(el=>el.textContent=enabled&&board?'盤面 '+(board[el.dataset.symbol]||0):'—');
- }
  let timer=null;
  const suspendVisible=()=>{
+  if(alertLocked)closeAlert();
   if(timer!==null)clearInterval(timer);
-  timer=null;visibleRequest++;lastFetch=0;
-  host.remove();
+  timer=null;visibleRequest++;loadingRule=false;lastFetch=0;
+  host.remove();visibleSignal.setPanel?.(null);miniPlaced=false;
  };
  const resumeVisible=()=>{
   if(timer!==null)return;

@@ -144,6 +144,10 @@ async function stopAuto(w){
  return {stopped:false,sent};
 }
 function sample(w){const list=nodes(w),b=readBoard(w,list),r=readRoom(w,list,b.board);return {...b,room:r.room,roomSource:r.source,boardSource:b.source,roomError:r.error||null,nodeCount:list.length,engineReady:!!w.__sethEngine};}
+function completeSignalBoard(game,board){
+ if(!validBoard(board))return false;
+ return Object.values(board).reduce((sum,count)=>sum+count,0)===(game==='hades'?25:30);
+}
 function sampleVisibleScene(w){
  const list=nodes(w);
  const result=readBoard(w,list,true);
@@ -180,5 +184,5 @@ function sampleVisibleBalance(w){
  }
  return found.size===1?[...found][0]:null;
 }
-return {normalizeRoom,symbolId,validBoard,sample,sampleVisibleScene,sampleVisibleBalance,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
+return {normalizeRoom,symbolId,validBoard,completeSignalBoard,sample,sampleVisibleScene,sampleVisibleBalance,packetRoom,roundState,autoState,watchBoard,watchEarlyDecision,watchFreeFinish,stopAuto};
 });

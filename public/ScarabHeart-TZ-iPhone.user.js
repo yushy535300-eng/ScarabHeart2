@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.20
+// @version      1.0.21
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -269,7 +269,7 @@
       });
       if (reply.status >= 500 || reply.status === 0) throw Error('授權服務暫時無法連線');
       if (reply.status !== 200 || JSON.parse(reply.responseText).programs?.['scarab-heart'] !== true) { showStatus('聖甲之心授權未通過', true); return; }
-      const scripts = await Promise.all(['signal-data','signal-runtime'].map(async name => {
+      const scripts = await Promise.all(['signal-data','overlay-runtime','signal-runtime'].map(async name => {
         const response = await GM.xmlHttpRequest({url:origin+'/__runtime/'+name+'.js',method:'GET',
           responseType:'text',timeout:12000});
         if (response.status !== 200) throw Error('訊號模組載入失敗');

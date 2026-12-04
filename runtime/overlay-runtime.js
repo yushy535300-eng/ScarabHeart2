@@ -1,5 +1,5 @@
 /* Generated from SCARAB_OVERLAY_SRC. */
-if(window.__SCARAB_WEB_ACTIVE){
+if(window.__SCARAB_WEB_ACTIVE||window.__SCARAB_VISIBLE_SIGNAL){
 (function(){
 if(window.__scarabHeartUI)return;window.__scarabHeartUI=true;
 var host=document.createElement('div');host.id='scarab-heart-ui';
@@ -24,6 +24,32 @@ var stPremium=document.createElement('style');stPremium.id='scarab-premium-mobil
 }
 `;document.head.appendChild(stPremium);
 document.body.appendChild(host);
+var root=host;var dragHandle=root.querySelector('.shHead');(function(){var sx=0,sy=0,sl=0,stp=0,drag=false;dragHandle.addEventListener('pointerdown',function(e){drag=true;sx=e.clientX;sy=e.clientY;var r=root.getBoundingClientRect();sl=r.left;stp=r.top;dragHandle.setPointerCapture&&dragHandle.setPointerCapture(e.pointerId)});dragHandle.addEventListener('pointermove',function(e){if(!drag)return;var nl=Math.max(4,Math.min(innerWidth-root.offsetWidth-4,sl+e.clientX-sx));var nt=Math.max(4,Math.min(innerHeight-root.offsetHeight-4,stp+e.clientY-sy));if(innerWidth<=700){root.style.setProperty('left',nl+'px','important');root.style.setProperty('top',nt+'px','important');}else{root.style.left=nl+'px';root.style.top=nt+'px';}var openPane=root.querySelector('.scPane.on');if(openPane)placePane(openPane);});dragHandle.addEventListener('pointercancel',function(){drag=false});dragHandle.addEventListener('lostpointercapture',function(){drag=false});dragHandle.addEventListener('pointerup',function(){drag=false})})();
+if(window.__SCARAB_VISIBLE_SIGNAL){
+ var nativeSignal=window.__SCARAB_VISIBLE_SIGNAL;
+ host.remove();
+ host.querySelector('.shPnl small').textContent='餘額變動';
+ host.querySelector('#scPnl').textContent='—';
+ host.querySelectorAll('.scPane').forEach(function(pane){pane.remove();});
+ host.querySelectorAll('.scNav button').forEach(function(button){
+  if(button.dataset.tab==='signal'){
+   button.onclick=function(){document.dispatchEvent(new Event('scarab:native-signal-open'));};
+   return;
+  }
+  button.disabled=true;
+  button.title='此操作尚未接通';
+  button.style.opacity='.55';
+ });
+ nativeSignal.setPanel=function(state){
+  if(!state){host.remove();return;}
+  if(!host.isConnected)document.body.appendChild(host);
+  var value=state.balanceChange;
+  host.querySelector('#scPnl').textContent=Number.isFinite(value)
+   ? (value>0?'+':'')+value.toFixed(2):'—';
+  host.querySelector('#scStatus').title=state.freeGame?'免費遊戲中':'遊戲已就緒';
+ };
+ return;
+}
 function eng(){return window.__sethEngine||window.__thorEngine||null}function pan(){var e=eng();return e&&e.panel?e.panel:null}
 function legacyRoot(){return document.getElementById('seth-ui')||document.querySelector('.seth-ui')}
 function legacyClick(re){var r=legacyRoot();if(!r)return false;var els=[].slice.call(r.querySelectorAll('button,div,span'));var x=els.find(function(n){return re.test((n.textContent||'').trim())});if(x){try{x.click();return true}catch(e){}}return false}
@@ -55,7 +81,6 @@ function isGameSurfaceNode(el){if(!el||el.nodeType!==1)return false;try{if(el.id
 function clearGameFrame(){try{['GameWrapper','GameDiv','Cocos3dGameContainer'].forEach(function(id){var x=document.getElementById(id);if(!x)return;x.classList.remove('shLegacyNotice','shFree');['background','border','border-color','border-radius','box-shadow','clip-path'].forEach(function(k){try{x.style.removeProperty(k)}catch(e){}});if(id==='GameWrapper'){x.style.setProperty('border','0','important');x.style.setProperty('border-radius','0','important');x.style.setProperty('box-shadow','none','important');x.style.setProperty('clip-path','none','important')}})}catch(e){}}
 function skin(root){if(!root||root.nodeType!==1)return;clearGameFrame();if(isGameSurfaceNode(root)||root.id==='shSpoilerTopFallback')return;brandTree(root);var els=[root].concat([].slice.call(root.querySelectorAll?root.querySelectorAll('div,section,aside'):[]));els.forEach(function(el){if(isGameSurfaceNode(el))return;var tx=(el.innerText||'').trim();if(!tx||tx.length>300||!noticeRe.test(tx))return;var cur=el,best=el;for(var i=0;i<6&&cur;i++,cur=cur.parentElement){if(isGameSurfaceNode(cur))break;var r=cur.getBoundingClientRect(),cs=getComputedStyle(cur);if(r.width>=170&&r.width<=900&&r.height>=42&&r.height<=520&&(cs.position==='fixed'||cs.position==='absolute'||(+cs.zIndex>1000)))best=cur}if(isGameSurfaceNode(best))return;best.classList.add('shLegacyNotice');if(/本輪免遊預計開|免遊預計/.test(tx))best.classList.add('shFree');['background','backgroundColor','border','borderColor','borderRadius','boxShadow','color'].forEach(function(k){try{best.style.removeProperty(k)}catch(e){}});best.style.setProperty('background','linear-gradient(145deg,rgba(4,17,31,.975),rgba(2,8,16,.99))','important');best.style.setProperty('border','1px solid #48dfff','important');best.style.setProperty('border-radius','18px','important');best.style.setProperty('box-shadow','0 24px 70px #000d,0 0 26px rgba(57,205,255,.12)','important');best.style.setProperty('color','#eefaff','important')})}
 skin(document.body);try{new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes&&m.addedNodes.forEach(function(n){if(n.nodeType===1)skin(n);else if(n.nodeType===3&&n.parentElement)skin(n.parentElement)})})}).observe(document.documentElement,{childList:true,subtree:true})}catch(e){}
-var root=document.getElementById('scarab-heart-ui');var dragHandle=root.querySelector('.shHead');(function(){var sx=0,sy=0,sl=0,stp=0,drag=false;dragHandle.addEventListener('pointerdown',function(e){drag=true;sx=e.clientX;sy=e.clientY;var r=root.getBoundingClientRect();sl=r.left;stp=r.top;dragHandle.setPointerCapture&&dragHandle.setPointerCapture(e.pointerId)});dragHandle.addEventListener('pointermove',function(e){if(!drag)return;var nl=Math.max(4,Math.min(innerWidth-root.offsetWidth-4,sl+e.clientX-sx));var nt=Math.max(4,Math.min(innerHeight-root.offsetHeight-4,stp+e.clientY-sy));if(innerWidth<=700){root.style.setProperty('left',nl+'px','important');root.style.setProperty('top',nt+'px','important');}else{root.style.left=nl+'px';root.style.top=nt+'px';}var openPane=root.querySelector('.scPane.on');if(openPane)placePane(openPane);});dragHandle.addEventListener('pointercancel',function(){drag=false});dragHandle.addEventListener('lostpointercapture',function(){drag=false});dragHandle.addEventListener('pointerup',function(){drag=false})})();
 function mobilePaneBounds(vw,vh,rr,height){var w=Math.min(252,Math.max(1,vw-16));var right=rr.right+8,left=rr.left-w-8;var x=right+w<=vw-8?right:left>=8?left:Math.max(8,Math.min(vw-w-8,right));var h=Math.min(height||390,390,Math.max(1,vh-16));var y=Math.max(8,Math.min(vh-h-8,rr.top));return {w,x,y,h};}
 function placePane(p){if(!p)return;var rr=root.getBoundingClientRect();if(innerWidth<=700){var g=mobilePaneBounds(innerWidth,innerHeight,rr,p.scrollHeight);p.style.setProperty('width',g.w+'px','important');p.style.setProperty('max-width',g.w+'px','important');p.style.setProperty('max-height',g.h+'px','important');p.style.left=(g.x-rr.left)+'px';p.style.top=(g.y-rr.top)+'px';return;}p.style.removeProperty('max-height');var w=Math.min(300,Math.max(220,innerWidth-rr.width-28));p.style.width=w+'px';p.style.maxWidth=w+'px';var rightSpace=innerWidth-rr.right,leftSpace=rr.left;if(rightSpace>=w+10)p.style.left=(rr.width+8)+'px';else if(leftSpace>=w+10)p.style.left=(-w-8)+'px';else p.style.left=(rr.width+8)+'px';var prTop=rr.top;var maxTop=Math.max(4,innerHeight-Math.min(p.scrollHeight||360,430)-4);var desired=Math.min(prTop,maxTop);p.style.top=(desired-rr.top)+'px'}
 document.querySelectorAll('.scNav button').forEach(function(b){b.onclick=function(){var was=b.classList.contains('on');document.querySelectorAll('.scNav button').forEach(function(x){x.classList.remove('on')});document.querySelectorAll('.scPane').forEach(function(x){x.classList.remove('on')});if(!was){b.classList.add('on');var pane=document.querySelector('.scPane[data-pane="'+b.dataset.tab+'"]');if(pane){pane.classList.add('on');placePane(pane)}}}});
