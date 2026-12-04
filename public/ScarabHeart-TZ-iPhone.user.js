@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.34
+// @version      1.0.35
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -9,11 +9,13 @@
 // @match        https://*.tz6868.com/*
 // @match        https://gsb.ofalive99.net/*
 // @match        https://gsa.ofalive99.net/*
-// @match        https://new-dd-cn.ahsy114.com/ddnewpc/*
-// @match        https://new-dd-cn.ahsy114.com/ddnewwap/*
+// @match        https://*.ahsy114.com/ddnewpc/*
+// @match        https://*.ahsy114.com/ddnewwap/*
 // @match        https://*.dingdangmail.com/*
-// @match        https://new-dd-cn.20299999.com/ddnewpc/*
-// @match        https://new-dd-cn.20299999.com/ddnewwap/*
+// @match        https://*.20299999.com/ddnewpc/*
+// @match        https://*.20299999.com/ddnewwap/*
+// @match        https://*.ywjxi.com/ddnewpc/*
+// @match        https://*.ywjxi.com/ddnewwap/*
 // @run-at       document-start
 // @grant        GM.getValue
 // @grant        GM.setValue
@@ -24,10 +26,9 @@
 
 (() => {
   'use strict';
-  const isDgGame = (
-    ['new-dd-cn.ahsy114.com','new-dd-cn.20299999.com'].includes(location.hostname) &&
-    /^\/(?:ddnewpc|ddnewwap)\//i.test(location.pathname)
-  ) || /^[a-z0-9-]+-dd-cn\.dingdangmail\.com$/i.test(location.hostname);
+  const knownDgLauncher=/^new-dd(?:-[a-z0-9]+)*\.(?:ahsy114\.com|20299999\.com|dingdangmail\.com|ywjxi\.com)$/i.test(location.hostname);
+  const isDgGame=(knownDgLauncher&&/^\/(?:ddnewpc|ddnewwap)\//i.test(location.pathname))||
+    /^[a-z0-9-]+-dd-cn\.dingdangmail\.com$/i.test(location.hostname);
   if ((!isDgGame && window.top !== window) || document.getElementById('scarab-tz-controller')) return;
 
   const origin = 'https://scarabheart2.onrender.com';
@@ -214,7 +215,7 @@
         try{url=new URL(String(args[0]),location.href);}catch(_){return socket;}
         // Match the DG hosts used by the existing multitable application.
         const dgSocketHost=/(?:^|\.)(?:kindlestone\.com|taxyss\.com|ywjxi\.com|20299999\.com|dingdangmail\.com)$/i;
-        if(url.protocol!=='wss:'||!(dgSocketHost.test(url.hostname)||url.hostname==='new-dd-cn.ahsy114.com'))return socket;
+        if(url.protocol!=='wss:'||!(dgSocketHost.test(url.hostname)||url.hostname===location.hostname))return socket;
         let queue=Promise.resolve();
         const pending=[];
         const nativeSend=socket.send;
