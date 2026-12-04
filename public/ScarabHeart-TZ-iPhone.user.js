@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         MATRIX ASSIST｜百家多桌輔助
 // @namespace    scarabheart
-// @version      1.0.39
+// @version      1.0.41
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  MATRIX ASSIST｜MT・DG 專屬多桌輔助系統
@@ -597,6 +597,7 @@
     #toggle.mt{right:16px;bottom:max(34px,env(safe-area-inset-bottom));width:clamp(48px,13vw,56px);
       height:clamp(48px,13vw,56px);display:grid;place-items:center;border:2px solid #6CC8FF;
       background:#07131E;color:#EAF9FF;box-shadow:0 5px 10px #0008;font:900 10px system-ui}
+    #toggle{padding:0;box-sizing:border-box} #toggle .brand-logo{display:block;width:100%;height:100%;object-fit:contain;border-radius:50%;pointer-events:none}
     #toggle .matrix{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;
       border:1px solid #4DA8D8;background:#071521;box-shadow:0 0 6px #57C7FF42}
     #toggle .matrix span{position:relative;display:grid;place-items:center;width:72%;height:72%;
@@ -652,6 +653,10 @@
     button.textContent = '聖';
     button.setAttribute('aria-label', 'MATRIX ASSIST');
   }
+  const logo=document.createElement('img');
+  logo.className='brand-logo';logo.alt='';logo.draggable=false;logo.src='data:image/webp;base64,UklGRpAFAABXRUJQVlA4WAoAAAAQAAAALwAALwAAQUxQSBQBAAART6CgjSQ1dSKY7yEiAjB/dfsRwLG2PZXyZdhAksv0jNcuLU7p0jq0DrWnv/bvN/LBCiL6r7Bt24bq7ifw02a0eXy81bEG8XT76kdExJ124kMPvyToLjp0K5zesCHzKNF+31aCfb2WREtfq5BU78rbLyRdg9xFMgB6X4j6CtAfjD0DtCqGywDm7l25u8ie0iXnvTGsOZLtC1nzgTX4YC1y1l7Bui9pFev9/3HPf1Ow7nPW3gdr8cAa7LOaw5rjsrWKc690zlkoXJA/APfxbgHuulAADqi7AtAq084tAOiLtJ4C0ltkB/RBHedWFfxaT3Ezg7DWV8yORSTdeqqD35lViKVbhy+1iLudGIVEpjXamHSsCU9WUDggVgQAALASAJ0BKjAAMAA+lTSUSaWioiE8ffgAsBKJbACdMsJEx5X5gle6YgRSvx6ltsj5gPNj9Gf+g30feMv7p/yKEjyM+wY1rWFg/vgyn+CmkUmgeOv6Q9gr9Z+sx6KH6ulu2V/4al3QZDBAKgzPUKMd8vrzm05FjRSNU5Rf3fyfxqqdbu45FYWERZynj0lA6QErQoHvNFPWH+tfDNOruxgAAP6upS1E+CkCuTGn0FnJ3dIueVMOIBrR0Z0H2DmZIL7vIyb6gj7ldW+q/2TEfqOCCh1WrFPEm8YveK6vKRvYdpsvtmcYIy1pvSiW78HE+u63UmyTxvJy4GtARwmHzC8f8SdvL/oYQBDqaQoXvovocvdihERS6W3KvhZdM5e+t2td3HuZJP68CJ3OMIQqphPc+p63NDXw64vHRNFRDrgJgU+IHHzDC9DvLXPpKBV3NhpNkLr7CGClVrLV9Br5LJH2s7O/Pdzl11tjJydwg7wnrsX4jGNxDM+eY5tb1U/PW6kkv1D+MZYM4z/7hzscjJAF9tGOU/eVE5ScORxBZRPceIvZuon29M/mYLU/n42OfaUkx/txo6DM4DQqCJjqqPGJKfbKGEkPpdz2Eue01fN/2WtixVWHydDrSRmLYMviNnxjT3Zx919/k5rm1wuugT78pxhmcrm3QxorG5hZb4tEebUpj0x9+jnZSqo0j8QE737usO5r4Z1/scfaZI2O3fj9Bbz7iyfdpXpk4/fAwVyhWc34POIIZqTEKI08miqiZmseShhgRHec4/+7bWH0JlU9HPoj4W5cbo/B4rcxQf79oB15gNumYV2QM+pBu9Ce+CfzsE6WDO3zVNjugzs2ETeWvoz2QU/P9/8jLcrRMscRySJ0sPT41MX5/8rZae50ROReO4DwM/1/FuYlM3dd/7E6wDCbgP3CcguUXbdQ8hYfnP+Fy4c/mb24zHKGF9Orrm2DnSIy2IIeCGASi9B97TqN4nrfqrTVl4YhVZci5gEHEdwM8fkiNS3CB5L1DtAsCT9kZN1UFuy7ehzb/mxeT92cSVzs3skgoe6S9MxZddeRzNjDR92y+DnOO5kTo3OQHLiVZCL1ixCgzQgysAkZGs0vZO86RZyiiOm4v2L5iThR6wf4LH8oyg5cwqJER13fVQZlohXUSy03nBAIt57W918a9b2VC58OQuqHBSut8otgoLijokXhknTl13EMrEzMnB1TO490bWYS4oMds31hAPHXZukpqiHeiWKufmvHLk/mZ1vq2qPyCFUR0/fR5qZYK8qBPNtq3uynBhFitN5xtsQUMWd8o8QKIAqsxBQFqhxgWvqa/0g6Ns8YDyZ2JkLylQuDRxKFLK6ksj4GirjH4+cX0veCvlIqmc/CM3pa6faq7SW2BgQ7eA5veFiQmaKHnOaJZoro07tW9KcGmbI+8DArstckBGy/9LcqkLrezKP2iygO7m3g+ndh11HFiTdZxPlS/0+GOoAAAA==';
+  const dot=button.querySelector('.connection');
+  button.replaceChildren(logo);if(dot)button.append(dot);
   function updateMtOrb() {
     if (usesInlineTools) button.dataset.live = String(Boolean((isDgGame?dgSnapshot:mtSnapshot)?.tables?.length));
   }
@@ -809,8 +814,14 @@
       hideMain();
     } else preloadMain();
   }
-  function toggleTool(tool) {
-    if(tools.has(tool)){removeTool(tool);return;}
+  function preloadSecondaryTools(){
+    if(!mainAuthorized||button.hidden||!tools.get('main')?.ready)return;
+    for(const tool of ['cards','parity'])if(!tools.has(tool))toggleTool(tool,true);
+  }
+  function toggleTool(tool,preload=false) {
+    if(tool!=='main'&&(!mainAuthorized||button.hidden))return;
+    const existing=tools.get(tool);
+    if(existing){if(preload)return;if(tool==='main'){removeTool(tool);return;}existing.wanted=!existing.wanted;if(existing.wanted&&existing.ready)sendToolData(existing);revealTool(tool,existing);return;}
     const child=document.createElement('iframe');
     const surface=document.createElement('div');
     surface.className='mt-tool';
@@ -826,11 +837,11 @@
     surface.style.zIndex=String(2+tools.size);
     child.src=toolOrigin+'/?scarabFloating=1&scarabHost='+encodeURIComponent(location.origin)+
       (tool==='main'?'':'&scarabTool='+tool);
-    const item={frame:child,surface,ready:false,measured:false};
+    const item={frame:child,surface,ready:false,measured:false,wanted:!preload};
     item.handle=attachDragHandle(item);
     item.loadTimeout=setTimeout(()=>{
       if(tools.get(tool)!==item)return;
-      if(tool!=='main'||mainWanted)mtNoticeText('面板尚未載入，請再點一次。');
+      if((tool!=='main'&&item.wanted)||(tool==='main'&&mainWanted))mtNoticeText('面板尚未載入，請再點一次。');
       removeTool(tool);
     },15000);
     tools.set(tool,item);
@@ -841,13 +852,13 @@
     }else placeTool(item,window.innerWidth-width-12,115+32*(tools.size-1));
   }
   function revealTool(tool,item){
-    if(!item.ready||!item.measured)return;
+    if(!item.ready)return;
     clearTimeout(item.loadTimeout);
     if(tool==='main'){
       item.surface.style.visibility=mainWanted?'visible':'hidden';
       button.setAttribute('aria-expanded',String(mainWanted));
       setMtPending(false);
-    }else item.surface.style.visibility='visible';
+    }else item.surface.style.visibility=item.wanted?'visible':'hidden';
   }
   function handleToolMessage(event) {
     if(event.origin!==toolOrigin)return false;
@@ -858,6 +869,7 @@
       item.ready=true;
       sendToolData(item);
       revealTool(tool,item);
+      if(tool==='main')preloadSecondaryTools();
     }else if(data?.type==='scarab-mt-original-size'&&Number.isFinite(data.height)&&data.height>0){
       const rect=item.surface.getBoundingClientRect();
       item.surface.style.height=Math.min(620,Math.ceil(data.height))+'px';
@@ -879,7 +891,7 @@
       for(const child of tools.values())if(child!==item&&child.ready)sendToolData(child);
     }else if(data?.type==='scarab-mt-original-close'){
       if(tool==='main')hideMain();
-      else removeTool(tool);
+      else {item.wanted=false;revealTool(tool,item);}
     }
     return true;
   }
@@ -1010,7 +1022,7 @@
       if(mainWanted){hideMain();return;}
       mainWanted=true;
       const item=tools.get('main');
-      if(item?.ready&&item.measured){revealTool('main',item);return;}
+      if(item?.ready){revealTool('main',item);return;}
       setMtPending(true);
       if(!item&&mainAuthorized&&(isDgGame||frame))toggleTool('main');
       else if(!isDgGame&&!frame)open(true);
