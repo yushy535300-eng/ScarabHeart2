@@ -142,9 +142,12 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
             pairing_hash=NULL, pairing_payload=NULL, pairing_expiry=NULL
         `, [member.id, digest(code), expiry, code.slice(-6), encryptedCode]);
         await client.query('DELETE FROM scarab_floating_sessions WHERE member_id=$1',[member.id]);
-      } else if (action === 'pause' || action === 'resume') {
-        await client.query('UPDATE scarab_floating_license SET paused=$2 WHERE member_id=$1',
-          [member.id, action === 'pause']);
+      } else if (action === 'pause') {
+        await client.query(`UPDATE scarab_floating_license SET paused=true,session_hash=NULL,last_seen_at=NULL,
+          pairing_hash=NULL,pairing_payload=NULL,pairing_expiry=NULL WHERE member_id=$1`,[member.id]);
+        await client.query('DELETE FROM scarab_floating_sessions WHERE member_id=$1',[member.id]);
+      } else if (action === 'resume') {
+        await client.query('UPDATE scarab_floating_license SET paused=false WHERE member_id=$1',[member.id]);
       } else if (action === 'extend') {
         const expiry = permanent || new Date(existing.expires_at).getUTCFullYear() >= 9999 ? new Date('9999-12-31T23:59:59.000Z') : new Date(Math.max(Date.now(), new Date(existing.expires_at).getTime()) + days * 86400000);
         await client.query('UPDATE scarab_floating_license SET expires_at=$2 WHERE member_id=$1', [member.id, expiry]);
