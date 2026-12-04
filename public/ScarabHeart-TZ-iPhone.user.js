@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.36
+// @version      1.0.37
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -149,7 +149,7 @@
       }
       function referenceMatches(ref, tableId, table){
         if(!ref||!table)return false;
-        if(table.gameRef)return ref===table.gameRef;
+        if(ref===table.gameRef)return true;
         // DG renders an identifier composed of the table, zero-padded shoe and R-round.
         const match=/^(\d+)(\d{4})R(\d{4})$/.exec(ref);
         return Boolean(match&&Number(match[1])===tableId&&Number(match[2])===table.shoe&&
@@ -164,16 +164,21 @@
             if(wire===0&&id===1)cmd=value;
             if(wire===0&&id===6)key=value;
             if(wire===2&&id!==2&&value.length<=4096&&segments.length<24){
-              if(value.length<=32)ref=readGameRef(value)||ref;
+              if(id===5&&value.length<=32)ref=readGameRef(value)||ref;
               if(value.length>=2)segments.push(value);
             }
           });
         }catch(_){return false;}
         if((cmd===1002||cmd===1003)&&referenceMatches(ref,key,tables.get(key))){
           const current=tables.get(key);
-          const hands=segments.filter(value=>value[0]===123&&value.length<=1024)
-            .map(value=>readHand(decodeText.decode(value),current.shoe,current.round))
-            .filter(hand=>hand&&(hand.player.length||hand.banker.length));
+          const hands=[];
+          for(const value of segments){
+            const text=decodeText.decode(value);
+            for(const match of text.matchAll(/\{[^{}]{1,1022}\}/g)){
+              const hand=readHand(match[0],current.shoe,current.round);
+              if(hand&&(hand.player.length||hand.banker.length))hands.push(hand);
+            }
+          }
           if(hands.length===1){
             tables.set(key,{...current,gameRef:ref,hand:mergeHand(current.hand,hands[0])});
             return true;
@@ -252,7 +257,7 @@
         let url;
         try{url=new URL(String(args[0]),location.href);}catch(_){return socket;}
         // Match the DG hosts used by the existing multitable application.
-        const dgSocketHost=/(?:^|\.)(?:kindlestone\.com|taxyss\.com|ywjxi\.com|20299999\.com|dingdangmail\.com)$/i;
+        const dgSocketHost=/(?:^|\.)(?:kindlestone\.com|taxyss\.com|ahsy114\.com|ywjxi\.com|20299999\.com|dingdangmail\.com)$/i;
         if(url.protocol!=='wss:'||!(dgSocketHost.test(url.hostname)||url.hostname===location.hostname))return socket;
         let queue=Promise.resolve();
         const pending=[];
