@@ -65,15 +65,16 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
     const pool = await poolForLicenses();
     const { rows } = await pool.query(`
       SELECT w.id, w.agent_id, w.office_id, l.issued_at, l.expires_at, l.redeemed_at,
-             l.code_suffix, l.paused, l.last_seen_at, l.session_hash IS NOT NULL AS redeemed,
+             l.code_suffix, l.encrypted_code, l.paused, l.last_seen_at, l.session_hash IS NOT NULL AS redeemed,
              (w.enabled IS DISTINCT FROM false AND (w.expires_at IS NULL OR w.expires_at > NOW())) AS member_active
       FROM scarab_floating_license l
       JOIN tz_whitelist w ON w.id=l.member_id
       WHERE UPPER(w.platform)='TZ'
     `);
+    res.set('Cache-Control', 'no-store');
     res.json({ licenses: rows.filter(row => inScope(actor, row)).map(row => ({
       id:row.id, issuedAt:row.issued_at, expiresAt:row.expires_at, redeemedAt:row.redeemed_at,
-      codeSuffix:row.code_suffix, paused:row.paused, redeemed:row.redeemed, lastSeenAt:row.last_seen_at,
+      code:reveal(row.encrypted_code), codeSuffix:row.code_suffix, paused:row.paused, redeemed:row.redeemed, lastSeenAt:row.last_seen_at,
       online:Boolean(row.member_active && row.redeemed && !row.paused &&
         new Date(row.expires_at).getTime()>Date.now() && Date.now()-new Date(row.last_seen_at).getTime()<90000)
     })) });
@@ -134,6 +135,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
         await audit(client, actor, labels[action], member.id, detail(existing), detail(result));
       }
       await client.query('COMMIT');
+      res.set('Cache-Control', 'no-store');
       res.json({
         code: code || reveal(result?.encrypted_code),
         license: result ? {
