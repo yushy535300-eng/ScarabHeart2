@@ -1,4 +1,4 @@
-/* ScarabHeart Console Collector 1.3 — visible field coverage and local export. */
+/* ScarabHeart Console Collector 1.4 — visible field coverage and persistent export. */
 (function(w){
 'use strict';
 if(w.ScarabCollector?.destroy)w.ScarabCollector.destroy();else w.ScarabCollector?.stop?.();
@@ -82,6 +82,7 @@ function readVisibleFields(w,list){
 }
 
 const LIMIT=12000, BYTE_LIMIT=3000000, STORE_LIMIT=1000000;
+const shared=w.__SCARAB_COLLECTOR_STORAGE;
 const KEY='scarab-collector-v12-local-tab';
 const clone=x=>JSON.parse(JSON.stringify(x));
 const timestamp=()=>new Date().toISOString();
@@ -89,34 +90,36 @@ let entries=[],bytes=0,dropped=0,seq=0,current=null,baseline=null,lastRoom=null,
 function safeVersion(value){return typeof value==='string'&&/^[0-9][0-9A-Za-z.+_-]{0,39}$/.test(value)?value:null;}
 function environment(){return {engineVersion:safeVersion(w.cc?.ENGINE_VERSION??w.cc?.VERSION),sceneAvailable:!!w.cc?.director,viewport:{width:Math.round(w.innerWidth||0),height:Math.round(w.innerHeight||0),pixelRatio:Number(w.devicePixelRatio)||1},online:w.navigator?.onLine??null,visibility:w.document?.visibilityState??null,signalModule:!!w.__SCARAB_SIGNALS,signalDataModule:!!w.__SCARAB_SIGNAL_DATA};}
 function log(kind,data){
- const row={seq:++seq,time:timestamp(),kind,data};
+ const row={id:w.crypto?.randomUUID?.(),seq:++seq,time:timestamp(),kind,data};
  const size=JSON.stringify(row).length*2;
  if(size>BYTE_LIMIT)return;
  entries.push({row,size});bytes+=size;
  while(entries.length>LIMIT||bytes>BYTE_LIMIT){bytes-=entries.shift().size;dropped++;}
  refreshUI();
 }
-function report(){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.3',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:entries.map(x=>x.row)};}
+function report(includeArchive=true){const coverage={};for(const {row} of entries){if(row.kind!=='sample')continue;for(const key of ['room','board','balance','bet','displayedWin','freeRemaining','settledWin']){const k=coverage[key]??(coverage[key]={observed:0,missing:0});if(row.data?.[key]!=null)k.observed++;else k.missing++;}}return {schema:'scarab-visible-diagnostics/1.2',collectorVersion:'1.4',coverage,startedAt,exportedAt:timestamp(),sampleIntervalMs:500,retention:{maxEvents:LIMIT,approxMaxBytes:BYTE_LIMIT,droppedEvents:dropped},environment:environment(),latest:current,events:includeArchive&&shared?[...(shared.archive||[]),...entries.map(x=>x.row)].sort((a,b)=>a.time.localeCompare(b.time)):entries.map(x=>x.row)};}
 function flush(force=false){
  if(!persist||(!force&&Date.now()-lastFlushAt<5000))return;
  lastFlushAt=Date.now();
  try{
-  const data=report();let snapshot=JSON.stringify(data);
+  const data=report(false);let snapshot=JSON.stringify(data);
   while(snapshot.length*2>STORE_LIMIT&&data.events.length>1){const n=Math.max(1,Math.ceil(data.events.length*.15));data.events.splice(0,n);data.retention.droppedEvents+=n;snapshot=JSON.stringify(data);}
   if(snapshot.length*2>STORE_LIMIT)throw Error('storage-limit');
-  w.sessionStorage.setItem(KEY,snapshot);storageStatus='本分頁儲存';
+  if(shared){shared.save(snapshot);storageStatus='跨頁紀錄';}
+  else{w.sessionStorage.setItem(KEY,snapshot);storageStatus='本分頁儲存';}
  }catch(_){storageStatus='儲存不可用，請直接下載';}
  refreshUI();
 }
 function restore(){
- try{const raw=w.sessionStorage.getItem(KEY);if(!raw||raw.length*2>STORE_LIMIT)return;const data=JSON.parse(raw);
+ try{const raw=shared?.restore||w.sessionStorage.getItem(KEY);if(!raw||raw.length*2>STORE_LIMIT)return;const data=JSON.parse(raw);
   if(data.schema!=='scarab-visible-diagnostics/1.2'||!Array.isArray(data.events))return;
-  persist=true;storageStatus='本分頁儲存';startedAt=typeof data.startedAt==='string'?data.startedAt:startedAt;
+  persist=true;storageStatus=shared?'跨頁紀錄':'本分頁儲存';startedAt=typeof data.startedAt==='string'?data.startedAt:startedAt;
   dropped=Math.max(0,Number(data.retention?.droppedEvents)||0);
   for(const row of data.events.slice(-LIMIT)){if(!row||!Number.isSafeInteger(row.seq)||typeof row.kind!=='string'||!['sample','environment','diagnostic','marker'].includes(row.kind))continue;const size=JSON.stringify(row).length*2;if(bytes+size>BYTE_LIMIT)break;entries.push({row,size});bytes+=size;seq=Math.max(seq,row.seq);}
  }catch(_){storageStatus='儲存不可用';}
 }
 function collect(){
+ if(shared?.navigationOnly){flush();return null;}
  let room=null,board=null,balance=null,error=null,fields={bet:null,displayedWin:null,freeRemaining:null,settledWin:null},boardDetails=null,roomSource=null,fieldCoverage=null;
  try{const list=nodes(w);if(!list.length)error='scene-unavailable';else{
   const observed=readBoard(w,list);board=observed.board;
@@ -141,7 +144,7 @@ function collect(){
 function stop(){if(timer!==null){w.clearInterval(timer);timer=null;}flush(true);refreshUI();}
 function start(){if(timer!==null)return;lastFingerprint='';collect();timer=w.setInterval(collect,500);refreshUI();}
 function mark(){log('marker',{label:'manual-marker'});flush(true);}
-function clear(){entries=[];bytes=0;dropped=0;seq=0;current=null;baseline=null;lastRoom=null;lastFingerprint='';startedAt=timestamp();try{w.sessionStorage.removeItem(KEY);}catch(_){}if(timer!==null)collect();flush(true);refreshUI();}
+function clear(){entries=[];bytes=0;dropped=0;seq=0;current=null;baseline=null;lastRoom=null;lastFingerprint='';startedAt=timestamp();try{w.sessionStorage.removeItem(KEY);}catch(_){}if(timer!==null)collect();if(shared)shared.clear();flush(true);refreshUI();}
 function setPersistence(value){persist=!!value;storageStatus=persist?'本分頁儲存':'記憶體';if(persist)flush(true);else try{w.sessionStorage.removeItem(KEY);}catch(_){}refreshUI();}
 function download(){
  const blob=new Blob([JSON.stringify(report(),null,2)],{type:'application/json;charset=utf-8'});
@@ -173,7 +176,7 @@ function mount(){
  const make=(tag,text)=>{const el=d.createElement(tag);if(text)el.textContent=text;return el;};
  const button=(text,fn)=>{const el=make('button',text);el.type='button';el.addEventListener('click',fn);return el;};
  const panel=make('section');panel.hidden=true;
- const toggle=button('資料紀錄',()=>{panel.hidden=!panel.hidden;toggle.hidden=!panel.hidden;refreshUI();});
+ const toggle=button('資料紀錄',()=>{panel.hidden=!panel.hidden;toggle.hidden=!panel.hidden;shared?.refresh();refreshUI();});
  const head=make('div');head.className='head';head.append(make('strong','聖甲之心｜資料診斷'),button('收合',()=>{panel.hidden=true;toggle.hidden=false;}));
  const count=make('p'),detail=make('p'),fields=make('p'),loss=make('small'),notice=make('small');
  const actions=make('div');actions.className='actions';
@@ -181,17 +184,18 @@ function mount(){
  const pause=button('暫停採集',()=>timer!==null?stop():start());
  actions.append(save,button('分享檔案',()=>void share()),pause,button('標記事件',mark),button('清除紀錄',()=>{if(w.confirm('確定清除本次採集資料？'))clear();}));
  const persistInput=make('input');persistInput.type='checkbox';persistInput.addEventListener('change',()=>setPersistence(persistInput.checked));
- const label=make('label');label.append(persistInput,make('span','保留本分頁紀錄（重新整理可恢復）'));
- panel.append(head,count,detail,fields,actions,label,loss,notice,make('small','僅採集畫面可見資料與環境診斷。預設只存記憶體；不傳送資料、不記錄密碼或授權。下載檔案可能包含遊戲金額，分享前請確認。'));
+ const label=make('label');label.hidden=!!shared;label.append(persistInput,make('span','保留本分頁紀錄（重新整理可恢復）'));
+ panel.append(head,count,detail,fields,actions,label,loss,notice,make('small','僅採集畫面可見資料與環境診斷。紀錄保存在此裝置，不記錄密碼或授權。下載檔案可能包含遊戲金額，分享前請確認。'));
  root.append(toggle,panel);d.body.append(host);ui={count,detail,fields,loss,notice,pause,persist:persistInput};refreshUI();
 }
-function onEnvironment(){log('environment',environment());flush();}
+function onEnvironment(){log('environment',environment());if(shared&&w.document.visibilityState==='visible')shared.refresh();flush();}
 function onError(){log('diagnostic',{category:'script-error'});flush();}
 function onRejection(){log('diagnostic',{category:'unhandled-rejection'});flush();}
 function onHide(){shouldResume=timer!==null;stop();}
 function onShow(e){if(e.persisted){mount();if(shouldResume)start();}}
 function destroy(){stop();for(const [name,fn] of [['online',onEnvironment],['offline',onEnvironment],['resize',onEnvironment],['error',onError],['unhandledrejection',onRejection],['pagehide',onHide],['pageshow',onShow]])w.removeEventListener(name,fn);w.document?.removeEventListener('visibilitychange',onEnvironment);host?.remove();host=null;ui=null;}
 restore();
+if(shared){persist=true;storageStatus='跨頁紀錄';}
 w.ScarabCollector=Object.freeze({get:()=>clone(current),history:()=>clone(entries.filter(x=>x.row.kind==='sample').map(x=>x.row.data)),export:()=>JSON.stringify(report(),null,2),download,sample:collect,clear,start,stop,destroy,status:()=>({running:timer!==null,events:entries.length,dropped,intervalMs:500,maxEvents:LIMIT,persistence:persist})});
 for(const [name,fn] of [['online',onEnvironment],['offline',onEnvironment],['resize',onEnvironment],['error',onError],['unhandledrejection',onRejection],['pagehide',onHide],['pageshow',onShow]])w.addEventListener(name,fn);
 w.document?.addEventListener('visibilitychange',onEnvironment);

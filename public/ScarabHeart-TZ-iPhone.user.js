@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         聖甲之心｜TZ 程式總控
 // @namespace    scarabheart
-// @version      1.0.17
+// @version      1.0.18
 // @updateURL    https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.meta.js
 // @downloadURL  https://scarabheart2.onrender.com/ScarabHeart-TZ-iPhone.user.js
 // @description  在 TZ 頁面開啟聖甲之心的程式授權與開關面板
@@ -232,6 +232,73 @@
     (document.head || document.documentElement).append(script);
     script.remove();
   }
+  async function startSharedCollector(site) {
+    const setting = await GM.getValue('scarab-shared-floating-v1', null);
+    if (!/^[A-Za-z0-9_-]{32}$/.test(setting?.token || '')) return;
+    const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(setting.token));
+    const owner = Array.from(new Uint8Array(hash),byte=>byte.toString(16).padStart(2,'0')).join('');
+    const prefix = 'scarab-diagnostics-v14:'+owner+':';
+    const key = prefix+site;
+    const otherKey = prefix+(site === 'TZ' ? 'ATG' : 'TZ');
+    const eventName = 'scarab-collector:' + crypto.randomUUID();
+    const [response, restore, other] = await Promise.all([
+      GM.xmlHttpRequest({url:origin+'/ScarabHeart-Console-Collector.js?v=1.4',
+        method:'GET',responseType:'text',timeout:12000}),
+      GM.getValue(key,''), GM.getValue(otherKey,'')
+    ]);
+    if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.4'))return;
+    const parseArchive = raw => {
+      try {
+        const report=JSON.parse(raw);
+        return Array.isArray(report.events)?report.events.filter(row=>typeof row?.time==='string').slice(-12000):[];
+      }catch{return [];}
+    };
+    let writeQueue=Promise.resolve();
+    document.addEventListener(eventName, event => {
+      const value=event.detail;
+      if(value==='refresh'){
+        void GM.getValue(otherKey,'').then(raw=>document.dispatchEvent(
+          new CustomEvent(eventName+':archive',{detail:JSON.stringify(parseArchive(raw))}))).catch(()=>{});
+        return;
+      }
+      if(typeof value!=='string'||value.length>800000)return;
+      if(value!=='clear'&&!parseArchive(value).length)return;
+      writeQueue=writeQueue.catch(()=>{}).then(async()=>{
+        if(value==='clear'){await Promise.all([GM.setValue(key,''),GM.setValue(otherKey,'')]);return;}
+        const snapshot=JSON.parse(value);
+        const recent=await GM.getValue(key,'');
+        const merged=new Map([...parseArchive(recent),...parseArchive(value)].map(row=>[
+          row.id || [row.time,row.kind,row.seq].join('|'),row]));
+        snapshot.events=[...merged.values()].sort((a,b)=>a.time.localeCompare(b.time)).slice(-12000);
+        let output=JSON.stringify(snapshot);
+        while(output.length>500000&&snapshot.events.length>1){
+          const count=Math.max(1,Math.ceil(snapshot.events.length*.15));
+          snapshot.events.splice(0,count);
+          snapshot.retention.droppedEvents+=count;
+          output=JSON.stringify(snapshot);
+        }
+        if(output.length<=500000)await GM.setValue(key,output);
+      });
+    });
+    const configure=(name, snapshot, archive, currentSite) => {
+      const emit=value=>document.dispatchEvent(new CustomEvent(name,{detail:value}));
+      const storage={restore:snapshot,archive,navigationOnly:currentSite==='TZ',
+        save:emit,refresh:()=>emit('refresh'),clear:()=>{storage.archive=[];emit('clear');}};
+      document.addEventListener(name+':archive',event=>{try{storage.archive=JSON.parse(event.detail);}catch(_){}});
+      window.__SCARAB_COLLECTOR_STORAGE=storage;
+    };
+    const collector=document.createElement('script');
+    collector.textContent='('+configure.toString()+')('+JSON.stringify(eventName)+','+
+      JSON.stringify(restore)+','+JSON.stringify(parseArchive(other))+','+JSON.stringify(site)+');\n'+response.responseText;
+    try{document.documentElement.append(collector);}finally{collector.remove();}
+  }
+  if (/(^|\.)tz6868\.com$/i.test(location.hostname)) {
+    const collectTz=()=>{
+      if(!document.getElementById('scarab-collector-panel'))void startSharedCollector('TZ').catch(()=>{});
+    };
+    window.addEventListener('focus',collectTz);
+    if(document.body)collectTz();else document.addEventListener('DOMContentLoaded',collectTz,{once:true});
+  }
   if (location.hostname === 'play.godeebxp.com') {
     if (!/^\/egames\/[a-f0-9]{40}\/game\/$/i.test(location.pathname)) return;
     if (new URLSearchParams(location.search).get('gn') !== 'golden-seth') return;
@@ -311,17 +378,7 @@
         if (document.documentElement.dataset.scarabIphoneReady !== bridge) throw Error('訊號模組未完成初始化');
         mounted = true;
         document.getElementById('scarab-iphone-status')?.remove();
-        // Optional read-only collector; a failed download must not break signals.
-        void (async () => {
-          const response = await GM.xmlHttpRequest({
-            url:origin+'/ScarabHeart-Console-Collector.js?v=1.3',
-            method:'GET',responseType:'text',timeout:12000
-          });
-          if(response.status!==200||!response.responseText.startsWith('/* ScarabHeart Console Collector 1.3'))return;
-          const collector=document.createElement('script');
-          collector.textContent=response.responseText;
-          try{document.documentElement.append(collector);}finally{collector.remove();}
-        })().catch(()=>{});
+        void startSharedCollector('ATG').catch(()=>{});
         window.addEventListener('pagehide', event => { if (!event.persisted) document.removeEventListener(bridge,onRuleRequest); });
       } finally {
         script.remove();
@@ -755,6 +812,7 @@
           } else if (data?.type === 'activate' && /^[A-Za-z0-9_-]{32}$/.test(data.code || '')) {
             const state = await exchange(data.code);
             await GM.setValue(storageKey, state);
+            if(!isMt&&!document.getElementById('scarab-collector-panel'))void startSharedCollector('TZ').catch(()=>{});
             existing = state;
             if (frame === target) link.postMessage({type:'state',state});
           } else if (data?.type === 'invalid') {
