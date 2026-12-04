@@ -220,13 +220,13 @@ function drawFloatingLicenses(){
  $('floatingRows').innerHTML=matches.slice((floatingPage-1)*pageSize,floatingPage*pageSize).map(w=>{
   const id=String(w.id),item=floatingRows.get(id),[kind,label]=floatingStatus(item);
   const open=floatingSelected===id;
-  const code=item?.codeSuffix?'•••• '+item.codeSuffix:'—';
+  const code=item?.code||'';
   const disabled=busy?'disabled':'';
   return `<tr><td data-label="會員帳號"><strong>${e(w.username)}</strong> <span class="platform-tag">TZ</span></td>
    <td data-label="辦公室／代理">${e([w.office_name,w.agent_name].filter(Boolean).join('／')||'—')}</td>
    <td data-label="授權狀態"><span class="status-pill ${kind}"><i></i>${e(label)}</span></td>
    <td data-label="浮球在線" data-floating-presence="${e(id)}">${floatingPresence(item)}</td>
-   <td data-label="授權碼">${e(code)}</td><td data-label="發碼／兌換">${e(item?.issuedAt?lastUsed(item.issuedAt):'—')}<br>
+   <td data-label="授權碼">${code?`<span style="overflow-wrap:anywhere;user-select:all">${e(code)}</span> <button type="button" data-copy="${e(code)}" ${disabled}>複製</button>`:item?'<small>原始授權碼已無法讀取</small>':'—'}</td><td data-label="發碼／兌換">${e(item?.issuedAt?lastUsed(item.issuedAt):'—')}<br>
    <small>${e(item?.redeemed?(item.redeemedAt?lastUsed(item.redeemedAt):'已兌換'):item?'未兌換':'—')}</small></td>
    <td data-label="授權期限">${e(item?(new Date(item.expiresAt).getUTCFullYear()>=9999?'永久有效':lastUsed(item.expiresAt)):'—')}</td>
    <td data-label="操作"><button type="button" class="manage-button" data-floating-row="${e(id)}" ${disabled}>${open?'收合':'管理'}</button></td></tr>
@@ -235,7 +235,7 @@ function drawFloatingLicenses(){
     <button type="button" class="primary" data-floating-action="issue" ${disabled}>${item?(floatingConfirm?'確認重發':'重發授權碼'):'發放授權碼'}</button>
     ${item?`<button type="button" data-floating-action="extend" ${disabled}>延長</button>
     <button type="button" data-floating-action="${item.paused?'resume':'pause'}" ${disabled}>${item.paused?'開啟授權':'關閉授權'}</button>
-    ${!floatingCode?`<button type="button" data-floating-action="status" ${disabled}>顯示授權碼</button>`:''}`:''}
+    `:''}
     ${floatingCode?`<label>授權碼 <input value="${e(floatingCode)}" readonly></label><button type="button" data-copy="${e(floatingCode)}">複製</button>`:''}
     </div>${floatingError?`<p class="form-error" role="alert">${e(floatingError)}</p>`:''}</td></tr>`:''}`;
  }).join('')||'<tr><td colspan="7">沒有符合的 TZ 會員</td></tr>';
@@ -273,7 +273,7 @@ async function manageFloatingRow(action){
   const result=await api('floating-license',{username:member.username,days,action});
   if(result.license){
    const current=floatingRows.get(id);
-   floatingRows.set(id,{...result.license,
+   floatingRows.set(id,{...result.license,code:result.code||null,
     online:action!=='issue'&&!result.license.paused&&current?.online===true,
     lastSeenAt:action==='issue'?null:current?.lastSeenAt});
   }
