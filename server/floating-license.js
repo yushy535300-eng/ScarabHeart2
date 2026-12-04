@@ -109,6 +109,11 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       }
       const code = action === 'issue' ? secret() : null;
       if (code) {
+        const encryptedCode = protect(code);
+        if (!encryptedCode || reveal(encryptedCode) !== code) {
+          await client.query('ROLLBACK');
+          return res.status(503).json({error:'授權碼安全儲存暫時無法使用，未發放新碼，原授權不受影響'});
+        }
         const expiry = permanent ? new Date('9999-12-31T23:59:59.000Z') : new Date(Date.now() + days * 86400000);
         await client.query(`
           INSERT INTO scarab_floating_license
@@ -119,7 +124,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
             code_suffix=EXCLUDED.code_suffix, encrypted_code=EXCLUDED.encrypted_code,
             session_hash=NULL, redeemed_at=NULL, last_seen_at=NULL, paused=false,
             pairing_hash=NULL, pairing_payload=NULL, pairing_expiry=NULL
-        `, [member.id, digest(code), expiry, code.slice(-6), protect(code)]);
+        `, [member.id, digest(code), expiry, code.slice(-6), encryptedCode]);
       } else if (action === 'pause' || action === 'resume') {
         await client.query('UPDATE scarab_floating_license SET paused=$2 WHERE member_id=$1',
           [member.id, action === 'pause']);
@@ -222,11 +227,13 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
         if (!result.rowCount) return res.status(401).json({error:'跨頁碼已使用或已過期'});
         return res.json({...access,...payload,mode:payload.mode === 'multi' ? 'multi' : null});
       }
+      const encryptedCode = protect(value);
+      if (!encryptedCode || reveal(encryptedCode) !== value) return res.status(503).json({error:'授權碼安全儲存暫時無法使用，請稍後重試'});
       const token = secret();
       const result = await pool.query(`
-        UPDATE scarab_floating_license SET code_hash=NULL, session_hash=$2, redeemed_at=NOW()
+        UPDATE scarab_floating_license SET code_hash=NULL, session_hash=$2, redeemed_at=NOW(), encrypted_code=$3
         WHERE code_hash=$1 AND paused=false AND expires_at>NOW()
-      `, [hashed, digest(token)]);
+      `, [hashed, digest(token), encryptedCode]);
       if (!result.rowCount) return res.status(401).json({error:'授權碼已使用或已失效'});
       res.json({ ...access, token });
     } catch (error) {
