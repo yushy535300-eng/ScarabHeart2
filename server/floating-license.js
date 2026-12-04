@@ -54,6 +54,22 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
           ADD COLUMN IF NOT EXISTS pairing_expiry timestamptz,
           ADD COLUMN IF NOT EXISTS last_seen_at timestamptz
       `);
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS scarab_floating_sessions (
+          session_hash text PRIMARY KEY,
+          member_id bigint NOT NULL REFERENCES scarab_floating_license(member_id) ON DELETE CASCADE,
+          issued_at timestamptz NOT NULL DEFAULT NOW(),
+          pairing_hash text UNIQUE,
+          pairing_payload text,
+          pairing_expiry timestamptz
+        )
+      `);
+      await pool.query('CREATE INDEX IF NOT EXISTS scarab_floating_sessions_member_idx ON scarab_floating_sessions(member_id)');
+      const {rows: recoverable} = await pool.query('SELECT member_id, encrypted_code FROM scarab_floating_license WHERE code_hash IS NULL AND encrypted_code IS NOT NULL');
+      for (const row of recoverable) {
+        const code = reveal(row.encrypted_code);
+        if (/^[A-Za-z0-9_-]{32}$/.test(code || '')) await pool.query('UPDATE scarab_floating_license SET code_hash=$1 WHERE member_id=$2 AND code_hash IS NULL AND encrypted_code=$3',[digest(code),row.member_id,row.encrypted_code]);
+      }
     })().catch(error => { schema = undefined; throw error; });
     await schema;
     return pool;
@@ -125,6 +141,7 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
             session_hash=NULL, redeemed_at=NULL, last_seen_at=NULL, paused=false,
             pairing_hash=NULL, pairing_payload=NULL, pairing_expiry=NULL
         `, [member.id, digest(code), expiry, code.slice(-6), encryptedCode]);
+        await client.query('DELETE FROM scarab_floating_sessions WHERE member_id=$1',[member.id]);
       } else if (action === 'pause' || action === 'resume') {
         await client.query('UPDATE scarab_floating_license SET paused=$2 WHERE member_id=$1',
           [member.id, action === 'pause']);
@@ -178,12 +195,16 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       const pool = await poolForLicenses();
       const column = redeem ? 'code_hash' : join ? 'pairing_hash' : 'session_hash';
       const hashed = digest(value);
-      const { rows: [entry] } = await pool.query(`
-        SELECT w.*, l.expires_at AS license_expiry, l.paused AS license_paused,
-               l.pairing_payload, l.pairing_expiry, l.session_hash
+      const select = `SELECT w.*, l.member_id AS license_member_id,l.expires_at AS license_expiry,l.paused AS license_paused,`;
+      let entry;
+      if (!redeem) {
+        entry = (await pool.query(select+` s.pairing_payload,s.pairing_expiry,s.session_hash,true AS extra_session
+          FROM scarab_floating_sessions s JOIN scarab_floating_license l ON l.member_id=s.member_id
+          JOIN tz_whitelist w ON w.id=l.member_id WHERE s.${column}=$1 AND UPPER(w.platform)='TZ'`,[hashed])).rows[0];
+      }
+      if (!entry) entry=(await pool.query(select+` l.pairing_payload,l.pairing_expiry,l.session_hash,false AS extra_session
         FROM scarab_floating_license l JOIN tz_whitelist w ON w.id=l.member_id
-        WHERE l.${column}=$1 AND UPPER(w.platform)='TZ'
-      `, [hashed]);
+        WHERE l.${column}=$1 AND UPPER(w.platform)='TZ'`,[hashed])).rows[0];
       if (entry?.license_paused) return res.status(403).json({error:'浮球授權已停用'});
       if (entry && new Date(entry.license_expiry).getTime() <= Date.now()) {
         return res.status(403).json({error:'浮球授權已到期'});
@@ -194,8 +215,9 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       if (action === 'presence') {
         if (!access.programs['scarab-heart'] && !access.programs['baccarat-helper']) return res.sendStatus(403);
         await pool.query(`UPDATE scarab_floating_license SET last_seen_at=NOW()
-          WHERE session_hash=$1 AND paused=false AND expires_at>NOW()
-          AND (last_seen_at IS NULL OR last_seen_at<NOW()-INTERVAL '20 seconds')`, [hashed]);
+          WHERE member_id=$1 AND paused=false AND expires_at>NOW()
+          AND (session_hash=$2 OR EXISTS(SELECT 1 FROM scarab_floating_sessions s WHERE s.member_id=scarab_floating_license.member_id AND s.session_hash=$2))
+          AND (last_seen_at IS NULL OR last_seen_at<NOW()-INTERVAL '20 seconds')`, [entry.license_member_id,hashed]);
         return res.sendStatus(204);
       }
       if (action === 'pair') {
@@ -206,7 +228,10 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
           token:value, mode:selected, scarab:req.body?.scarab === true && access.programs['scarab-heart']
         }));
         if (!protectedPayload) return res.status(503).json({error:'跨頁授權暫時無法使用'});
-        const result = await pool.query(`
+        const result = await pool.query(entry.extra_session ? `
+          UPDATE scarab_floating_sessions SET pairing_hash=$1,pairing_payload=$2,pairing_expiry=$3
+          WHERE session_hash=$4 AND EXISTS(SELECT 1 FROM scarab_floating_license l WHERE l.member_id=scarab_floating_sessions.member_id AND NOT l.paused AND l.expires_at>NOW())
+        ` : `
           UPDATE scarab_floating_license SET pairing_hash=$1,pairing_payload=$2,pairing_expiry=$3
           WHERE session_hash=$4 AND paused=false AND expires_at>NOW()
         `, [digest(code),protectedPayload,new Date(Date.now()+300000),hashed]);
@@ -220,7 +245,11 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
             new Date(entry.pairing_expiry).getTime() <= Date.now()) {
           return res.status(401).json({error:'跨頁碼無效或已過期'});
         }
-        const result = await pool.query(`
+        const result = await pool.query(entry.extra_session ? `
+          UPDATE scarab_floating_sessions SET pairing_hash=NULL,pairing_payload=NULL,pairing_expiry=NULL
+          WHERE pairing_hash=$1 AND session_hash=$2 AND pairing_expiry>NOW()
+          AND EXISTS(SELECT 1 FROM scarab_floating_license l WHERE l.member_id=scarab_floating_sessions.member_id AND NOT l.paused AND l.expires_at>NOW())
+        ` : `
           UPDATE scarab_floating_license SET pairing_hash=NULL,pairing_payload=NULL,pairing_expiry=NULL
           WHERE pairing_hash=$1 AND session_hash=$2 AND pairing_expiry>NOW() AND paused=false
         `, [hashed,entry.session_hash]);
@@ -231,9 +260,13 @@ function registerFloatingLicense(app, { db, wrap, audit, canManage, inScope, jso
       if (!encryptedCode || reveal(encryptedCode) !== value) return res.status(503).json({error:'授權碼安全儲存暫時無法使用，請稍後重試'});
       const token = secret();
       const result = await pool.query(`
-        UPDATE scarab_floating_license SET code_hash=NULL, session_hash=$2, redeemed_at=NOW(), encrypted_code=$3
-        WHERE code_hash=$1 AND paused=false AND expires_at>NOW()
-      `, [hashed, digest(token), encryptedCode]);
+        WITH active AS (
+          UPDATE scarab_floating_license SET session_hash=COALESCE(session_hash,$2),redeemed_at=COALESCE(redeemed_at,NOW()),encrypted_code=$3
+          WHERE code_hash=$1 AND paused=false AND expires_at>NOW() RETURNING member_id
+        )
+        INSERT INTO scarab_floating_sessions(session_hash,member_id)
+        SELECT $2,member_id FROM active
+      `, [hashed,digest(token),encryptedCode]);
       if (!result.rowCount) return res.status(401).json({error:'授權碼已使用或已失效'});
       res.json({ ...access, token });
     } catch (error) {
