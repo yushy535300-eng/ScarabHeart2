@@ -543,6 +543,7 @@
 
   async function login(trialCredentials = null) {
     const button = $('loginBtn');
+    if (button.disabled) return;
     // Shared trial credentials stay in JS memory; never write them to the
     // browser's account/password inputs or form autofill state.
     const account = trialCredentials ? String(trialCredentials.user || '').trim() : $('u').value.trim();
@@ -561,14 +562,27 @@
       const actualPlatform = await resolveLoginPlatform(account);
       setResolvedLoginPlatform(actualPlatform);
       const primaryBase = actualPlatform === 'OFA' ? 'https://www.ofa1188.net' : 'https://www.tz6868.com';
-      const loginResult = await loginToPlatform(actualPlatform, primaryBase, account, password);
+      let loginResult;
+      let sdkEnabled = false;
+      if (!trialCredentials) {
+        const mode = await localAccess('/api/game/login-mode');
+        if (!mode.response.ok || typeof mode.data.enabled !== 'boolean') throw new Error('無法確認平台登入設定');
+        sdkEnabled = mode.data.enabled;
+      }
+      if (sdkEnabled) {
+        const { loginWithUrntech } = await import('/urntech-login.js');
+        const token = await loginWithUrntech({ platform: actualPlatform.toLowerCase(), account, password });
+        loginResult = { base: primaryBase, token };
+      } else {
+        loginResult = await loginToPlatform(actualPlatform, primaryBase, account, password);
+      }
       const base = loginResult.base;
       const token = loginResult.token;
       const access = await localAccess('/api/access/login', { username: account, platform: actualPlatform });
       if (!access.response.ok || !access.data.success || !access.data.sessionId) throw new Error(accessReasonText(access.data.reason));
       const validatedPlatform = String(access.data.platform || actualPlatform).toUpperCase();
       if (validatedPlatform !== actualPlatform) throw new Error(accessReasonText('platform_mismatch'));
-      session = { base, token, account, password, platform: validatedPlatform, game: '', accessSessionId: access.data.sessionId };
+      session = { base, token, account, password: sdkEnabled ? '' : password, sdkEnabled, platform: validatedPlatform, game: '', accessSessionId: access.data.sessionId };
       startAccessWatch();
       startPresence(access.data.sessionId);
       try { localStorage.removeItem('scarab_login'); } catch (_) {}
@@ -716,6 +730,7 @@
     };
     let url = await request(owner.token);
     if (!url) {
+      if (owner.sdkEnabled) throw new Error('無法取得遊戲網址，請重新登入');
       let relogin;
       try {
         relogin = await loginToPlatform(owner.platform, owner.base, owner.account, owner.password);

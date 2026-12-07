@@ -189,6 +189,14 @@ async function restoreAccessSessions() {
 }
 const adminForm = express.urlencoded({ extended: true, limit: '1mb' });
 const accessJson = express.json({ limit: '256kb' });
+app.get('/api/game/login-mode', (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ enabled: Boolean(process.env.URNTECH_LOGIN_KEY?.trim()) });
+});
+app.post('/game/session', express.json({ limit: '2kb' }),
+  require('./server/urntech-session').createUrntechSessionHandler(
+    username => resolveWhitelistPlatform(getPool(), username)
+  )
+);
 function adminToken(req){const h=String(req.headers['x-admin-token']||'');if(h)return h;const c=String(req.headers.cookie||'');const m=c.match(/(?:^|;\s*)scarab_admin_token=([^;]+)/);return m?decodeURIComponent(m[1]):'';}
 function requireAdmin(req,res,next){const t=adminToken(req);if(!t||!adminSessions.has(t))return res.status(401).json({error:'管理員登入已失效'});next();}
 require('./server/agent-admin').registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist:()=>listWhitelist()});
