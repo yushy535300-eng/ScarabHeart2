@@ -216,8 +216,11 @@
           if (/帳號|密碼|password|account|login/i.test(msg)) err.authFailed = true;
           throw err;
         }
+        if (typeof data.base !== 'string' || !data.base) {
+          throw new Error('TZ 未提供有效的登入網域');
+        }
         return {
-          base: String(data.base || 'https://jackyp.tz6868.com'),
+          base: data.base,
           token: String(data.token),
           user: data.user || null
         };

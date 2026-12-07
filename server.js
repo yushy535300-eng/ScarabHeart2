@@ -300,9 +300,17 @@ async function runTzBridgeLogin({ account, password, deviceId }) {
   }
 
   // 4. tz /api/v2/login
-  const apiBase = Array.isArray(prepareData.apiBases) && prepareData.apiBases[0]
-    ? String(prepareData.apiBases[0]).replace(/\/+$/, '')
-    : 'https://jackyp.tz6868.com';
+  const configuredBase = Array.isArray(prepareData.apiBases) ? prepareData.apiBases[0] : null;
+  let loginOrigin;
+  try {
+    if (typeof configuredBase === 'string') loginOrigin = new URL(configuredBase);
+  } catch (_) {}
+  if (!loginOrigin || loginOrigin.protocol !== 'https:' || loginOrigin.port ||
+      loginOrigin.username || loginOrigin.password ||
+      !loginOrigin.hostname.endsWith('.tz6868.com')) {
+    throw new Error('TZ 未提供有效的登入網域');
+  }
+  const apiBase = loginOrigin.origin;
   const loginCfg = (prepareData.login && prepareData.login.human) || {};
   const loginPath = String(loginCfg.path || '/api/v2/login');
   const captchaHeaderName = String(loginCfg.header || 'X-Captcha-Token');
