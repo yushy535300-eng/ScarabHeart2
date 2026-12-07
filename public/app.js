@@ -564,7 +564,7 @@
       const primaryBase = actualPlatform === 'OFA' ? 'https://www.ofa1188.net' : 'https://www.tz6868.com';
       let loginResult;
       let sdkEnabled = false;
-      if (!trialCredentials) {
+      if (!trialCredentials && actualPlatform === 'TZ') {
         const mode = await localAccess('/api/game/login-mode');
         if (!mode.response.ok || typeof mode.data.enabled !== 'boolean') throw new Error('無法確認平台登入設定');
         sdkEnabled = mode.data.enabled;
