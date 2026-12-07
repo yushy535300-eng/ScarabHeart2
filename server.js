@@ -229,6 +229,170 @@ app.get('/api/access/check', async (req, res) => {
 });
 app.post('/api/access/logout',accessJson,async(req,res)=>{const id=String(req.body&&req.body.sessionId||'');if(id){accessSessions.delete(id);await deletePersistedAccessSession(id);}res.json({success:true});});
 
+const TZ_COMMON_HEADERS = {
+  'Accept': 'application/json, text/plain, */*',
+  'Content-Type': 'application/json',
+  'Accept-Language': 'zh-TW,zh;q=0.9',
+  'Origin': 'https://jdw8888.xyz',
+  'Referer': 'https://jdw8888.xyz/',
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36',
+  'sec-ch-ua': '"Google Chrome";v="135", "Not-A.Brand";v="8", "Chromium";v="135"',
+  'sec-ch-ua-mobile': '?0',
+  'sec-ch-ua-platform': '"Windows"'
+};
+
+async function runTzBridgeLogin({ account, password, deviceId }) {
+  // 1. 動態取得當下有效的 x-g3699-session
+  const sessionRes = await fetch('https://jdw8888.xyz/api/v1/auth/casino/session', {
+    method: 'POST',
+    headers: {
+      ...TZ_COMMON_HEADERS,
+      'Accept': 'application/json',
+      'Referer': 'https://jdw8888.xyz/me',
+      'ngrok-skip-browser-warning': 'true'
+    },
+    body: JSON.stringify({ account }),
+    signal: AbortSignal.timeout(12000)
+  });
+  const sessionData = await sessionRes.json().catch(() => null);
+  const g3699Session = sessionData && (sessionData.session || (sessionData.data && sessionData.data.session));
+  if (!sessionRes.ok || !g3699Session) {
+    throw new Error((sessionData && (sessionData.message || sessionData.error)) || `取得 casino session 失敗 (HTTP ${sessionRes.status})`);
+  }
+
+  // 2. prepare
+  const prepareRes = await fetch('https://game.3699tw.com/api/v1/play/prepare', {
+    method: 'POST',
+    headers: {
+      ...TZ_COMMON_HEADERS,
+      'x-g3699-session': String(g3699Session)
+    },
+    body: JSON.stringify({ platform: 'tz' }),
+    signal: AbortSignal.timeout(12000)
+  });
+  const prepareData = await prepareRes.json().catch(() => null);
+  if (!prepareRes.ok || !prepareData || prepareData.ok !== true) {
+    throw new Error((prepareData && (prepareData.message || prepareData.error)) || `prepare 失敗 (HTTP ${prepareRes.status})`);
+  }
+
+  // 3. human
+  const humanRes = await fetch('https://game.3699tw.com/api/v1/play/human', {
+    method: 'POST',
+    headers: {
+      ...TZ_COMMON_HEADERS,
+      'x-g3699-session': String(g3699Session)
+    },
+    body: JSON.stringify({ platform: 'tz', account }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const humanData = await humanRes.json().catch(() => null);
+  const humanToken = humanData && humanData.human_token;
+  if (!humanRes.ok || !humanData || humanData.ok !== true || !humanToken) {
+    throw new Error((humanData && (humanData.message || humanData.error)) || `human 驗證失敗 (HTTP ${humanRes.status})`);
+  }
+
+  // 4. tz /api/v2/login
+  const apiBase = Array.isArray(prepareData.apiBases) && prepareData.apiBases[0]
+    ? String(prepareData.apiBases[0]).replace(/\/+$/, '')
+    : 'https://jackyp.tz6868.com';
+  const loginCfg = (prepareData.login && prepareData.login.human) || {};
+  const loginPath = String(loginCfg.path || '/api/v2/login');
+  const captchaHeaderName = String(loginCfg.header || 'X-Captcha-Token');
+
+  const tzRes = await fetch(apiBase + loginPath, {
+    method: 'POST',
+    headers: {
+      ...TZ_COMMON_HEADERS,
+      [captchaHeaderName]: String(humanToken)
+    },
+    body: JSON.stringify({
+      username: account,
+      password,
+      device_id: deviceId
+    }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const tzData = await tzRes.json().catch(() => null);
+  const tzToken = tzData && tzData.data && tzData.data.token;
+  if (!tzRes.ok || !tzData || Number(tzData.code) !== 200 || !tzToken) {
+    throw new Error((tzData && (tzData.message || tzData.msg || tzData.error)) || '帳號或密碼錯誤');
+  }
+
+  // 5. jdw8888.xyz /api/v1/auth/casino/login
+  let casinoData = null;
+  let casinoCookies = [];
+  try {
+    const casinoRes = await fetch('https://jdw8888.xyz/api/v1/auth/casino/login', {
+      method: 'POST',
+      headers: {
+        ...TZ_COMMON_HEADERS,
+        'Referer': 'https://jdw8888.xyz/me',
+        'ngrok-skip-browser-warning': 'true'
+      },
+      body: JSON.stringify({
+        platform: 'tz',
+        account,
+        token: String(tzToken)
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    casinoCookies = typeof casinoRes.headers.getSetCookie === 'function'
+      ? casinoRes.headers.getSetCookie()
+      : [];
+    casinoData = await casinoRes.json().catch(() => null);
+  } catch (_) {}
+
+  return {
+    base: apiBase,
+    token: String(tzToken),
+    tzData,
+    casinoData,
+    casinoCookies
+  };
+}
+
+app.post('/api/tz/login', accessJson, async (req, res) => {
+  try {
+    const account = String((req.body && req.body.account) || '').trim();
+    const password = String((req.body && req.body.password) || '');
+    const devIdRaw = String((req.body && req.body.device_id) || '').trim();
+    if (!account || !password) {
+      return res.status(400).json({ ok: false, error: '請輸入帳號與密碼' });
+    }
+    const devId = /^[a-f0-9]{32}$/i.test(devIdRaw)
+      ? devIdRaw
+      : crypto.randomBytes(16).toString('hex');
+
+    const result = await runTzBridgeLogin({
+      account,
+      password,
+      deviceId: devId
+    });
+
+    for (const rawCookie of result.casinoCookies || []) {
+      const mAt = String(rawCookie).match(/^(wk_at=[^;]+)/i);
+      const mRt = String(rawCookie).match(/^(wk_rt=[^;]+)/i);
+      const cookieKv = (mAt && mAt[1]) || (mRt && mRt[1]);
+      if (cookieKv) {
+        res.append('Set-Cookie', `${cookieKv}; Path=/; HttpOnly; SameSite=Lax; Secure`);
+      }
+    }
+
+    res.json({
+      ok: true,
+      base: result.base,
+      token: result.token,
+      user: (result.casinoData && result.casinoData.user) || (result.tzData && result.tzData.data) || null,
+      casinoToken: (result.casinoData && result.casinoData.token) || ''
+    });
+  } catch (error) {
+    res.status(400).json({
+      ok: false,
+      error: (error && error.message) || 'TZ 登入失敗'
+    });
+  }
+});
+
 registerUserPresence(app,server,requireAdmin,{appId:'scarab-heart',publicOrigin:process.env.PRESENCE_PUBLIC_ORIGIN||'https://scarabheart2.onrender.com',getPool,readRiskTrackerIdentity:(db,sessionId)=>readCurrentAccessIdentity(db,accessSessions,sessionId)});
 app.get('/healthz', (_req, res) => {
   res.status(200).json({ ok: true, version: '3.17-moon-rabbit-and-thor' });

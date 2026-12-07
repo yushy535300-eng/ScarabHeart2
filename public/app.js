@@ -188,10 +188,52 @@
   }
 
   async function loginToPlatform(actualPlatform, primaryBase, account, password) {
-    const candidates = actualPlatform === 'OFA'
-      ? ['https://www.ofa1188.net']
-      : ['https://www.tz6868.com'];
     const devId = deviceId(actualPlatform);
+
+    if (actualPlatform !== 'OFA') {
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+      try {
+        const res = await fetch('/api/tz/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json'
+          },
+          signal: controller ? controller.signal : undefined,
+          body: JSON.stringify({
+            account,
+            password,
+            device_id: devId
+          })
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.ok || !data.token) {
+          const msg = String((data && (data.error || data.message)) || ('TZ 登入失敗 (HTTP ' + res.status + ')')).trim();
+          const err = new Error(msg || '帳號或密碼錯誤');
+          if (/帳號|密碼|password|account|login/i.test(msg)) err.authFailed = true;
+          throw err;
+        }
+        return {
+          base: String(data.base || 'https://jackyp.tz6868.com'),
+          token: String(data.token),
+          user: data.user || null
+        };
+      } catch (error) {
+        if (error && error.name === 'AbortError') {
+          const e = new Error('登入驗證逾時，請稍後再試');
+          e.aborted = true;
+          throw e;
+        }
+        throw error;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    const candidates = ['https://www.ofa1188.net'];
     let lastError = null;
     for (let i = 0; i < candidates.length; i++) {
       const base = candidates[i];
@@ -200,8 +242,7 @@
       const timeoutMs = hasFallback ? 8000 : 15000;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       try {
-        const loginPath = actualPlatform === 'TZ' ? '/api/v2/login' : '/api/v1/login';
-        const result = await postJson(base + loginPath, {
+        const result = await postJson(base + '/api/v1/login', {
           username: account,
           password,
           device_id: devId
@@ -216,9 +257,6 @@
         return { base, token: String(token) };
       } catch (error) {
         lastError = error;
-        if (actualPlatform === 'TZ' && error && (String(error.data?.error_code) === '40312' || error.data?.data?.reason === 'missing_token')) {
-          throw new Error('TZ 需要官方人機驗證。請聯繫客服確認平台支援的驗證登入方式；此登入尚未完成。');
-        }
         const msg = String((error && error.message) || '');
         const isAuthFailure = !!(error && (
           error.authFailed ||
