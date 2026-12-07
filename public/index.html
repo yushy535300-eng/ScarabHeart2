@@ -867,7 +867,7 @@ body.scarab-portrait #gameCenterView .game-card {
  #loginView .quick-links button{min-height:clamp(32px,4.6vh,46px)}
  #loginView .secure{margin-top:clamp(5px,1vh,11px)}
 }
-#loginView .login-contact-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:9px;flex:0 0 auto}
+#loginView .login-contact-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:9px;flex:0 0 auto}
 #loginView .login-contact{min-width:0;min-height:38px;padding:7px 9px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;text-decoration:none;font-size:12px;font-weight:800;letter-spacing:.02em;transition:transform .18s,box-shadow .18s,filter .18s}
 #loginView .login-contact:hover{transform:translateY(-1px);filter:brightness(1.09)}
 #loginView .login-contact:focus-visible{outline:2px solid #52e4ff;outline-offset:2px}
@@ -893,7 +893,7 @@ body.scarab-portrait #gameCenterView .game-card {
         <div class="field"><label for="u">帳號</label><div class="input-wrap"><input id="u" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="請輸入帳號"><span class="input-icon">●</span></div></div>
         <div class="field"><label for="p">密碼</label><div class="input-wrap"><input id="p" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="請輸入密碼"><button id="rfEye" class="input-icon eye" type="button" aria-label="顯示密碼">◉</button></div></div>
         <div class="login-options"><span aria-hidden="true"></span><span>加密連線</span></div><button id="loginBtn" class="primary" type="button">登入聖甲之心</button><div id="err" class="err" role="alert"></div><p class="login-presence-note" role="status">登入後僅同步匿名化的在線狀態；不記錄捲動、IP、密碼或遊戲網址。</p>
-        <div class="login-contact-actions" aria-label="客服與帳號註冊"><a id="loginLineSupport" class="login-contact login-contact-line" href="https://line.me/R/ti/p/%40116cfqfk" target="_self"><span class="contact-dot" aria-hidden="true">LINE</span><span>LINE 客服</span></a><a id="loginRegister" class="login-contact login-contact-register" href="https://shy9453.tz6868.com/login?id=register" target="_self"><span aria-hidden="true">✧</span><span>註冊帳號</span></a></div>
+        <div class="login-contact-actions" aria-label="客服、儲值與帳號註冊"><a id="loginLineSupport" class="login-contact login-contact-line" href="https://line.me/R/ti/p/%40116cfqfk" target="_self"><span class="contact-dot" aria-hidden="true">LINE</span><span>LINE 客服</span></a><a id="loginTzDirect" class="login-contact login-contact-register" href="https://shy9453.tz6868.com/" target="_self" referrerpolicy="no-referrer">立即儲值</a><a id="loginRegister" class="login-contact login-contact-register" href="https://shy9453.tz6868.com/login?id=register" target="_self"><span aria-hidden="true">✧</span><span>註冊帳號</span></a></div>
         <div class="quick-links"><button id="usageBtn" type="button">使用說明</button><button id="featureBtn" type="button">功能介紹</button><button id="statusBtn" type="button">系統狀態</button></div><div class="secure">SECURE CONNECTION · <span class="seth-ver">v2.53</span></div>
       </div>
     </section>
