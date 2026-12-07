@@ -190,7 +190,7 @@
   async function loginToPlatform(actualPlatform, primaryBase, account, password) {
     const candidates = actualPlatform === 'OFA'
       ? ['https://www.ofa1188.net']
-      : Array.from(new Set([primaryBase, 'https://www.tz6868.com', 'https://www.tz6868.cc'].filter(Boolean)));
+      : ['https://www.tz6868.com'];
     const devId = deviceId(actualPlatform);
     let lastError = null;
     for (let i = 0; i < candidates.length; i++) {
@@ -200,7 +200,7 @@
       const timeoutMs = hasFallback ? 8000 : 15000;
       const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
       try {
-        const loginPath = base === 'https://www.tz6868.com' ? '/api/v2/login' : '/api/v1/login';
+        const loginPath = actualPlatform === 'TZ' ? '/api/v2/login' : '/api/v1/login';
         const result = await postJson(base + loginPath, {
           username: account,
           password,
@@ -216,6 +216,9 @@
         return { base, token: String(token) };
       } catch (error) {
         lastError = error;
+        if (actualPlatform === 'TZ' && error && (String(error.data?.error_code) === '40312' || error.data?.data?.reason === 'missing_token')) {
+          throw new Error('TZ 需要官方人機驗證。請聯繫客服確認平台支援的驗證登入方式；此登入尚未完成。');
+        }
         const msg = String((error && error.message) || '');
         const isAuthFailure = !!(error && (
           error.authFailed ||
