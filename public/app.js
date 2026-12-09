@@ -162,6 +162,11 @@
       e.cause = error;
       throw e;
     }
+    if (response.headers.get('cf-mitigated') === 'challenge') {
+      const error = new Error('平台要求完成真人驗證');
+      error.verificationRequired = true;
+      throw error;
+    }
     const text = await response.text();
     let data = null;
     try { data = JSON.parse(text); } catch (_) {}
@@ -261,6 +266,12 @@
       } catch (error) {
         lastError = error;
         const msg = String((error && error.message) || '');
+        const requiresVerification = actualPlatform === 'TZ' && (error?.verificationRequired || /真人驗證|機器人驗證|人機驗證|captcha[_ ]required|verification[_ ]required/i.test(msg));
+        if (requiresVerification) {
+          const verificationError = new Error('TZ 要求完成真人驗證。請前往 TZ 官方網站。');
+          verificationError.tzVerificationRequired = true;
+          throw verificationError;
+        }
         const isAuthFailure = !!(error && (
           error.authFailed ||
           error.status === 401 ||
@@ -597,7 +608,16 @@
     } catch (error) {
       stopPresence();
       session = null;
-      $('err').textContent = error && error.message ? error.message : '登入失敗，請稍後重試';
+      const notice = $('err');
+      notice.textContent = error && error.message ? error.message : '登入失敗，請稍後重試';
+      if (error?.tzVerificationRequired) {
+        const link = document.createElement('a');
+        link.href = 'https://www.tz6868.com/';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = '開啟 TZ 官方網站';
+        notice.append(document.createElement('br'), link);
+      }
     } finally {
       $('p').value='';
       button.disabled = false;
