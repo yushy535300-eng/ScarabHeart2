@@ -1,0 +1,951 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#020711">
+    <link rel="preconnect" href="https://play.godeebxp.com" crossorigin>
+  <link rel="preconnect" href="https://socket.godeebxp.com" crossorigin>
+  <link rel="dns-prefetch" href="//play.godeebxp.com">
+  <link rel="dns-prefetch" href="//socket.godeebxp.com">
+<title>聖甲之心助手</title>
+  <style>
+    :root{color-scheme:dark;--bg:#020711;--panel:rgba(7,17,31,.94);--line:rgba(95,165,210,.24);--cyan:#52e4ff;--blue:#557cff;--gold:#f2cb70;--text:#edf8ff;--muted:#7893a9;--danger:#ff7e89;--ok:#70e7b0}
+    *{box-sizing:border-box}html,body{min-height:100%;margin:0}body{color:var(--text);font-family:Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;background:radial-gradient(circle at 16% 42%,rgba(0,154,216,.16),transparent 28rem),radial-gradient(circle at 78% 18%,rgba(61,80,190,.12),transparent 30rem),linear-gradient(145deg,#02050c,#061321 52%,#020711);overflow-x:hidden}button,input,select{font:inherit}button{cursor:pointer}.hide{display:none!important}.app-shell{width:min(1180px,calc(100% - 36px));margin:0 auto}
+    .login-page{min-height:100dvh;display:grid;grid-template-columns:minmax(420px,1.25fr) minmax(360px,.75fr)}
+    .hero{position:relative;min-height:100dvh;display:grid;place-items:center;padding:54px 48px;overflow:hidden;border-right:1px solid rgba(119,179,216,.12)}
+    .hero:before{content:"";position:absolute;width:min(62vw,760px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(42,204,255,.16),rgba(35,72,190,.07) 43%,transparent 70%);filter:blur(4px)}
+    .hero:after{content:"";position:absolute;inset:30px;border:1px solid rgba(100,190,230,.1);clip-path:polygon(0 0,130px 0,130px 1px,1px 1px,1px 130px,0 130px,0 100%,100% 100%,100% calc(100% - 1px),calc(100% - 130px) calc(100% - 1px),calc(100% - 130px) 100%,0 100%);pointer-events:none}
+    .hero-content{position:relative;z-index:1;width:min(650px,100%);text-align:center}.hero-logo{display:block;width:min(520px,78vh,88%);aspect-ratio:1;object-fit:contain;margin:0 auto;filter:drop-shadow(0 28px 55px rgba(0,0,0,.65)) drop-shadow(0 0 38px rgba(40,180,255,.18));mix-blend-mode:screen}.hero-kicker{margin-top:-18px;color:var(--gold);font-size:12px;letter-spacing:.5em}.hero-title{margin:12px 0 0;font:800 clamp(30px,4vw,52px)/1.05 Georgia,serif;letter-spacing:.18em}.hero-copy{margin:14px auto 0;max-width:480px;color:#7793a9;font-size:12px;line-height:1.8;letter-spacing:.16em}
+    .login-side{min-height:100dvh;display:grid;place-items:center;padding:48px clamp(28px,5vw,72px)}.login-card{width:min(420px,100%)}.online-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}.brand-mini{font:700 12px/1 Georgia,serif;letter-spacing:.22em;color:#a5bdd0}.platform-wrap{position:relative}.platform-picker{min-height:38px;display:flex;align-items:center;gap:9px;padding:0 13px;border:1px solid rgba(94,214,174,.24);border-radius:999px;color:#bcefd9;background:rgba(10,39,36,.55);font-size:11px;font-weight:800;letter-spacing:.08em}.platform-picker .dot,.platform-menu .dot{width:7px;height:7px;border-radius:50%;background:#65edac;box-shadow:0 0 10px #65edac}.platform-menu{position:absolute;right:0;top:calc(100% + 8px);z-index:30;width:170px;padding:6px;border:1px solid var(--line);border-radius:14px;background:#081522;box-shadow:0 18px 50px rgba(0,0,0,.55)}.platform-menu button{width:100%;display:flex;align-items:center;gap:10px;padding:11px 12px;border:0;border-radius:10px;color:#dcecf6;background:transparent;text-align:left}.platform-menu button:hover{background:rgba(82,228,255,.08)}
+    .login-eyebrow{color:var(--cyan);font-size:11px;font-weight:800;letter-spacing:.25em}.login-title{margin:9px 0 8px;font:800 34px/1.2 Georgia,serif;letter-spacing:.12em}.login-sub{margin:0 0 30px;color:var(--muted);font-size:13px;line-height:1.8}.field{margin:0 0 17px}.field label{display:block;margin:0 0 8px;color:#92a9ba;font-size:11px;font-weight:700;letter-spacing:.12em}.input-wrap{position:relative}.input-wrap input{width:100%;min-height:54px;padding:0 50px 0 16px;border:1px solid #20374c;border-radius:14px;outline:0;color:var(--text);background:rgba(4,13,24,.88);transition:.18s ease}.input-wrap input:focus{border-color:var(--cyan);box-shadow:0 0 0 3px rgba(82,228,255,.08)}.input-icon{position:absolute;right:17px;top:50%;transform:translateY(-50%);color:#56758d;user-select:none}.eye{border:0;background:transparent}.login-options{display:flex;align-items:center;justify-content:space-between;min-height:34px;margin:1px 1px 12px;color:#8098aa;font-size:12px}.remember{display:inline-flex;gap:8px;align-items:center}.remember input{accent-color:#47dfff}.primary{width:100%;min-height:56px;border:0;border-radius:15px;background:linear-gradient(135deg,#59e9ff,#5d78ff);color:#03101d;font-size:15px;font-weight:950;letter-spacing:.06em;box-shadow:0 14px 34px rgba(45,135,255,.22)}.primary:disabled{opacity:.55;cursor:wait}.err{min-height:25px;margin-top:12px;color:var(--danger);font-size:12px;line-height:1.65;text-align:center}.quick-links{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:20px}.quick-links button{min-height:64px;border:1px solid rgba(96,151,190,.2);border-radius:13px;color:#9bb3c5;background:rgba(7,20,34,.56);font-size:11px}.quick-links button:hover{color:var(--cyan);border-color:rgba(82,228,255,.35)}.secure{margin-top:22px;color:#38556c;text-align:center;font-size:9px;letter-spacing:.18em}.seth-ver{color:#4c6c84}.announce{margin:0 0 18px;padding:12px;border:1px solid rgba(242,203,112,.24);border-radius:13px;background:rgba(78,53,16,.15);color:#dec990;font-size:12px}.announce-img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;border-radius:9px;margin-bottom:10px;background:#050b12}.announce-title{font-weight:800;margin-bottom:4px}.announce-text{white-space:pre-line;line-height:1.6}.announce-btn{display:inline-block;margin-top:8px;color:var(--cyan)}
+    .workspace{min-height:100dvh;padding:34px 0 64px}.topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:28px}.topbrand{display:flex;align-items:center;gap:13px}.topbrand img{width:52px;height:52px;object-fit:contain;mix-blend-mode:screen}.kicker{color:var(--cyan);font-size:10px;letter-spacing:.2em}.topbrand h1{margin:4px 0 0;font:800 24px/1 Georgia,serif;letter-spacing:.1em}.status-row{display:flex;align-items:center;gap:10px}.online{padding:9px 13px;border-radius:999px;color:#aef1d1;background:rgba(35,112,84,.18);border:1px solid rgba(80,220,165,.2);font-size:11px;font-weight:800}.ghost{min-height:38px;padding:0 14px;border:1px solid var(--line);border-radius:11px;color:#9bb3c5;background:rgba(8,22,37,.76)}.content-card{border:1px solid var(--line);border-radius:24px;background:linear-gradient(160deg,rgba(9,24,41,.93),rgba(4,12,23,.95));box-shadow:0 30px 80px rgba(0,0,0,.35);overflow:hidden}.content-head{padding:24px 26px 18px;border-bottom:1px solid rgba(102,160,196,.12)}.content-head h2{margin:0;font-size:20px;letter-spacing:.08em}.content-head p{margin:8px 0 0;color:var(--muted);font-size:12px}.games{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:24px}.game-card{position:relative;min-height:180px;padding:0;border:1px solid rgba(112,167,200,.2);border-radius:18px;overflow:hidden;color:#fff;background:#071421;text-align:left;transition:transform .18s ease,border-color .18s ease}.game-card:hover{transform:translateY(-3px);border-color:rgba(82,228,255,.48)}.game-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.game-shade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 20%,rgba(2,7,14,.2) 45%,rgba(2,7,14,.96))}.game-meta{position:absolute;left:17px;right:42px;bottom:16px}.game-meta small{display:block;color:var(--cyan);font-size:9px;font-weight:900;letter-spacing:.16em}.game-meta b{display:block;margin-top:5px;font-size:15px;letter-spacing:.04em}.game-arrow{position:absolute;right:17px;bottom:16px;color:var(--cyan);font-size:23px}
+    .room-layout{display:grid;grid-template-columns:1fr 320px;gap:0}.room-main,.room-side{padding:22px}.room-side{border-left:1px solid rgba(102,160,196,.12)}.room-title-row{display:flex;justify-content:space-between;align-items:start;gap:16px;margin-bottom:16px}.room-title-row h2{margin:4px 0 0;font-size:22px}.coins{color:#c5d5e0;font-size:12px}.tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:16px 0}.board-tab{min-height:42px;border:1px solid rgba(96,151,190,.2);border-radius:11px;color:#7e9aae;background:#071522;font-size:11px;font-weight:800}.board-tab.active{color:#03101d;background:linear-gradient(135deg,#52e4ff,#557cff);border-color:transparent}#recommend{display:grid;gap:9px;min-height:100px}.room-card{display:grid;grid-template-columns:48px 1fr auto;align-items:center;gap:12px;padding:13px;border:1px solid rgba(89,154,195,.18);border-radius:13px;background:rgba(8,23,38,.65);cursor:pointer}.room-card:hover{border-color:rgba(82,228,255,.38)}.room-rank{width:40px;height:40px;display:grid;place-items:center;border-radius:11px;color:var(--gold);background:rgba(242,203,112,.1);font-weight:900}.room-card b{display:block;font-size:14px}.room-card small{display:block;margin-top:4px;color:var(--muted)}.score{color:var(--cyan);font-size:13px;font-weight:900}.side-label{display:block;margin:5px 0 8px;color:#8aa2b4;font-size:11px;font-weight:800;letter-spacing:.1em}.room-input{width:100%;min-height:50px;padding:0 14px;border:1px solid #20374c;border-radius:13px;outline:0;color:#fff;background:#061320}.side-actions{display:grid;gap:9px;margin-top:12px}.side-actions button{min-height:48px;border-radius:12px;font-weight:850}.secondary{border:1px solid var(--line);color:#adc1d0;background:#0a1a29}.mini-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px;color:var(--muted);font-size:11px}
+
+    /* Device-adaptive original ScarabHeart login/game viewport.
+       The provider frame fills the real available width/height without crop. */
+    #gameView {width:100%;width:100dvw;height:100%;height:100dvh;max-width:none;max-height:none;overflow:hidden}
+    #gameView #gameFrame {width:100%;height:100%;object-fit:contain;max-width:none;max-height:none}
+    @media (max-width:480px) {
+      #gameView .game-exit{min-height:36px;padding:0 10px;font-size:13px}
+    }
+    #gameView{position:fixed;inset:0;z-index:10000;background:#000}#gameFrame{width:100%;height:100%;border:0;display:block;background:#000}.game-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;background:radial-gradient(circle at 50% 45%,#0c263c,#02060c 70%);transition:opacity .35s ease}.game-loading.done{opacity:0;pointer-events:none}.game-loading-inner{text-align:center}.game-loading img{width:108px;height:108px;object-fit:contain;mix-blend-mode:screen;filter:drop-shadow(0 0 20px rgba(82,228,255,.3))}.loader-ring{width:42px;height:42px;margin:10px auto 18px;border:3px solid rgba(82,228,255,.15);border-top-color:var(--cyan);border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}#gameLoadStatus{color:#b8cad6;font-size:12px;letter-spacing:.08em}.game-exit{position:absolute;top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));z-index:6;min-height:38px;padding:0 13px;border:1px solid rgba(255,255,255,.22);border-radius:999px;color:#d9e7ef;background:rgba(3,10,17,.72);backdrop-filter:blur(8px)}
+    .info-view{position:fixed;inset:0;z-index:20000;overflow:auto;padding:36px 18px;background:rgba(2,7,17,.97)}.info-shell{width:min(720px,100%);margin:auto;padding:26px;border:1px solid var(--line);border-radius:22px;background:#071522}.info-head{display:flex;align-items:center;gap:14px;margin-bottom:18px}.info-head h2{margin:0}.info-back{width:42px;height:42px;border:1px solid var(--line);border-radius:12px;color:#cce0ed;background:#0a1c2b}.info-item{margin-top:10px;padding:15px;border:1px solid rgba(96,151,190,.15);border-radius:13px;background:rgba(9,28,45,.55)}.info-item b{color:var(--cyan)}.info-item p{margin:7px 0 0;color:#9ab0bf;font-size:13px;line-height:1.8}
+    @media(max-width:920px){.login-page{grid-template-columns:1fr}.hero{min-height:43dvh;padding:24px 22px 6px;border-right:0;border-bottom:1px solid rgba(119,179,216,.09)}.hero:after{inset:14px}.hero-logo{width:min(300px,38dvh)}.hero-kicker{margin-top:-12px}.hero-title{font-size:28px}.hero-copy{display:none}.login-side{min-height:57dvh;padding:28px 22px 42px;align-items:start}.online-row{margin-bottom:22px}.games{grid-template-columns:repeat(2,minmax(0,1fr));padding:15px;gap:11px}.game-card{min-height:150px}.room-layout{grid-template-columns:1fr}.room-side{border-left:0;border-top:1px solid rgba(102,160,196,.12)}}
+    @media(max-width:560px){.app-shell{width:min(100% - 20px,1180px)}.hero{min-height:35dvh}.hero-logo{width:min(245px,31dvh)}.hero-title{font-size:22px}.hero-kicker{font-size:9px}.login-title{font-size:28px}.login-side{min-height:65dvh;padding:24px 19px 38px}.brand-mini{display:none}.online-row{justify-content:flex-end}.quick-links{gap:6px}.workspace{padding-top:17px}.topbar{align-items:flex-start}.status-row{flex-direction:column;align-items:flex-end}.topbrand h1{font-size:19px}.games{grid-template-columns:1fr}.game-card{min-height:170px}.tabs{grid-template-columns:repeat(2,1fr)}.room-main,.room-side{padding:16px}}
+  
+  </style>
+
+<style id="v283-game-card-fit">
+/* v2.83 — keep game artwork visible without oversized cards */
+.game-grid,
+.games-grid,
+#gameGrid {
+  align-items: stretch;
+}
+
+.game-card,
+.game-tile {
+  aspect-ratio: 16 / 9 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+
+.game-card img,
+.game-tile img,
+.game-card .game-cover,
+.game-tile .game-cover {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  background: #07111d;
+}
+
+/* Desktop: three columns, but don't let the cards become huge. */
+@media (min-width: 900px) {
+  .game-grid,
+  .games-grid,
+  #gameGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 16px !important;
+  }
+  .game-card,
+  .game-tile {
+    width: 100% !important;
+    max-width: 360px !important;
+    margin-inline: auto !important;
+  }
+}
+
+/* Tablet: two columns. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .game-grid,
+  .games-grid,
+  #gameGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+  .game-card,
+  .game-tile {
+    width: 100% !important;
+    max-width: 360px !important;
+    margin-inline: auto !important;
+  }
+}
+
+/* Phone: one clean column, full artwork, safe side margins. */
+@media (max-width: 599px) {
+  .game-grid,
+  .games-grid,
+  #gameGrid {
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+    padding-inline: 8px !important;
+  }
+  .game-card,
+  .game-tile {
+    width: min(100%, 420px) !important;
+    aspect-ratio: 16 / 9 !important;
+    margin-inline: auto !important;
+    border-radius: 14px !important;
+  }
+  .game-card img,
+  .game-tile img,
+  .game-card .game-cover,
+  .game-tile .game-cover {
+    object-fit: contain !important;
+    object-position: center center !important;
+  }
+}
+</style>
+
+
+<style id="v284-game-card-blur-bg">
+/* v2.84 — no side blanks: use the same game art as a blurred enlarged background */
+.game-card,
+.game-tile {
+  position: relative !important;
+  isolation: isolate !important;
+  background: #07111d !important;
+  overflow: hidden !important;
+}
+
+.game-card::before,
+.game-tile::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: -6px !important;
+  background-image: var(--game-bg) !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  transform: scale(1.14) !important;
+  filter: blur(18px) saturate(1.05) brightness(.85) !important;
+  opacity: .88 !important;
+  z-index: 0 !important;
+}
+
+.game-card::after,
+.game-tile::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 !important;
+  background: linear-gradient(180deg, rgba(2,8,18,.18) 0%, rgba(2,8,18,.10) 38%, rgba(2,7,14,.82) 100%) !important;
+  z-index: 1 !important;
+  pointer-events: none !important;
+}
+
+.game-card img,
+.game-tile img,
+.game-card .game-cover,
+.game-tile .game-cover {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 2 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+  background: transparent !important;
+}
+
+.game-card .game-shade,
+.game-tile .game-shade {
+  z-index: 3 !important;
+  background: linear-gradient(180deg, rgba(0,0,0,0) 18%, rgba(2,7,14,.08) 44%, rgba(2,7,14,.92) 100%) !important;
+}
+
+.game-card .game-meta,
+.game-card .game-arrow,
+.game-tile .game-meta,
+.game-tile .game-arrow {
+  position: absolute !important;
+  z-index: 4 !important;
+}
+
+@media (min-width: 900px) {
+  .game-card,
+  .game-tile {
+    max-width: 360px !important;
+  }
+}
+
+@media (max-width: 599px) {
+  .game-card,
+  .game-tile {
+    width: min(100%, 420px) !important;
+    aspect-ratio: 16 / 9 !important;
+  }
+  .game-card::before,
+  .game-tile::before {
+    filter: blur(16px) saturate(1.03) brightness(.88) !important;
+    transform: scale(1.12) !important;
+  }
+}
+</style>
+
+
+  <!-- v2.89 iPhone / iPad Home Screen App -->
+  <meta name="application-name" content="聖甲之心助手">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="聖甲之心助手">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="format-detection" content="telephone=no">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="/pwa-icons/apple-touch-icon-180.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="/pwa-icons/icon-192.png">
+
+
+<style id="v289-home-screen-mode">
+  @media (display-mode: standalone), (display-mode: fullscreen) {
+    html, body {
+      width: 100%;
+      min-height: 100dvh;
+      margin: 0;
+      overscroll-behavior: none;
+    }
+    body {
+      padding-top: env(safe-area-inset-top);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: env(safe-area-inset-bottom);
+      padding-left: env(safe-area-inset-left);
+    }
+  }
+</style>
+
+
+<style id="v299-portrait-room-orientation-fix">
+/* v2.99: returning from an ATG landscape document must rebuild a clean portrait grid. */
+html.scarab-portrait #gameCenterView,
+body.scarab-portrait #gameCenterView {
+  width:100% !important;
+  height:auto !important;
+  min-height:100dvh !important;
+  transform:none !important;
+  zoom:1 !important;
+  overflow:visible !important;
+}
+html.scarab-portrait #gameCenterView .games,
+body.scarab-portrait #gameCenterView .games {
+  display:grid !important;
+  grid-template-columns:1fr !important;
+  grid-auto-flow:row !important;
+  grid-auto-rows:auto !important;
+  align-items:stretch !important;
+  height:auto !important;
+  min-height:0 !important;
+  transform:none !important;
+}
+html.scarab-portrait #gameCenterView .game-card,
+body.scarab-portrait #gameCenterView .game-card {
+  position:relative !important;
+  inset:auto !important;
+  width:min(100%,420px) !important;
+  height:auto !important;
+  min-height:0 !important;
+  max-height:none !important;
+  aspect-ratio:16/9 !important;
+  margin:0 auto !important;
+  transform:none !important;
+  flex:none !important;
+}
+#roomPickToast{
+  position:fixed;
+  z-index:10008;
+  top:max(62px,calc(env(safe-area-inset-top) + 42px));
+  left:50%;
+  transform:translateX(-50%);
+  width:min(88vw,340px);
+  padding:13px 16px;
+  border-radius:15px;
+  border:1px solid rgba(88,223,255,.48);
+  background:linear-gradient(160deg,rgba(4,17,31,.94),rgba(2,9,17,.96));
+  box-shadow:0 18px 44px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.05);
+  text-align:center;
+  pointer-events:none;
+  backdrop-filter:blur(10px);
+}
+#roomPickToast .pick-label{font-size:11px;letter-spacing:.12em;color:#7ea2b8}
+#roomPickToast .pick-number{margin-top:4px;font-size:25px;font-weight:950;color:#f4fbff}
+#roomPickToast .pick-state{margin-top:4px;font-size:12px;color:#62ddff}
+</style>
+
+
+
+
+
+
+
+
+<style id="v303-mobile-login-clean-fit">
+.mobile-login-brand{display:none}
+
+@media (max-width:700px){
+  html,body{
+    margin:0;
+    width:100%;
+    min-height:100%;
+    overflow-x:hidden;
+  }
+
+  body:has(#loginView:not(.hide)){
+    height:100dvh!important;
+    min-height:100dvh!important;
+    overflow:hidden!important;
+  }
+
+  #loginView.login-page:not(.hide){
+    display:block!important;
+    width:100%!important;
+    height:100dvh!important;
+    min-height:100dvh!important;
+    max-height:100dvh!important;
+    overflow:hidden!important;
+    background:linear-gradient(180deg,#061525 0%,#030b14 100%)!important;
+  }
+
+  /* Mobile no longer uses the huge desktop hero block. */
+  #loginView .hero{
+    display:none!important;
+  }
+
+  #loginView .login-side{
+    box-sizing:border-box!important;
+    width:100%!important;
+    height:100dvh!important;
+    min-height:0!important;
+    padding:max(18px,env(safe-area-inset-top)) 18px max(10px,env(safe-area-inset-bottom))!important;
+    display:flex!important;
+    justify-content:center!important;
+    align-items:stretch!important;
+    overflow:hidden!important;
+  }
+
+  #loginView .login-card{
+    position:relative!important;
+    box-sizing:border-box!important;
+    width:min(100%,560px)!important;
+    height:100%!important;
+    min-height:0!important;
+    margin:0 auto!important;
+    display:flex!important;
+    flex-direction:column!important;
+    overflow:hidden!important;
+  }
+
+  /* Clean compact brand header */
+  #loginView .mobile-login-brand{
+    display:flex!important;
+    align-items:center!important;
+    gap:12px!important;
+    height:62px!important;
+    min-height:62px!important;
+    flex:0 0 62px!important;
+    padding-right:132px!important;
+    margin:0 0 8px!important;
+  }
+
+  #loginView .mobile-login-brand img{
+    display:block!important;
+    width:58px!important;
+    height:58px!important;
+    object-fit:contain!important;
+    filter:drop-shadow(0 6px 16px rgba(0,0,0,.35))!important;
+  }
+
+  #loginView .mobile-brand-en{
+    color:#76dbea!important;
+    font-size:9px!important;
+    line-height:1!important;
+    letter-spacing:.30em!important;
+    margin-bottom:7px!important;
+    white-space:nowrap!important;
+  }
+
+  #loginView .mobile-brand-zh{
+    color:#f3f8fc!important;
+    font:800 20px/1 Georgia,serif!important;
+    letter-spacing:.14em!important;
+    white-space:nowrap!important;
+  }
+
+  /* Keep platform selector in the same header line */
+  #loginView .online-row{
+    position:absolute!important;
+    z-index:20!important;
+    right:0!important;
+    top:12px!important;
+    width:auto!important;
+    height:36px!important;
+    min-height:36px!important;
+    margin:0!important;
+    display:block!important;
+  }
+
+  #loginView .brand-mini{display:none!important}
+
+  #loginView .platform-wrap{
+    height:36px!important;
+  }
+
+  #loginView .platform-picker{
+    height:36px!important;
+    min-height:36px!important;
+    padding:0 12px!important;
+    gap:7px!important;
+    font-size:10.5px!important;
+  }
+
+  #loginView .login-eyebrow{
+    margin:0!important;
+    font-size:9px!important;
+    line-height:1.1!important;
+    letter-spacing:.23em!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .login-title{
+    margin:5px 0 2px!important;
+    font-size:clamp(29px,7.3vw,36px)!important;
+    line-height:1!important;
+    letter-spacing:.09em!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .login-sub{
+    margin:0 0 9px!important;
+    color:#7694aa!important;
+    font-size:11px!important;
+    line-height:1.3!important;
+    flex:0 0 auto!important;
+  }
+
+  /* Full 16:9 artwork: never crop, never stretch. */
+  #loginView .announce{
+    box-sizing:border-box!important;
+    margin:0 0 10px!important;
+    padding:7px!important;
+    border-radius:13px!important;
+    background:linear-gradient(180deg,rgba(38,32,18,.40),rgba(15,23,31,.78))!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .announce-img{
+    display:block!important;
+    width:100%!important;
+    height:auto!important;
+    max-height:none!important;
+    aspect-ratio:16/9!important;
+    object-fit:contain!important;
+    object-position:center!important;
+    margin:0 0 6px!important;
+    border-radius:9px!important;
+    background:#050b12!important;
+  }
+
+  #loginView .announce-title{
+    margin:0 0 2px!important;
+    font-size:11px!important;
+    line-height:1.2!important;
+  }
+
+  #loginView .announce-text{
+    margin:0!important;
+    font-size:9.5px!important;
+    line-height:1.25!important;
+    white-space:normal!important;
+  }
+
+  #loginView .field{
+    margin:0 0 7px!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .field label{
+    display:block!important;
+    margin:0 0 4px!important;
+    font-size:9.5px!important;
+    line-height:1!important;
+  }
+
+  #loginView .input-wrap input{
+    box-sizing:border-box!important;
+    width:100%!important;
+    height:48px!important;
+    min-height:48px!important;
+    padding:0 44px 0 15px!important;
+    border-radius:12px!important;
+    font-size:16px!important;
+  }
+
+  #loginView .input-icon{
+    right:14px!important;
+  }
+
+  #loginView .login-options{
+    height:27px!important;
+    min-height:27px!important;
+    margin:0 2px 7px!important;
+    font-size:10.5px!important;
+    flex:0 0 27px!important;
+  }
+
+  #loginView .primary{
+    height:50px!important;
+    min-height:50px!important;
+    border-radius:13px!important;
+    font-size:14px!important;
+    flex:0 0 50px!important;
+  }
+
+  #loginView .err{
+    min-height:0!important;
+    height:auto!important;
+    margin:3px 0 0!important;
+    font-size:9px!important;
+    line-height:1.1!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .err:empty{display:none!important}
+
+  #loginView .quick-links{
+    grid-template-columns:repeat(3,1fr)!important;
+    gap:6px!important;
+    margin-top:8px!important;
+    flex:0 0 auto!important;
+  }
+
+  #loginView .quick-links button{
+    height:38px!important;
+    min-height:38px!important;
+    padding:0 4px!important;
+    border-radius:10px!important;
+    font-size:9.5px!important;
+  }
+
+  #loginView .secure{
+    margin-top:6px!important;
+    font-size:6.8px!important;
+    line-height:1!important;
+    letter-spacing:.10em!important;
+    flex:0 0 auto!important;
+  }
+}
+
+/* Short mobile viewports get one controlled compact pass. */
+@media (max-width:700px) and (max-height:780px){
+  #loginView .login-side{
+    padding-top:max(10px,env(safe-area-inset-top))!important;
+  }
+
+  #loginView .mobile-login-brand{
+    height:54px!important;
+    min-height:54px!important;
+    flex-basis:54px!important;
+    margin-bottom:5px!important;
+  }
+
+  #loginView .mobile-login-brand img{
+    width:50px!important;
+    height:50px!important;
+  }
+
+  #loginView .mobile-brand-en{
+    font-size:7.5px!important;
+    margin-bottom:5px!important;
+  }
+
+  #loginView .mobile-brand-zh{
+    font-size:18px!important;
+  }
+
+  #loginView .online-row{top:9px!important}
+
+  #loginView .platform-picker{
+    height:32px!important;
+    min-height:32px!important;
+  }
+
+  #loginView .login-title{
+    margin-top:3px!important;
+    font-size:26px!important;
+  }
+
+  #loginView .login-sub{
+    margin-bottom:6px!important;
+    font-size:10px!important;
+  }
+
+  #loginView .announce{
+    padding:5px!important;
+    margin-bottom:6px!important;
+  }
+
+  #loginView .announce-img{
+    margin-bottom:4px!important;
+  }
+
+  #loginView .announce-title{font-size:10px!important}
+  #loginView .announce-text{font-size:8.5px!important}
+
+  #loginView .field{margin-bottom:5px!important}
+  #loginView .field label{margin-bottom:3px!important}
+
+  #loginView .input-wrap input{
+    height:43px!important;
+    min-height:43px!important;
+  }
+
+  #loginView .login-options{
+    height:23px!important;
+    min-height:23px!important;
+    flex-basis:23px!important;
+    margin-bottom:5px!important;
+  }
+
+  #loginView .primary{
+    height:44px!important;
+    min-height:44px!important;
+    flex-basis:44px!important;
+  }
+
+  #loginView .quick-links{margin-top:5px!important}
+
+  #loginView .quick-links button{
+    height:31px!important;
+    min-height:31px!important;
+    font-size:8.5px!important;
+  }
+
+  #loginView .secure{
+    margin-top:4px!important;
+    font-size:6px!important;
+  }
+}
+</style>
+
+
+<style id="v304-mobile-login-balanced-spacing">
+/* v3.04 — keep the clean v3.03 layout, but use the unused lower viewport
+   as breathing room instead of packing everything tightly at the top. */
+@media (max-width:700px) and (min-height:790px){
+  #loginView .login-side{
+    padding-top:max(24px,env(safe-area-inset-top))!important;
+    padding-bottom:max(18px,env(safe-area-inset-bottom))!important;
+  }
+
+  #loginView .mobile-login-brand{
+    height:68px!important;
+    min-height:68px!important;
+    flex-basis:68px!important;
+    margin-bottom:14px!important;
+    gap:14px!important;
+  }
+
+  #loginView .mobile-login-brand img{
+    width:64px!important;
+    height:64px!important;
+  }
+
+  #loginView .mobile-brand-en{
+    margin-bottom:8px!important;
+  }
+
+  #loginView .mobile-brand-zh{
+    font-size:21px!important;
+  }
+
+  #loginView .online-row{
+    top:15px!important;
+  }
+
+  #loginView .platform-picker{
+    height:38px!important;
+    min-height:38px!important;
+    padding:0 13px!important;
+  }
+
+  #loginView .login-eyebrow{
+    margin-bottom:2px!important;
+  }
+
+  #loginView .login-title{
+    margin:6px 0 5px!important;
+    font-size:clamp(31px,7.5vw,37px)!important;
+  }
+
+  #loginView .login-sub{
+    margin-bottom:14px!important;
+    font-size:11.5px!important;
+    line-height:1.4!important;
+  }
+
+  #loginView .announce{
+    margin-bottom:15px!important;
+    padding:8px!important;
+  }
+
+  #loginView .announce-img{
+    margin-bottom:7px!important;
+  }
+
+  #loginView .announce-title{
+    margin-bottom:3px!important;
+    font-size:11.5px!important;
+  }
+
+  #loginView .announce-text{
+    font-size:10px!important;
+    line-height:1.35!important;
+  }
+
+  #loginView .field{
+    margin-bottom:11px!important;
+  }
+
+  #loginView .field label{
+    margin-bottom:5px!important;
+    font-size:10px!important;
+  }
+
+  #loginView .input-wrap input{
+    height:51px!important;
+    min-height:51px!important;
+  }
+
+  #loginView .login-options{
+    height:32px!important;
+    min-height:32px!important;
+    flex-basis:32px!important;
+    margin:0 2px 11px!important;
+    font-size:11px!important;
+  }
+
+  #loginView .primary{
+    height:54px!important;
+    min-height:54px!important;
+    flex-basis:54px!important;
+    font-size:14.5px!important;
+  }
+
+  #loginView .quick-links{
+    margin-top:13px!important;
+    gap:7px!important;
+  }
+
+  #loginView .quick-links button{
+    height:42px!important;
+    min-height:42px!important;
+    font-size:10px!important;
+  }
+
+  #loginView .secure{
+    margin-top:10px!important;
+    font-size:7px!important;
+    letter-spacing:.12em!important;
+  }
+}
+
+/* Very tall phones get a little more vertical breathing room, not larger artwork. */
+@media (max-width:700px) and (min-height:900px){
+  #loginView .login-side{
+    padding-top:max(32px,env(safe-area-inset-top))!important;
+    padding-bottom:max(24px,env(safe-area-inset-bottom))!important;
+  }
+
+  #loginView .mobile-login-brand{
+    margin-bottom:18px!important;
+  }
+
+  #loginView .login-sub{
+    margin-bottom:17px!important;
+  }
+
+  #loginView .announce{
+    margin-bottom:18px!important;
+  }
+
+  #loginView .field{
+    margin-bottom:13px!important;
+  }
+
+  #loginView .login-options{
+    margin-bottom:13px!important;
+  }
+
+  #loginView .quick-links{
+    margin-top:15px!important;
+  }
+
+  #loginView .secure{
+    margin-top:12px!important;
+  }
+}
+</style>
+
+<style id="scarab-more-games-cover">
+    #moreGames .provider-card{aspect-ratio:16/9;min-height:0!important;}
+    #moreGames .provider-card::before{background-size:cover!important;filter:blur(20px) saturate(1.2) brightness(.78)!important;transform:scale(1.13)!important;opacity:.94!important}
+    #moreGames .provider-card::after{background:linear-gradient(180deg,rgba(2,7,14,.02) 5%,rgba(2,7,14,.03) 42%,rgba(2,7,14,.82) 100%)!important}
+    #moreGames .provider-card img{object-fit:cover!important;object-position:center 42%!important;filter:saturate(1.06);}
+    /* Lunar Rabbit: keep the entire cover in frame rather than blowing up and cropping the rabbit. */
+    #moreGames .provider-card:not(.rsg-platform-card) img{left:8%!important;top:5%!important;right:auto!important;bottom:auto!important;width:84%!important;height:88%!important;object-fit:contain!important;object-position:center center!important;filter:saturate(1.02)!important}
+    #moreGames .provider-card .game-meta{left:15px;bottom:13px;text-shadow:0 2px 8px #000}
+    #moreGames .provider-card .game-arrow{right:14px;bottom:12px;text-shadow:0 2px 8px #000}
+    @media(max-width:560px){#moreGames .provider-card{width:min(100%,460px)!important;aspect-ratio:16/9!important;min-height:0!important}}
+  </style>
+
+<style id="presence-notice-style">
+.login-presence-note{margin:6px 1px 0;color:#536d80;font-size:9px;line-height:1.35;text-align:center}
+@media(max-width:700px){#loginView .login-presence-note{margin:4px 0 0;font-size:7.5px;line-height:1.2;flex:0 0 auto}}
+</style>
+<style id="scarab-more-games-cta">
+.more-games-entry{padding:0 22px 18px}
+.more-games-cta{position:relative;isolation:isolate;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;width:100%;min-height:76px;padding:12px 16px;border:1px solid rgba(248,212,126,.75);border-radius:16px;background:linear-gradient(110deg,#081b31 0%,#174369 52%,#101e30 100%);box-shadow:inset 0 1px 0 rgba(255,247,197,.28),0 5px 24px rgba(31,131,255,.25);color:#fce4a7;cursor:pointer;text-align:center;transition:border-color .2s,box-shadow .2s,transform .2s}
+.more-games-cta:hover,.more-games-cta:focus-visible{border-color:#ffe6a1;box-shadow:inset 0 1px rgba(255,247,197,.5),0 0 22px rgba(66,192,255,.35);transform:translateY(-1px)}
+.more-games-cta:focus-visible{outline:2px solid #fff0a6;outline-offset:3px}
+.more-games-cta-icon{display:grid;place-items:center;width:40px;height:40px;border:1px solid rgba(249,202,113,.45);border-radius:11px;background:rgba(9,17,32,.5);font-size:25px;color:#f8cb69}
+.more-games-cta-label{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.more-games-cta-label strong{font-size:clamp(17px,2.3vw,21px);font-weight:900;letter-spacing:.08em;line-height:1.2}
+.more-games-cta-label small{font-size:clamp(10px,1.6vw,12px);font-weight:650;color:#c4e5fa;line-height:1.35}
+.more-games-cta-arrow{font-size:32px;color:#ffdb80}
+@media(max-width:560px){.more-games-entry{padding:0 15px 16px}.more-games-cta{min-height:73px;padding:10px 12px;grid-template-columns:36px minmax(0,1fr) 36px;gap:6px}.more-games-cta-icon{width:34px;height:34px;font-size:21px}.more-games-cta-arrow{font-size:27px}}
+</style>
+<style id="scarab-rsg-photo-and-entry-20261023">
+/* Keep the original RSG gold wordmark visible in the middle of the game tile. */
+#moreGames .rsg-platform-card img{object-position:50% 50%!important;filter:saturate(1.08) contrast(1.02)!important}
+#moreGames .rsg-platform-card .game-shade{background:linear-gradient(180deg,rgba(2,7,14,.34) 0%,rgba(2,7,14,0) 38%,rgba(2,7,14,.08) 100%)!important}
+#moreGames .rsg-platform-card .game-meta{left:12px!important;top:10px!important;bottom:auto!important;right:auto!important;max-width:45%;padding:5px 9px;border:1px solid rgba(250,220,148,.55);border-radius:8px;background:rgba(4,16,28,.78);box-shadow:0 4px 12px rgba(0,0,0,.25);text-shadow:0 1px 4px #000}
+#moreGames .rsg-platform-card .game-meta small{display:none}
+#moreGames .rsg-platform-card .game-meta b{margin:0;font-size:12px;letter-spacing:.05em;color:#f9d993}
+#moreGames .rsg-platform-card .game-arrow{right:12px!important;bottom:11px!important}
+@keyframes scarabMoreGamesGlow{0%,100%{box-shadow:inset 0 1px 0 rgba(255,247,197,.28),0 5px 24px rgba(31,131,255,.25)}50%{box-shadow:inset 0 1px 0 rgba(255,247,197,.35),0 5px 28px rgba(31,131,255,.32),0 0 18px rgba(247,193,80,.18)}}
+.more-games-cta{animation:scarabMoreGamesGlow 3.2s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.more-games-cta{animation:none}}
+</style>
+<script src="/agent-context.js?v=7" defer></script><script src="/ofa-login-device.js?v=2" defer></script><style id="scarab-login-desktop-fit-20261104">
+@media(min-width:921px){
+ body:has(#loginView:not(.hide)){height:100dvh;overflow:hidden}
+ #loginView.login-page:not(.hide){height:100dvh;min-height:0;overflow:hidden;grid-template-columns:minmax(0,1.3fr) minmax(380px,.8fr)}
+ #loginView .hero{height:100dvh;min-height:0;padding:clamp(12px,3vh,38px) 30px}
+ #loginView .hero-logo{width:min(410px,49vh,75%)}
+ #loginView .hero-kicker{margin-top:-10px}
+ #loginView .login-side{height:100dvh;min-height:0;padding:clamp(10px,2.2vh,25px) clamp(22px,4vw,60px);overflow:hidden}
+ #loginView .login-card{width:min(420px,100%);max-height:calc(100dvh - 20px);display:flex;flex-direction:column;justify-content:center}
+ #loginView .online-row{margin-bottom:clamp(8px,2vh,20px)}
+ #loginView .login-sub{margin-bottom:clamp(8px,1.2vh,13px)}
+ #loginView .announce{padding:7px;margin-bottom:clamp(6px,1.2vh,12px)}
+ #loginView .announce-img{max-height:clamp(105px,22vh,205px);object-fit:contain}
+ #loginView .field{margin-bottom:clamp(5px,1vh,10px)}
+ #loginView .login-options{margin:4px 0}
+ #loginView .primary{min-height:clamp(38px,5.4vh,51px)}
+ #loginView .quick-links{margin-top:clamp(5px,1vh,10px)}
+ #loginView .quick-links button{min-height:clamp(32px,4.6vh,46px)}
+ #loginView .secure{margin-top:clamp(5px,1vh,11px)}
+}
+#loginView .login-contact-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:9px;flex:0 0 auto}
+#loginView .login-contact{min-width:0;min-height:38px;padding:7px 9px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:10px;text-decoration:none;font-size:12px;font-weight:800;letter-spacing:.02em;transition:transform .18s,box-shadow .18s,filter .18s}
+#loginView .login-contact:hover{transform:translateY(-1px);filter:brightness(1.09)}
+#loginView .login-contact:focus-visible{outline:2px solid #52e4ff;outline-offset:2px}
+#loginView .login-contact-line{background:#06c755;color:#fff;box-shadow:0 5px 17px #06c75522}
+#loginView .contact-dot{font-size:8px;font-weight:950;border:1.5px solid #fff;border-radius:50%;width:25px;height:21px;display:grid;place-items:center}
+#loginView .login-contact-register{color:#f2cb70;border:1px solid #856c38;background:linear-gradient(125deg,#122338,#091422);box-shadow:inset 0 1px #ffffff12}
+@media(max-width:920px){#loginView .login-contact-actions{gap:7px;margin-top:7px}#loginView .login-contact{min-height:34px;padding:6px 7px;font-size:11px}}
+@media(max-width:700px) and (max-height:780px){#loginView .login-contact-actions{margin-top:4px}#loginView .login-contact{min-height:29px;padding:4px 6px;font-size:10px}}
+</style>
+<style id="scarab-v4-theme">
+:root{--v4-gold:#ffdc83;--v4-blue:#41d9ff;--v4-pink:#c46cff;--v4-bg:#030a17}
+body.v4{background:#020612!important;color:#e6f3ff!important;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif!important;min-height:100dvh!important;overflow-x:hidden!important}
+.v4-space{position:fixed;inset:0;z-index:-1;overflow:hidden;background:radial-gradient(ellipse at 75% 5%,#22204f 0,transparent 33%),radial-gradient(ellipse at 0% 75%,#072b60 0,transparent 50%),linear-gradient(150deg,#02030c,#051225 52%,#02050d)}
+.v4-nebula{position:absolute;inset:-25%;background:conic-gradient(from 40deg at 50% 50%,transparent,#194caa35,transparent 22%,#7928b63c,transparent 45%,#117ce530,transparent 65%,#f29c272a,transparent);filter:blur(22px);animation:v4-orbit 36s linear infinite}
+.v4-stars{position:absolute;inset:0;background-image:radial-gradient(1px 1px at 18px 32px,#bdeeff,transparent),radial-gradient(1px 1px at 77px 51px,#fff0b0,transparent),radial-gradient(2px 2px at 128px 102px,#74d9ff,transparent);background-size:137px 123px,221px 197px,317px 263px;opacity:.65;animation:v4-twinkle 5s ease-in-out infinite alternate}
+.v4-stream{position:absolute;width:145%;height:22%;left:-20%;border-radius:50%;border-top:2px solid #36baff;box-shadow:0 -5px 19px #067cff,0 -11px 45px #0763cc70;transform:rotate(-13deg);animation:v4-wave 8s ease-in-out infinite alternate}.v4-stream.s1{top:22%}.v4-stream.s2{top:71%;transform:rotate(9deg);border-color:#f7c664;box-shadow:0 -3px 16px #ff9d23}.v4-stream.s3{top:83%;transform:rotate(-7deg);animation-delay:-4s}
+@keyframes v4-wave{to{translate:0 24px;opacity:.42}}@keyframes v4-twinkle{to{opacity:.28}}@keyframes v4-orbit{to{transform:rotate(360deg)}}@keyframes v4-sheen{0%,45%{translate:-160% 0}85%,100%{translate:160% 0}}@keyframes v4-breathe{50%{filter:drop-shadow(0 0 16px #40dfff)}}@keyframes v4-arrive{from{opacity:.15;translate:0 8px}to{opacity:1;translate:0 0}}
+body.v4 .hide{display:none!important}body.v4 .v4-shell{position:relative;display:flex!important;flex-direction:column;gap:clamp(6px,.85vh,13px);width:100%!important;max-width:none!important;margin:0!important;padding:clamp(10px,1.5vw,28px)!important;min-height:100dvh;isolation:isolate}body.v4 .workspace{padding:0!important;background:transparent!important;width:100%!important;min-height:100dvh!important}
+.v4-header{height:clamp(46px,8vh,80px);display:flex;align-items:center;justify-content:space-between;position:relative;flex:none}.v4-brand{display:flex;align-items:center;gap:9px;z-index:1;white-space:nowrap}.v4-brand img{width:clamp(35px,4vw,70px);height:clamp(35px,4vw,70px);object-fit:contain;filter:drop-shadow(0 0 9px #1e9fff)}.v4-brand strong{display:block;color:#ffe19a;font-family:"Noto Serif TC","PMingLiU",serif;font-size:clamp(20px,2.1vw,34px);font-weight:900;text-shadow:0 2px 1px #663900,0 0 12px #ffcf7655;letter-spacing:.07em}.v4-brand small{display:block;letter-spacing:.25em;font-size:10px;color:#cbd9ea}.v4-crest{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(40vw,630px);pointer-events:none;filter:drop-shadow(0 0 10px #147cff);animation:v4-breathe 5s ease-in-out infinite}.v4-crest svg{width:100%;display:block}.v4-right{display:flex;gap:8px;align-items:center;z-index:1}
+.v4-nav{display:flex;gap:7px;flex:none;overflow-x:auto;scrollbar-width:none}.v4-nav button{flex:1;white-space:nowrap}.v4-nav button span{color:#ffe09a;margin-right:6px}
+body.v4 .v4-shell button,body.v4 dialog button{position:relative;border:1px solid #507da2!important;border-radius:9px!important;background:linear-gradient(180deg,#1b3553,#071426 52%,#081a2b)!important;color:#ecf8ff!important;box-shadow:inset 0 1px 2px #98c9ff45,0 2px 7px #0009;font-weight:750;padding:8px 12px;min-height:32px;transition:filter .2s,box-shadow .2s,transform .2s;cursor:pointer}body.v4 .v4-shell button:hover,body.v4 dialog button:hover{filter:brightness(1.24);box-shadow:0 0 13px #38baff77,inset 0 1px 2px #b7e6ff88}body.v4 button:focus-visible,body.v4 input:focus-visible{outline:2px solid #6de9ff;outline-offset:3px}body.v4 .v4-shell button:active{transform:scale(.98)}body.v4 .v4-shell button:disabled{opacity:.55;cursor:wait}
+body.v4 .v4-shell button.v4-selected,body.v4 .v4-shell .board-tab.active{border-color:#67e6ff!important;background:linear-gradient(180deg,#1c6e9f,#07364d 50%,#004a7e)!important;box-shadow:0 0 13px #009cff99,inset 0 0 11px #43e2ff60!important;color:#fff!important}
+body.v4 .v4-shell .v4-gold{color:#241200!important;border-color:#ffedac!important;background:linear-gradient(180deg,#fff5b6,#f4b94c 47%,#c0761a 52%,#ffe089)!important;box-shadow:0 0 12px #ffb53d88,inset 0 1px 4px #fff6c0!important}
+.v4-title{display:flex;gap:20px;align-items:center;flex:none;min-width:0}.v4-title small{letter-spacing:.2em;color:#78e0f5;font-size:clamp(9px,1vw,13px);font-weight:800}.v4-title h1{font-family:"Noto Serif TC","PMingLiU",serif;font-size:clamp(23px,2.7vw,46px);font-weight:900;line-height:1.12;color:#ffe19a;margin:3px 0;text-shadow:0 2px 0 #674317,0 0 14px #ffb54d55}.v4-title h1 span{font-size:.8em;color:#edba5f}.v4-title p{color:#cbd8ea;margin:0;font-size:clamp(11px,1vw,16px)}
+.v4-panel{position:relative;border:1px solid #cda75e!important;border-radius:14px!important;background:linear-gradient(150deg,#102b438c,#030c1bf2 37%,#07182bf2)!important;box-shadow:0 0 13px #e9ac3529,inset 0 0 0 1px #3d9dde39,inset 0 0 18px #0c65be22!important;padding:clamp(10px,1.15vw,19px);min-width:0;overflow:hidden}.v4-panel:before{content:"";position:absolute;top:0;left:7%;width:86%;height:1px;background:linear-gradient(90deg,transparent,#bcefff,#fff0a6,transparent);box-shadow:0 0 9px #75d8ff;pointer-events:none}.v4-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffe099;font-weight:850;font-size:clamp(13px,1.25vw,20px);margin:0 0 9px;padding-bottom:7px;border-bottom:1px solid #4074a149}.v4-panel-head small{font-size:11px;color:#91a9bd;font-weight:500}.v4-panel p{color:#adc1d5;font-size:13px;line-height:1.5}
+.v4-footer{margin-top:auto;display:flex;justify-content:space-between;align-items:center;position:relative;font-size:10px;letter-spacing:.08em;color:#e0c17f;min-height:24px;flex:none}.v4-footer:before{position:absolute;content:"";left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,#36baff,#ffcf76,#36baff,transparent)}.v4-footer-gem{color:#84eaff;font-size:18px;text-shadow:0 0 12px #1d9bff,0 0 18px #e8ac45}
+.v4-center-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(190px,22%);gap:12px;flex:1;min-height:0}.v4-center-main,.v4-center-aside{display:flex;flex-direction:column;gap:10px;min-height:0}.v4-center-aside .v4-panel{display:flex;flex-direction:column;gap:7px}.v4-center-aside .v4-panel:last-child{flex:1}.v4-center-aside p{margin:0}
+.v4-hero,.v4-room-hero{display:flex;align-items:center;gap:clamp(10px,2vw,26px);flex:none;background:radial-gradient(ellipse at 72% 45%,#4d1594a6,transparent 65%),linear-gradient(115deg,#102347,#080e21)!important;min-height:90px}.v4-hero img{width:clamp(65px,9vh,120px);aspect-ratio:1;object-fit:cover;border-radius:10px;border:1px solid #ffdf7b;box-shadow:0 0 14px #b65aff80}.v4-hero h2,.v4-room-hero h2{color:#ffe39d;font-size:clamp(17px,2.05vw,34px);margin:4px 0;font-weight:950}.v4-hero p,.v4-room-hero p{margin:0}.v4-hero small,.v4-room-hero small{color:#98d6ff;font-size:11px;letter-spacing:.13em}.v4-hero button{margin-left:auto;white-space:nowrap}
+.v4-filter{display:flex;gap:8px;align-items:center;flex:none}.v4-filter input{flex:1;min-width:0}body.v4 .v4-shell input{border:1px solid #4f80a9!important;background:#041122!important;color:#f4faff!important;border-radius:9px!important;padding:9px 12px;min-height:34px;box-shadow:inset 0 0 11px #1b71bc33!important}
+.v4-game-list{flex:1;display:flex;flex-direction:column;min-height:0}body.v4 #gcGames,body.v4 #moreGames{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;grid-template-rows:repeat(2,minmax(0,1fr));gap:9px!important;flex:1;min-height:0!important;height:auto!important;width:100%!important;overflow:visible!important;align-content:stretch!important;max-height:none!important}body.v4 #moreGames{grid-template-rows:minmax(0,1fr);grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.v4 #gcGames .game-card,body.v4 #moreGames .game-card{display:block!important;position:relative!important;min-width:0!important;min-height:0!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;padding:0!important;overflow:hidden!important;border-radius:12px!important;border:1px solid #e8bb6a!important;background:#071629!important;box-shadow:0 0 10px #d69a393d,inset 0 0 12px #1758a7!important;text-align:center!important;isolation:isolate}body.v4 #gcGames .game-card[hidden],body.v4 #moreGames .game-card[hidden]{display:none!important}body.v4 .game-card img{width:100%!important;height:100%!important;position:absolute!important;inset:0!important;object-fit:cover!important;object-position:50% 38%!important;transition:transform .4s,filter .4s!important;opacity:1!important}body.v4 .game-card:hover img{transform:scale(1.075)!important;filter:saturate(1.12)}body.v4 .game-card .game-shade{position:absolute!important;inset:0!important;background:linear-gradient(0deg,#020611 0%,#071026d9 28%,transparent 68%)!important}body.v4 .game-card .game-meta{position:absolute!important;bottom:12%!important;left:5%!important;right:5%!important;display:flex!important;flex-direction:column!important;gap:2px!important;text-align:center!important}body.v4 .game-card .game-meta b{color:#ffe8a3!important;font-size:clamp(11px,1.25vw,21px)!important;line-height:1.2!important;text-shadow:0 2px 3px #000!important}body.v4 .game-card .game-meta small{font-size:9px!important;color:#d5d9f4!important}body.v4 .game-card .game-arrow{position:absolute!important;bottom:3%!important;left:18%!important;right:18%!important;top:auto!important;transform:none!important;width:auto!important;height:auto!important;background:linear-gradient(#ffeeb2,#d58a20)!important;color:#311b00!important;border-radius:20px!important;font-size:10px!important;line-height:1.5!important;box-shadow:0 0 9px #f9ae3c55!important}
+.v4-card-wrap{position:relative;min-height:0;min-width:0}.v4-card-wrap[hidden]{display:none!important}body.v4 .v4-card-wrap .v4-star{position:absolute;top:5px;right:5px;width:27px!important;height:27px!important;min-height:0!important;padding:0!important;color:#ffdd80!important;z-index:4;background:#031124da!important}
+.v4-room-symbol{font-size:clamp(36px,6vw,80px);color:#ffe09a;text-shadow:0 0 21px #e99b37;line-height:1}.v4-room-hero .coins{margin-left:auto}.v4-data-note{font-size:11px;color:#b3b8c5}
+body.v4 #boardTabs{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px!important;margin:0!important;flex:none}body.v4 #boardTabs button{min-height:40px!important;font-size:clamp(12px,1.35vw,21px)!important;white-space:nowrap}body.v4 #boardTabs [data-k=volatility].active{border-color:#ffb35a!important;background:linear-gradient(#a63a0c,#42100a,#bf4718)!important;box-shadow:0 0 14px #ff7800,inset 0 0 12px #ffbb54!important}body.v4 #boardTabs [data-k=freegame].active{border-color:#f8b9ff!important;background:linear-gradient(#7c279f,#32084e,#9226d2)!important;box-shadow:0 0 15px #b92bff,inset 0 0 12px #ec85ff!important}
+body.v4 .v4-room-layout{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(200px,25%)!important;gap:12px!important;flex:1;min-height:0;width:100%!important}body.v4 .room-main,body.v4 .room-side{min-width:0!important;display:flex!important;flex-direction:column!important;gap:6px!important}body.v4 #recommend{display:block!important;overflow:auto;min-height:0;flex:1;max-height:none!important}.v4-table-head{display:grid;grid-template-columns:60px 1fr 80px;color:#a5bbd0;font-size:12px;padding:6px 10px;background:#061a2e}body.v4 #recommend .room-card{display:grid!important;grid-template-columns:55px minmax(0,1fr) 70px!important;align-items:center!important;gap:9px!important;background:linear-gradient(100deg,#122c454e,#030a16)!important;border:0!important;border-bottom:1px solid #3c68934c!important;border-radius:0!important;min-height:43px!important;padding:7px 10px!important;margin:0!important}body.v4 #recommend .room-card[hidden]{display:none!important}body.v4 .room-rank{color:#ffe09a!important;font-weight:900!important;font-size:20px!important;text-align:center!important}body.v4 .room-card b{color:#f3e2b3!important}body.v4 .room-card small{color:#9db5cb!important}body.v4 .score{color:#7ee9ff!important;text-align:right}
+body.v4 .v4-login{display:block!important;min-height:100dvh!important;padding:0!important;background:transparent!important}body.v4 .v4-login.hide{display:none!important}.v4-login-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,1.1fr);gap:clamp(16px,3vw,52px);flex:1;align-items:center}.v4-login-art{position:relative;display:flex;flex-direction:column;align-items:center;min-width:0;max-height:78vh}.v4-login-logo{width:min(68%,350px);max-height:34vh;object-fit:contain;filter:drop-shadow(0 0 34px #078aff);animation:v4-breathe 5s ease-in-out infinite}.v4-aura{position:absolute;width:70%;aspect-ratio:1;border-radius:50%;background:radial-gradient(#1c9ff044,transparent 64%);border:1px solid #4bc4ff4f;box-shadow:0 0 40px #2879de33;z-index:-1}.v4-art-word{font-family:Georgia,serif;letter-spacing:.22em;color:#f7d98e;font-size:clamp(18px,2.4vw,38px);margin:10px 0 18px}.v4-login-heading{display:flex;flex-direction:column;align-items:center}.v4-login-heading .v4-title{flex-direction:column;gap:2px;text-align:center;margin:10px 0}.v4-login-heading .v4-title h1{font-size:clamp(29px,3.8vw,56px)}body.v4 .v4-login-form .login-card{width:100%!important;max-width:none!important;display:block!important;transform:none!important;padding:clamp(12px,2vw,30px)!important}body.v4 .v4-login-form .field{display:grid!important;grid-template-columns:55px 1fr;align-items:center;gap:6px;margin:9px 0!important}body.v4 .v4-login-form .field label{margin:0!important;color:#e2d3a7!important;font-size:14px!important}body.v4 .v4-login-form .input-wrap input{width:100%!important;min-height:40px!important;padding-right:45px!important}body.v4 .v4-login-form .eye{border:0!important;min-height:0!important;padding:3px!important;background:transparent!important;box-shadow:none!important}body.v4 .v4-login-form .v4-login-btn{font-family:"Noto Serif TC","PMingLiU",serif;font-size:clamp(23px,2.5vw,38px)!important;color:#ffe8ab!important;background:linear-gradient(#1b70ad,#03213e 50%,#064f9f)!important;border:2px solid #8cf3ff!important;box-shadow:0 0 19px #20baff,inset 0 0 11px #38baff!important;overflow:hidden} .v4-login-btn:after,.v4-gold:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,#fff6 50%,transparent 70%);animation:v4-sheen 5s infinite;pointer-events:none}
+body.v4 .v4-login .announce{display:block!important;width:100%!important;margin:0!important;max-height:33vh;overflow:auto!important}body.v4 .v4-login .announce-img{max-height:20vh;width:100%!important;object-fit:contain!important}body.v4 .v4-login .login-contact-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;margin:8px 0!important}body.v4 .v4-login .login-contact{font-size:14px!important;min-height:39px!important;border-radius:9px!important;display:flex!important;align-items:center;justify-content:center;text-decoration:none!important;border:1px solid #ffd68a!important;background:linear-gradient(#684316,#221600)!important;color:#fff0b0!important}body.v4 .v4-login .login-contact-line{grid-column:1/-1;grid-row:2;background:linear-gradient(#0b9d40,#064321)!important;border-color:#7dffa4!important;color:#fff!important}body.v4 #loginRegister{background:linear-gradient(#6832a8,#2a114e)!important;border-color:#de93ff!important}body.v4 .v4-login .quick-links{display:flex!important;gap:6px!important}body.v4 .v4-login .quick-links button{flex:1;font-size:12px!important}.v4-login .platform-wrap{display:flex;justify-content:flex-end}.v4-login .secure{text-align:center;font-size:10px;margin-top:8px}.v4-login .login-presence-note{font-size:10px!important;margin:6px 0!important}
+#v4Dialog{color:#eff8ff;width:min(600px,94vw);max-height:82dvh;overflow:auto;z-index:99999}#v4Dialog::backdrop{background:#010711bf;backdrop-filter:blur(8px)}#v4DialogBody{display:grid;gap:9px}#v4DialogBody .v4-item{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid #547ca644;padding:10px 0}#v4DialogBody .v4-item img{width:45px;height:45px;object-fit:cover;border-radius:8px}#v4DialogBody label{display:flex;align-items:center;justify-content:space-between;gap:20px}#v4DialogBody input[type=checkbox]{accent-color:#39dfff}
+body.v4 .v4-shell{animation:v4-arrive .25s ease-out}.v4-fx-off *, .v4-fx-off *:before,.v4-fx-off *:after{animation:none!important;transition:none!important}.v4-fx-off .v4-stream{opacity:.2}
+@media(min-width:851px) and (min-height:580px){body.v4 #gameCenterView:not(.hide),body.v4 #moreGamesView:not(.hide){height:100dvh!important;overflow:hidden!important}body.v4 #gameCenterView .v4-shell,body.v4 #moreGamesView .v4-shell{height:100dvh!important;min-height:0!important;overflow:hidden!important}.v4-game-list{overflow:hidden}.v4-center-main .v4-hero{max-height:18vh}.v4-center-aside .v4-panel{padding:10px}.v4-center-aside button{padding:6px 9px!important}.v4-center-aside .v4-panel-head{margin-bottom:2px;padding-bottom:4px}}
+@media(max-width:850px){.v4-crest{width:38vw;opacity:.65}.v4-right .online{display:none}.v4-nav button{flex:0 0 auto;font-size:12px!important}.v4-title{gap:6px;align-items:flex-start;flex-direction:column}.v4-title p{font-size:11px}.v4-center-grid,.v4-room-layout{grid-template-columns:1fr!important}.v4-center-aside{display:grid;grid-template-columns:1fr 1fr;gap:8px}.v4-center-aside .v4-panel:last-child{grid-column:1/-1}.v4-center-aside .v4-panel:last-child button{display:block}.v4-hero,.v4-room-hero{min-height:85px;padding:9px!important;gap:9px}.v4-hero h2,.v4-room-hero h2{font-size:16px!important}.v4-hero small,.v4-room-hero small{font-size:9px}.v4-hero button{font-size:11px!important;padding:5px!important}.v4-hero p{display:none}.v4-filter{flex-wrap:wrap}.v4-filter input{min-width:130px}.v4-filter button{font-size:11px!important}.v4-game-list{min-height:0!important}body.v4 #gcGames,body.v4 #moreGames{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-template-rows:none;grid-auto-rows:minmax(115px,31vw);gap:8px!important}body.v4 .game-card .game-meta b{font-size:12px!important}body.v4 .game-card .game-meta small{font-size:8px!important}body.v4 .v4-room-layout{grid-template-columns:1fr!important}body.v4 #boardTabs{gap:5px!important}body.v4 #boardTabs button{font-size:11px!important;padding:8px 3px!important}body.v4 .v4-login-grid{display:flex;flex-direction:column-reverse;align-items:stretch;gap:14px}.v4-login-art{max-height:none}.v4-login-logo,.v4-aura,.v4-art-word{display:none}.v4-login-heading .v4-brand{display:none}.v4-login .announce{max-height:none!important}.v4-login .announce-img{max-height:none!important}.v4-login-heading .v4-title h1{font-size:32px!important}.v4-login .v4-shell{gap:10px}.v4-room-hero .coins{font-size:10px!important}.v4-footer span:last-child{display:none}}
+@media(prefers-reduced-motion:reduce){.v4-space *, .v4-crest,.v4-login-logo,.v4-login-btn:after,.v4-gold:after{animation:none!important}}
+</style><style>body.v4 #roomView[data-theme=volatility] .v4-room-hero{background:radial-gradient(ellipse at 50% 55%,#d74f1980,transparent 65%),linear-gradient(115deg,#491b09,#160a0a)!important;border-color:#ffad5c!important}body.v4 #roomView[data-theme=freegame] .v4-room-hero{background:radial-gradient(ellipse at 50% 55%,#b43bed80,transparent 65%),linear-gradient(115deg,#2b0953,#110725)!important;border-color:#e799ff!important}body.v4 #roomView[data-theme=premium] .v4-room-hero{background:radial-gradient(ellipse at 50% 55%,#237ed380,transparent 65%),linear-gradient(115deg,#112d5a,#090f23)!important}body.v4 .v4-shell #platformPicker{position:relative!important}</style></head>
+<body class="v4"><div class="v4-space" aria-hidden="true"><div class="v4-nebula"></div><div class="v4-stars"></div><div class="v4-stream s1"></div><div class="v4-stream s2"></div><div class="v4-stream s3"></div></div><main id="loginView" class="login-page v4-login"><div class="v4-shell"><header class="v4-header"><div class="v4-brand"><img src="logo.png" alt=""><div><strong>聖甲之心</strong><small>SCARAB HEART</small></div></div><div class="v4-crest" aria-hidden="true"><svg viewBox="0 0 600 90"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff5a1"/><stop offset=".3" stop-color="#a56920"/><stop offset=".5" stop-color="#ffdd82"/><stop offset="1" stop-color="#593411"/></linearGradient><radialGradient id="jewel"><stop stop-color="#edffff"/><stop offset=".24" stop-color="#44dfff"/><stop offset=".7" stop-color="#0648bc"/><stop offset="1" stop-color="#021b57"/></radialGradient></defs><path d="M290 48 Q 230 44 35 5 Q 100 62 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 370 44 565 5 Q 500 62 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 222 40 53 9 Q 110 64 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 378 40 547 9 Q 490 64 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 214 36 71 13 Q 120 66 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 386 36 529 13 Q 480 66 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 206 32 89 17 Q 130 68 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 394 32 511 17 Q 470 68 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 198 28 107 21 Q 140 70 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 402 28 493 21 Q 460 70 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 190 24 125 25 Q 150 72 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 410 24 475 25 Q 450 72 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 182 20 143 29 Q 160 74 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 418 20 457 29 Q 440 74 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 174 16 161 33 Q 170 76 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 426 16 439 33 Q 430 76 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><circle cx="300" cy="44" r="33" fill="#a87728" stroke="#ffe9a1" stroke-width="2"/><circle cx="300" cy="44" r="27" fill="url(#jewel)" stroke="#83f8ff" stroke-width="2"/><ellipse cx="290" cy="32" rx="8" ry="4" fill="#fff" opacity=".8"/></svg></div><div class="v4-right"><button type="button" data-v4="reload">↻ 刷新</button></div></header><nav class="v4-nav"><button type="button" data-v4="login"><span aria-hidden="true">♙</span>會員登入</button><button type="button" data-v4="announcements"><span aria-hidden="true">◈</span>遊戲公告</button><button type="button" data-v4="help"><span aria-hidden="true">ⓘ</span>新手指南</button><button type="button" data-v4="features"><span aria-hidden="true">◇</span>功能介紹</button><button type="button" data-v4="health"><span aria-hidden="true">◉</span>系統狀態</button></nav><div class="v4-login-grid"><section class="v4-login-art"><div class="v4-aura"></div><img class="v4-login-logo" src="logo.png" alt="聖甲之心"><div class="v4-art-word">SCARAB HEART</div><div id="announce" class="announce v4-panel"><img id="announceImg" class="announce-img" src="media/scarab-heart-launch.png" alt="聖甲之心公告"><div id="announceTitle" class="announce-title">公告資訊</div><div id="announceText" class="announce-text"></div><a id="announceBtn" class="announce-btn hide" target="_blank" rel="noopener noreferrer"></a></div></section><section class="v4-login-form"><div class="v4-login-heading"><div class="v4-brand"><img src="logo.png" alt=""><div><strong>聖甲之心</strong><small>SCARAB HEART</small></div></div><div class="v4-title"><div><small>MEMBER LOGIN</small><h1><span>❧</span> 會員登入 <span>❧</span></h1></div><p>登入帳號，開啟聖甲之心</p></div></div><div class="login-card v4-panel"><div class="platform-wrap"><div id="platformPicker" class="platform-picker"><span class="dot"></span><span id="platformPickerText">TZ ONLINE</span></div></div><select id="game" class="hide" aria-hidden="true"></select><div class="field"><label for="u">帳號</label><div class="input-wrap"><input id="u" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="請輸入會員帳號"></div></div><div class="field"><label for="p">密碼</label><div class="input-wrap"><input id="p" type="password" autocomplete="off" placeholder="請輸入密碼"><button id="rfEye" class="input-icon eye" type="button" aria-label="顯示密碼">◉</button></div></div><div class="login-options"><span>安全登入</span><span>加密連線</span></div><button id="loginBtn" class="primary v4-login-btn" type="button">立即登入 »</button><div id="err" class="err" role="alert"></div><p class="login-presence-note">登入後僅同步匿名化在線狀態。</p><div class="login-contact-actions"><a id="loginLineSupport" class="login-contact login-contact-line" href="https://line.me/R/ti/p/%40116cfqfk">LINE 客服</a><a id="loginTzDirect" class="login-contact login-contact-register" href="https://shy9453.tz6868.com/">立即儲值</a><a id="loginRegister" class="login-contact login-contact-register" href="https://shy9453.tz6868.com/login?id=register">註冊帳號</a></div><div class="quick-links"><button id="usageBtn" type="button">使用說明</button><button id="featureBtn" type="button">功能介紹</button><button id="statusBtn" type="button">系統狀態</button></div><div class="secure">SECURE CONNECTION · <span class="seth-ver">v3.2.23</span></div></div></section></div><footer class="v4-footer"><span>聖甲之心 · UI 重構預覽</span><span class="v4-footer-gem">✦ ◆ ✦</span><span>SCARAB HEART</span></footer></div></main><main id="gameCenterView" class="workspace hide"><div class="app-shell v4-shell"><header class="v4-header"><div class="v4-brand"><img src="logo.png" alt=""><div><strong>聖甲之心</strong><small>SCARAB HEART</small></div></div><div class="v4-crest" aria-hidden="true"><svg viewBox="0 0 600 90"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff5a1"/><stop offset=".3" stop-color="#a56920"/><stop offset=".5" stop-color="#ffdd82"/><stop offset="1" stop-color="#593411"/></linearGradient><radialGradient id="jewel"><stop stop-color="#edffff"/><stop offset=".24" stop-color="#44dfff"/><stop offset=".7" stop-color="#0648bc"/><stop offset="1" stop-color="#021b57"/></radialGradient></defs><path d="M290 48 Q 230 44 35 5 Q 100 62 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 370 44 565 5 Q 500 62 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 222 40 53 9 Q 110 64 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 378 40 547 9 Q 490 64 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 214 36 71 13 Q 120 66 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 386 36 529 13 Q 480 66 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 206 32 89 17 Q 130 68 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 394 32 511 17 Q 470 68 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 198 28 107 21 Q 140 70 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 402 28 493 21 Q 460 70 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 190 24 125 25 Q 150 72 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 410 24 475 25 Q 450 72 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 182 20 143 29 Q 160 74 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 418 20 457 29 Q 440 74 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 174 16 161 33 Q 170 76 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 426 16 439 33 Q 430 76 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><circle cx="300" cy="44" r="33" fill="#a87728" stroke="#ffe9a1" stroke-width="2"/><circle cx="300" cy="44" r="27" fill="url(#jewel)" stroke="#83f8ff" stroke-width="2"/><ellipse cx="290" cy="32" rx="8" ry="4" fill="#fff" opacity=".8"/></svg></div><div class="v4-right"><span id="gcWho" class="online">● TZ ONLINE</span><button id="gcLogout" type="button">登出</button></div></header><nav class="v4-nav"><button type="button" data-v4="games"><span aria-hidden="true">◇</span>遊戲中心</button><button type="button" data-v4="more"><span aria-hidden="true">▦</span>更多遊戲</button><button type="button" data-v4="favorites"><span aria-hidden="true">☆</span>我的收藏</button><button type="button" data-v4="history"><span aria-hidden="true">◷</span>歷史紀錄</button><button type="button" data-v4="quality"><span aria-hidden="true">◈</span>資料品質</button><button type="button" data-v4="settings"><span aria-hidden="true">⚙</span>進階設定</button><button type="button" data-v4="help"><span aria-hidden="true">ⓘ</span>使用說明</button></nav><div class="v4-title"><div><small>GAME CENTER</small><h1><span>❧</span> 遊戲中心 <span>❧</span></h1></div><p>原版遊戲目錄 · 選擇遊戲</p></div><div class="v4-center-grid"><section class="v4-center-main"><div class="v4-hero v4-panel"><img src="media/game2.png" alt=""><div><small>ATG · GAME CENTER</small><h2>戰神賽特2 覺醒之力</h2><p>遊戲介紹 · 機台資訊</p></div><button data-v4="featured" type="button" class="v4-gold">查看遊戲 »</button></div><div class="v4-filter"><button data-v4="all" class="v4-selected" type="button">◇ 全部遊戲</button><button data-v4="fav-filter" type="button">☆ 我的收藏</button><input id="v4GameSearch" type="search" placeholder="搜尋遊戲名稱" aria-label="搜尋遊戲"></div><section class="v4-panel v4-game-list"><div class="v4-panel-head"><strong>♛ 精選遊戲</strong><small id="gcHelp">選擇 ATG 遊戲</small></div><div id="gcGames" class="games"></div><div id="v4EmptyGames" hidden>沒有符合的遊戲。</div></section></section><aside class="v4-center-aside"><section class="v4-panel"><div class="v4-panel-head">◇ 遊戲目錄</div><p>ATG 原有遊戲與平台</p><button id="moreGamesBtn" type="button" class="more-games-cta v4-gold">更多遊戲 »</button></section><section class="v4-panel"><div class="v4-panel-head">☆ 我的收藏</div><div id="v4FavoriteSummary">尚無收藏</div><button type="button" data-v4="favorites">管理收藏</button></section><section class="v4-panel"><div class="v4-panel-head">◈ 功能中心</div><button data-v4="history" type="button">歷史紀錄</button><button data-v4="quality" type="button">資料品質</button><button data-v4="settings" type="button">進階設定</button><button data-v4="help" type="button">使用說明</button></section></aside></div><footer class="v4-footer"><span>聖甲之心 · UI 重構預覽</span><span class="v4-footer-gem">✦ ◆ ✦</span><span>SCARAB HEART</span></footer></div></main><main id="moreGamesView" class="workspace hide"><div class="app-shell v4-shell"><header class="v4-header"><div class="v4-brand"><img src="logo.png" alt=""><div><strong>聖甲之心</strong><small>SCARAB HEART</small></div></div><div class="v4-crest" aria-hidden="true"><svg viewBox="0 0 600 90"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff5a1"/><stop offset=".3" stop-color="#a56920"/><stop offset=".5" stop-color="#ffdd82"/><stop offset="1" stop-color="#593411"/></linearGradient><radialGradient id="jewel"><stop stop-color="#edffff"/><stop offset=".24" stop-color="#44dfff"/><stop offset=".7" stop-color="#0648bc"/><stop offset="1" stop-color="#021b57"/></radialGradient></defs><path d="M290 48 Q 230 44 35 5 Q 100 62 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 370 44 565 5 Q 500 62 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 222 40 53 9 Q 110 64 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 378 40 547 9 Q 490 64 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 214 36 71 13 Q 120 66 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 386 36 529 13 Q 480 66 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 206 32 89 17 Q 130 68 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 394 32 511 17 Q 470 68 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 198 28 107 21 Q 140 70 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 402 28 493 21 Q 460 70 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 190 24 125 25 Q 150 72 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 410 24 475 25 Q 450 72 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 182 20 143 29 Q 160 74 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 418 20 457 29 Q 440 74 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 174 16 161 33 Q 170 76 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 426 16 439 33 Q 430 76 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><circle cx="300" cy="44" r="33" fill="#a87728" stroke="#ffe9a1" stroke-width="2"/><circle cx="300" cy="44" r="27" fill="url(#jewel)" stroke="#83f8ff" stroke-width="2"/><ellipse cx="290" cy="32" rx="8" ry="4" fill="#fff" opacity=".8"/></svg></div><div class="v4-right"><button id="moreBack" type="button">‹ 返回遊戲中心</button></div></header><nav class="v4-nav"><button type="button" data-v4="games"><span aria-hidden="true">◇</span>遊戲中心</button><button type="button" data-v4="more"><span aria-hidden="true">▦</span>更多遊戲</button><button type="button" data-v4="favorites"><span aria-hidden="true">☆</span>我的收藏</button><button type="button" data-v4="history"><span aria-hidden="true">◷</span>歷史紀錄</button><button type="button" data-v4="quality"><span aria-hidden="true">◈</span>資料品質</button><button type="button" data-v4="settings"><span aria-hidden="true">⚙</span>進階設定</button><button type="button" data-v4="help"><span aria-hidden="true">ⓘ</span>使用說明</button></nav><div class="v4-title"><div><small>GAME DIRECTORY</small><h1><span>❧</span> 更多遊戲 <span>❧</span></h1></div><p>原有遊戲平台目錄</p></div><section class="v4-panel v4-game-list"><div class="v4-panel-head"><strong>遊戲平台</strong><small id="moreHelp"></small></div><div id="moreGames" class="games"></div></section><footer class="v4-footer"><span>聖甲之心 · UI 重構預覽</span><span class="v4-footer-gem">✦ ◆ ✦</span><span>SCARAB HEART</span></footer></div></main><main id="roomView" class="workspace hide"><div class="app-shell v4-shell"><header class="v4-header"><div class="v4-brand"><img src="logo.png" alt=""><div><strong>聖甲之心</strong><small>SCARAB HEART</small></div></div><div class="v4-crest" aria-hidden="true"><svg viewBox="0 0 600 90"><defs><linearGradient id="metal" x2="0" y2="1"><stop stop-color="#fff5a1"/><stop offset=".3" stop-color="#a56920"/><stop offset=".5" stop-color="#ffdd82"/><stop offset="1" stop-color="#593411"/></linearGradient><radialGradient id="jewel"><stop stop-color="#edffff"/><stop offset=".24" stop-color="#44dfff"/><stop offset=".7" stop-color="#0648bc"/><stop offset="1" stop-color="#021b57"/></radialGradient></defs><path d="M290 48 Q 230 44 35 5 Q 100 62 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 370 44 565 5 Q 500 62 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 222 40 53 9 Q 110 64 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 378 40 547 9 Q 490 64 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 214 36 71 13 Q 120 66 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 386 36 529 13 Q 480 66 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 206 32 89 17 Q 130 68 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 394 32 511 17 Q 470 68 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 198 28 107 21 Q 140 70 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 402 28 493 21 Q 460 70 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 190 24 125 25 Q 150 72 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 410 24 475 25 Q 450 72 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 182 20 143 29 Q 160 74 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 418 20 457 29 Q 440 74 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M290 48 Q 174 16 161 33 Q 170 76 290 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><path d="M310 48 Q 426 16 439 33 Q 430 76 310 70 Z" fill="url(#metal)" stroke="#ffdb82" stroke-width=".7"/><circle cx="300" cy="44" r="33" fill="#a87728" stroke="#ffe9a1" stroke-width="2"/><circle cx="300" cy="44" r="27" fill="url(#jewel)" stroke="#83f8ff" stroke-width="2"/><ellipse cx="290" cy="32" rx="8" ry="4" fill="#fff" opacity=".8"/></svg></div><div class="v4-right"><button id="roomBack" type="button">‹ 返回中心</button><button id="refreshBtn" type="button">↻ 刷新</button></div></header><nav class="v4-nav"><button type="button" data-v4="games"><span aria-hidden="true">◇</span>遊戲中心</button><button type="button" data-v4="directory"><span aria-hidden="true">▦</span>全部機台</button><button type="button" data-v4="analysis"><span aria-hidden="true">▥</span>機台綜合分析</button><button type="button" data-v4="favorites"><span aria-hidden="true">☆</span>我的收藏</button><button type="button" data-v4="history"><span aria-hidden="true">◷</span>歷史紀錄</button><button type="button" data-v4="quality"><span aria-hidden="true">◈</span>資料品質</button><button type="button" data-v4="settings"><span aria-hidden="true">⚙</span>進階設定</button><button type="button" data-v4="help"><span aria-hidden="true">ⓘ</span>使用說明</button></nav><div class="v4-title"><div><small>ROOM DIRECTORY</small><h1 id="v4RoomHeading">機台目錄</h1></div><span id="updTime">更新 --:--</span></div><section class="v4-room-hero v4-panel"><div class="v4-room-symbol" id="v4RoomSymbol">♛</div><div><small>ATG · ROOM DATA</small><h2 id="who">機台分析</h2><p>原程式機台清單 · 指標不代表未來結果</p></div><span id="coinBal" class="coins">金幣 —　銀幣 —</span></section><div id="boardTabs" class="tabs"><button class="board-tab active" data-k="composite" type="button">♛ 綜合推薦</button><button class="board-tab" data-k="volatility" type="button">♨ 爆分排行</button><button class="board-tab" data-k="premium" type="button">♜ 精品排行</button><button class="board-tab" data-k="freegame" type="button">◇ 免遊未開</button></div><div class="v4-filter"><input type="search" id="v4RoomSearch" placeholder="搜尋目前清單的房號" aria-label="搜尋房號"><button data-v4="reset-room" type="button">↻ 重設</button><span class="v4-data-note">原版指標可能含模擬資料；不代表即時 RTP 或未來結果。</span></div><section class="room-layout v4-room-layout"><div class="room-main v4-panel"><div class="v4-panel-head"><strong id="v4ListTitle">機台房間列表</strong><small id="v4RowCount"></small></div><div class="v4-table-head"><span>排名</span><span>房號／原版指標</span><span>指標</span></div><div id="recommend"><p>正在取得資料…</p></div></div><aside class="room-side v4-panel"><div class="v4-panel-head">指定機台</div><label class="side-label" for="room">指定機台號碼</label><input id="room" class="room-input" type="text" inputmode="numeric" placeholder="例如：1688"><div class="side-actions"><button id="enterBtn" class="primary" type="button">進入指定機台</button><button id="skipBtn" class="secondary" type="button">進入大廳自行選擇</button><button id="logoutBtn" class="secondary" type="button">登出</button></div><div id="err2" class="err" role="alert"></div><div class="v4-panel-head">資料說明</div><p>目前顯示原程式清單；未取得的數值不補造。</p><button data-v4="analysis" type="button">查看資料概覽</button></aside></section><footer class="v4-footer"><span>聖甲之心 · UI 重構預覽</span><span class="v4-footer-gem">✦ ◆ ✦</span><span>SCARAB HEART</span></footer></div></main><dialog id="v4Dialog" class="v4-panel"><div class="v4-panel-head"><strong id="v4DialogTitle"></strong><button id="v4Close" type="button" aria-label="關閉">×</button></div><div id="v4DialogBody"></div></dialog>  <section id="gameView" class="hide" aria-label="遊戲畫面"><div id="roomPickToast" class="hide"><div class="pick-label">你挑選的是</div><div id="roomPickNumber" class="pick-number">#----</div><div id="roomPickState" class="pick-state">正在定位機台中…</div></div><iframe id="gameFrame" title="聖甲之心遊戲" allow="autoplay; fullscreen; clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe><div id="gameLoading" class="game-loading"><div class="game-loading-inner"><img src="logo.png" alt=""><div class="loader-ring"></div><div id="gameLoadStatus">正在連線遊戲…</div></div></div><button id="gameExit" class="game-exit" type="button">返回</button></section>
+
+  <section id="usageView" class="info-view hide"><div class="info-shell"><div class="info-head"><button class="info-back" data-close-info type="button">‹</button><h2>使用說明</h2></div><div class="info-item"><b>1. 登入</b><p>輸入會員帳號與密碼登入。</p></div><div class="info-item"><b>2. 選擇遊戲</b><p>ATG 遊戲會先進入推薦機台頁，可選推薦機台、輸入機台號碼，或進入大廳自行選擇。月兔會直接開啟遊戲；RSG平台會先進入大廳自行選擇遊戲，不經過 ATG 選房頁。</p></div><div class="info-item"><b>3. 使用懸浮工具</b><p>遊戲載入後，依遊戲顯示的聖甲之心懸浮工具查看本場狀態及使用支援的控制功能。拖曳標頭可移動工具，點標頭的收合按鈕可縮小。</p></div><div class="info-item"><b>4. 返回遊戲中心</b><p>點遊戲畫面右上角「返回」，即可回到遊戲清單。</p></div></div></section>
+  <section id="featureView" class="info-view hide"><div class="info-shell"><div class="info-head"><button class="info-back" data-close-info type="button">‹</button><h2>功能介紹</h2></div><div class="info-item"><b>ATG 遊戲</b><p>推薦機台、指定機台進入、遊戲內自動定位，以及遊戲支援的倍率、本場狀態和懸浮控制。</p></div><div class="info-item"><b>月兔</b><p>直接進入月兔遊戲；懸浮工具顯示本場輸贏、餘額、單轉結果欄位與特色計量，並提供遊戲支援的倍率。單轉提示會依遊戲實際回傳內容顯示。</p></div><div class="info-item"><b>RSG平台</b><p>從 TZ 的 RSG 入口進入平台大廳，可上下滑動遊戲列表，自行選擇遊戲後進入；RSG 與 ATG 使用不同入口，不會顯示 ATG 推薦房間。</p></div><div class="info-item"><b>你的聖甲之心介面</b><p>遊戲卡片、網站流程和程式標示使用聖甲之心設計。</p></div></div></section>
+
+  <script src="seth-eye-api.js"></script><script src="seth-errors.js"></script><script src="web-iab-bridge.js?v=103"></script><script src="provider-scarab-assistant-rsg.js?v=20261023-hud3"></script><script src="user-presence-client.js"></script><script src="app.js?v=111"></script>
+  <script>
+    (function(){var eye=document.getElementById('rfEye'),pass=document.getElementById('p');if(eye&&pass)eye.addEventListener('click',function(){pass.type=pass.type==='password'?'text':'password'});function info(id){document.getElementById('loginView').classList.add('hide');document.getElementById(id).classList.remove('hide')}document.getElementById('usageBtn').onclick=function(){info('usageView')};document.getElementById('featureBtn').onclick=function(){info('featureView')};document.querySelectorAll('[data-close-info]').forEach(function(b){b.onclick=function(){b.closest('.info-view').classList.add('hide');document.getElementById('loginView').classList.remove('hide')}});document.getElementById('statusBtn').onclick=async function(){var out=document.getElementById('err');out.textContent='連線檢查中…';try{var r=await fetch('/healthz',{cache:'no-store'}),j=await r.json();out.style.color='#70e7b0';out.textContent=r.ok&&j.ok?'系統連線正常 · '+j.version:'系統連線異常'}catch(_){out.style.color='#ff7e89';out.textContent='系統連線異常，請稍後重試'}}})();
+  </script>
+<script>
+(function(){'use strict';
+const $=id=>document.getElementById(id), root=document.documentElement;
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem('sc-v4-'+k))??d}catch{return d}},write=(k,v)=>{try{localStorage.setItem('sc-v4-'+k,JSON.stringify(v))}catch{}};
+let favorites=read('favorites',[]),history=read('history',[]),favOnly=false;
+const escape=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dialog=$('v4Dialog'),content=$('v4DialogBody');
+function open(title,html){$('v4DialogTitle').textContent=title;content.innerHTML=html;if(!dialog.open)dialog.showModal()}
+function listGames(){return Array.from(document.querySelectorAll('#gcGames .game-card,#moreGames .game-card'))}
+function gameName(c){return c.querySelector('.game-meta b')?.textContent||''}
+function clickId(id){const node=$(id);if(node)node.click()}
+function saveHistory(name){history.unshift({name,date:new Date().toISOString()});history=history.slice(0,100);write('history',history)}
+function renderCards(grid){Array.from(grid.children).forEach(card=>{if(!card.classList.contains('game-card'))return;const name=gameName(card);const wrap=document.createElement('div');wrap.className='v4-card-wrap';grid.insertBefore(wrap,card);wrap.appendChild(card);const star=document.createElement('button');star.type='button';star.className='v4-star';star.setAttribute('aria-label','收藏 '+name);star.textContent=favorites.includes(name)?'★':'☆';star.addEventListener('click',()=>{favorites=favorites.includes(name)?favorites.filter(n=>n!==name):[...favorites,name];write('favorites',favorites);star.textContent=favorites.includes(name)?'★':'☆';updateSummary();filterGames()});wrap.appendChild(star);const arrow=card.querySelector('.game-arrow');if(arrow)arrow.textContent='查看遊戲 ›';card.addEventListener('click',()=>saveHistory(name))});filterGames()}
+function filterGames(){let visible=0;const q=($('v4GameSearch').value||'').trim().toLowerCase();$('gcGames').querySelectorAll('.v4-card-wrap').forEach(w=>{const name=gameName(w.querySelector('.game-card'));w.hidden=!(name.toLowerCase().includes(q)&&(!favOnly||favorites.includes(name)));if(!w.hidden)visible++});$('v4EmptyGames').hidden=visible!==0}
+function updateSummary(){$('v4FavoriteSummary').textContent=favorites.length?favorites.join('、'):'尚無收藏'}
+function roomFilter(){const q=$('v4RoomSearch').value.trim();let n=0;document.querySelectorAll('#recommend .room-card').forEach(r=>{r.hidden=!r.textContent.includes(q);if(!r.hidden)n++});$('v4RowCount').textContent=n+' 筆目前清單'}
+function roomTheme(){const k=document.querySelector('#boardTabs .active')?.dataset.k||'composite';const names={composite:'綜合推薦',volatility:'爆分排行',premium:'精品排行',freegame:'免遊未開'};$('v4RoomHeading').textContent=names[k];$('v4ListTitle').textContent=names[k]+'｜機台房間列表';$('v4RoomSymbol').textContent=({composite:'♛',volatility:'♨',premium:'♜',freegame:'◇'})[k];$('roomView').dataset.theme=k}
+function health(){open('資料品質','<div id="v4Health">檢查服務連線中…</div><p>此處僅檢查本站服務健康狀態，不代表機台資料完整度。</p>');const start=performance.now();fetch('/healthz',{cache:'no-store'}).then(async r=>{const j=await r.json();const t=$('v4Health');if(t)t.textContent=(r.ok&&j.ok?'服務連線正常':'服務回報異常')+' · HTTP '+r.status+' · '+Math.round(performance.now()-start)+' ms'}).catch(()=>{const t=$('v4Health');if(t)t.textContent='無法連線'})}
+function showFavorites(){open('我的收藏',favorites.length?favorites.map(n=>'<div class="v4-item"><span>'+escape(n)+'</span><button data-remove-fav="'+escape(n)+'" type="button">移除</button></div>').join(''):'<p>尚無收藏，點擊遊戲卡片右上星號即可收藏。</p>')}
+function showHistory(){open('歷史紀錄','<p>本機點擊遊戲的瀏覽紀錄，不代表下注或派彩紀錄。</p>'+history.map(h=>'<div class="v4-item"><span>'+escape(h.name)+'</span><small>'+escape(new Date(h.date).toLocaleString('zh-TW'))+'</small></div>').join('')+(history.length?'<button data-v4="clear-history" type="button">清除瀏覽紀錄</button>':'<p>目前沒有紀錄</p>'))}
+function settings(){open('進階設定','<label>動態能量背景、粒子及流光<input type="checkbox" id="v4FX" '+(read('fx',true)?'checked':'')+'></label><p>設定儲存在本機裝置。</p>');$('v4FX').onchange=e=>{write('fx',e.target.checked);root.classList.toggle('v4-fx-off',!e.target.checked)}}
+function analysis(){const rows=Array.from(document.querySelectorAll('#recommend .room-card'));open('機台綜合分析 · 資料概覽','<p>目前清單 '+rows.length+' 筆。尚未有可核對的投注、派彩、RTP 時序與事件資料，故不生成虛構圖表。</p>'+['RTP（實測）','總投注額','總派彩額','事件次數','FREE 觸發率'].map(n=>'<div class="v4-item"><span>'+n+'</span><strong>—</strong></div>').join(''))}
+function help(){open('使用說明','<p>使用原有會員登入進入遊戲中心，選擇遊戲後查看原版機台清單。點擊星號收藏，使用搜尋框篩選目前資料，進階設定可關閉動畫。</p><p>清單及歷史指標不能預測未來遊戲結果。</p>')}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-v4]');if(b){const k=b.dataset.v4;switch(k){case 'reload':location.reload();break;case 'login':dialog.close();break;case 'announcements':$('announce').scrollIntoView({behavior:'smooth',block:'nearest'});break;case 'help':help();break;case 'features':help();break;case 'health':case 'quality':health();break;case 'favorites':showFavorites();break;case 'history':showHistory();break;case 'clear-history':history=[];write('history',history);showHistory();break;case 'settings':settings();break;case 'analysis':analysis();break;case 'more':if(!$('gameCenterView').classList.contains('hide'))clickId('moreGamesBtn');break;case 'games':if(!$('roomView').classList.contains('hide'))clickId('roomBack');else if(!$('moreGamesView').classList.contains('hide'))clickId('moreBack');break;case 'featured':$('gcGames').querySelector('.game-card')?.click();break;case 'all':case 'fav-filter':favOnly=k==='fav-filter';document.querySelectorAll('.v4-filter [data-v4="all"],.v4-filter [data-v4="fav-filter"]').forEach(el=>el.classList.toggle('v4-selected',el.dataset.v4===k));filterGames();break;case 'directory':document.querySelector('#boardTabs [data-k="composite"]')?.click();break;case 'reset-room':$('v4RoomSearch').value='';roomFilter();break;}}const f=e.target.closest('[data-remove-fav]');if(f){favorites=favorites.filter(n=>n!==f.dataset.removeFav);write('favorites',favorites);document.querySelectorAll('.v4-card-wrap').forEach(w=>{const star=w.querySelector('.v4-star');if(star)star.textContent=favorites.includes(gameName(w.querySelector('.game-card')))?'★':'☆'});updateSummary();filterGames();showFavorites()}});
+$('v4Close').onclick=()=>dialog.close();$('v4GameSearch').addEventListener('input',filterGames);$('v4RoomSearch').addEventListener('input',roomFilter);
+['gcGames','moreGames'].forEach(id=>{const grid=$(id);new MutationObserver(()=>{if([...grid.children].some(c=>c.classList.contains('game-card')))renderCards(grid)}).observe(grid,{childList:true});renderCards(grid)});
+new MutationObserver(()=>{roomFilter();roomTheme()}).observe($('recommend'),{childList:true});$('boardTabs').addEventListener('click',()=>requestAnimationFrame(roomTheme));root.classList.toggle('v4-fx-off',!read('fx',true));updateSummary();roomTheme();
+})();
+</script></body></html>
