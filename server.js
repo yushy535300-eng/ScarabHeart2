@@ -199,7 +199,18 @@ app.post('/game/session', express.json({ limit: '2kb' }),
 );
 function adminToken(req){const h=String(req.headers['x-admin-token']||'');if(h)return h;const c=String(req.headers.cookie||'');const m=c.match(/(?:^|;\s*)scarab_admin_token=([^;]+)/);return m?decodeURIComponent(m[1]):'';}
 function requireAdmin(req,res,next){const t=adminToken(req);if(!t||!adminSessions.has(t))return res.status(401).json({error:'管理員登入已失效'});next();}
-require('./server/agent-admin').registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist:()=>listWhitelist()});
+const nexusAgentAdmin = require('./server/agent-admin').registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist:()=>listWhitelist()});
+const requireNexusRoot = async (req,res,next) => {
+  try {
+    const identity = await nexusAgentAdmin.identity(req);
+    if (!identity || identity.role !== 'root') return res.status(403).json({error:'root_required'});
+    req.nexusAdmin = identity.name || 'root';
+    next();
+  } catch (_) { res.status(503).json({error:'admin_unavailable'}); }
+};
+require('./server/nexus-portal.cjs').registerNexusPortal(app,{
+  getPool, requireAdmin:requireNexusRoot, ensureWhitelist:()=>listWhitelist(), adminOnly:true, origin:['https://scarabheart2.onrender.com','https://scarabheart.com','https://www.scarabheart.com']
+});
 require('./server/program-access.cjs').registerAgentContext(app,{getPool,ensureWhitelist:()=>listWhitelist(),appId:'scarab-heart'});
 // Read-only audit routes reuse this site's existing admin session; no cross-site session is accepted.
 registerAdminAuditReader(app,requireAdmin,{getPool});
