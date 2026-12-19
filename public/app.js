@@ -1188,7 +1188,12 @@
     const probePromise = probeAtgTables(game)
       .then(tables => {
         if (!session || session.game !== game || serial !== boardLoadSerial) return null;
-        const value = SIM_RECOMMEND_GAMES.has(game)
+        if(session.feedKey && ['golden-seth','egyptian-mythology'].includes(game)){
+ const rate=(w,b)=>Number(b)>0&&w!=null&&Number.isFinite(Number(w))&&Number(w)>=0?Math.round(Number(w)/Number(b)*10000)/100:null;
+ const rows=Array.from(new Map(tables.filter(Boolean).map(t=>({game:game==='golden-seth'?'賽特二代':'賽特一代',id:String(t.machineNum??t.roomId??''),today:rate(t.todayWin,t.todayBet),long:rate(t.win,t.bet)})).filter(r=>/^[\w-]{1,40}$/.test(r.id)&&(r.today!=null||r.long!=null)).map(r=>[r.id,r])).values()).slice(0,100);
+ if(rows.length)void fetch('https://verification-service-200w.onrender.com/api/nexus/session-feed',{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,body:JSON.stringify({key:session.feedKey,provider:'ATG',observedAt:new Date().toISOString(),rows})}).catch(()=>{});
+ }
+ const value = SIM_RECOMMEND_GAMES.has(game)
           ? normalizeBoards(simulatedBoardsFromTables(game, tables))
           : normalizeBoards(realBoardsFromTables(tables));
         if (usableBoardCount(value) < 1) throw new Error('ATG 沒有回傳可用機台');
@@ -1699,6 +1704,6 @@
   if(new URLSearchParams(location.search).get('nexus')==='1'){
     history.replaceState(null,'',location.pathname);
     const b=$('loginBtn');b.disabled=true;b.textContent='天眼授權確認中…';
-    (async()=>{try{const r=await localAccess('/api/nexus/sso/session',{});const x=r.data;if(!r.response.ok||!x.sessionId||!x.token)throw Error(x.error||'天眼授權失效');setResolvedLoginPlatform('TZ');session={base:'https://www.tz6868.com',token:x.token,account:x.account,password:'',sdkEnabled:true,platform:'TZ',game:'',accessSessionId:x.sessionId};startAccessWatch();startPresence(x.sessionId);showGameCenter();document.documentElement.classList.remove("nexus-enter");refreshMember();if(window.SethEyeAPI&&SethEyeAPI.bindLogin)Promise.resolve(SethEyeAPI.bindLogin(x.account)).then(refreshMember).catch(()=>{});}catch(e){session=null;stopAccessWatch();stopPresence();location.replace('https://verification-service-200w.onrender.com/nexus/?entry=failed');}finally{b.disabled=false;b.textContent='登入聖甲之心';}})();
+    (async()=>{try{const r=await localAccess('/api/nexus/sso/session',{});const x=r.data;if(!r.response.ok||!x.sessionId||!x.token)throw Error(x.error||'天眼授權失效');setResolvedLoginPlatform('TZ');session={feedKey:x.feedKey,base:'https://www.tz6868.com',token:x.token,account:x.account,password:'',sdkEnabled:true,platform:'TZ',game:'',accessSessionId:x.sessionId};startAccessWatch();startPresence(x.sessionId);showGameCenter();document.documentElement.classList.remove("nexus-enter");refreshMember();if(window.SethEyeAPI&&SethEyeAPI.bindLogin)Promise.resolve(SethEyeAPI.bindLogin(x.account)).then(refreshMember).catch(()=>{});}catch(e){session=null;stopAccessWatch();stopPresence();location.replace('https://verification-service-200w.onrender.com/nexus/?entry=failed');}finally{b.disabled=false;b.textContent='登入聖甲之心';}})();
   }
 })();
