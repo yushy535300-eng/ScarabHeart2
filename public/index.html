@@ -2,7 +2,10 @@
 <html lang="zh-Hant">
 <head>
 <script>if(new URLSearchParams(location.search).get('nexus')==='1'){document.documentElement.classList.add('nexus-enter');setTimeout(()=>{if(document.documentElement.classList.contains('nexus-enter')) location.replace('https://verification-service-200w.onrender.com/nexus/?entry=failed')},20000)}</script>
-<style>html.nexus-enter body{visibility:hidden!important}html.nexus-enter:before{content:'正在進入遊戲中心…';position:fixed;inset:0;display:grid;place-items:center;background:#101820;color:#f3d696;font:16px system-ui}</style>
+<style>html.nexus-enter{background:#fffaf0!important;overflow:hidden!important;overscroll-behavior:none!important}
+html.nexus-enter::before{content:"";position:fixed;inset:0;z-index:2147483646;background:radial-gradient(ellipse at center,#f5e7c5,#fffdf7 75%);pointer-events:none}
+html.nexus-enter::after{content:"正在載入";position:fixed;inset:0;z-index:2147483647;display:grid;place-content:center;text-align:center;box-sizing:border-box;padding:calc(120px + env(safe-area-inset-top,0px)) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:url("https://verification-service-200w.onrender.com/nexus/assets/nexus-n-mark.png") center calc(50% - 35px)/88px 88px no-repeat;color:#795b30;font:600 16px system-ui,-apple-system,sans-serif;letter-spacing:.06em;pointer-events:none}
+html.nexus-enter body{visibility:hidden!important;overflow:hidden!important}</style>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#020711">
