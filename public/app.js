@@ -914,6 +914,50 @@
     }
   };
 
+  // A simulated score is a demo indicator, not a measured result or odds.
+  // Keep a bounded, slowly moving revision per title so rapid refreshes do not
+  // reshuffle the entire room list. Real ATG data remains the source of room status.
+  const simRevisionState = Object.create(null);
+  function simulationRevision(gameCode, force, now = Date.now()) {
+    const key = 'scarab_sim_revision_v1_' + gameCode;
+    let state = simRevisionState[gameCode];
+    if (!state) {
+      try { state = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+    }
+    const hasState = state && Number.isInteger(state.revision) && state.revision >= 0 &&
+      Number.isFinite(state.lastAt);
+    const elapsedSteps = hasState
+      ? Math.max(0, Math.min(12, Math.floor((now - state.lastAt) / 300000)))
+      : 0;
+    const revision = ((hasState ? state.revision : 0) + elapsedSteps + (force ? 1 : 0)) % 24;
+    state = { revision, lastAt: now };
+    simRevisionState[gameCode] = state;
+    try { localStorage.setItem(key, JSON.stringify(state)); } catch (_) {}
+    return revision;
+  }
+
+  function applySimulatedScoreRevision(gameCode, board, revision) {
+    if (!board || !board.simulated) return board;
+    const result = { ...board };
+    const low = board.source === 'ATG_HAR_VERIFIED_MACHINE_INDICATOR' ? 700 : 760;
+    const high = 910;
+    ['composite', 'volatility', 'premium', 'freegame'].forEach(key => {
+      result[key] = (Array.isArray(board[key]) ? board[key] : []).map(item => {
+        if (!item || !item.simulated || item.score == null || !Number.isFinite(Number(item.score))) return item;
+        const base = Number.isFinite(item.simulatedBaseScore) ? item.simulatedBaseScore : Number(item.score);
+        const hash = simHash('score-revision:' + gameCode + ':' + item.machineNum);
+        const speed = 1 + ((hash >>> 8) % 2);
+        const phase = ((hash % 24) + revision * speed) % 24;
+        const delta = phase <= 12 ? phase - 6 : 18 - phase;
+        const center = Math.max(low + 6, Math.min(high - 6, Math.round(base)));
+        return { ...item, simulatedBaseScore: base, score: center + delta };
+      });
+      // Only reorder the existing same-title list; don't add guessed machine IDs.
+      if (key === 'composite') result[key].sort((a,b) => Number(b?.score || 0) - Number(a?.score || 0));
+    });
+    return result;
+  }
+
   function instantSimBoards(gameCode) {
     const machines = (SIM_MACHINE_POOLS[gameCode] || []).slice(0, 10);
 
@@ -1130,6 +1174,10 @@
     if (!game || !session || session.game !== game) return;
 
     const serial = ++boardLoadSerial;
+    const simulatedGame = SIM_RECOMMEND_GAMES.has(game);
+    // One revision per load: immediate cached render and the live reply agree
+    // when the underlying room list is unchanged.
+    const simRevision = simulatedGame ? simulationRevision(game, !!options?.force) : null;
     // A HAR is a snapshot, not a live room directory. All games must obtain
     // selectable machineNum/roomId pairs from the current ATG session.
 
@@ -1140,16 +1188,23 @@
     // This removes the blank 10~20 second wait when returning to this game.
     let instant = null;
     const memory = boardCache[game] && boardCache[game].value;
-    if (memory && !memory.simulated && usableBoardCount(memory) > 0) instant = normalizeBoards(memory);
+    if (memory && (!memory.simulated ||
+        (simulatedGame && Date.now() - boardCache[game].at < REAL_BOARD_STORAGE_MS)) &&
+        usableBoardCount(memory) > 0) instant = normalizeBoards(memory);
     if (!instant) instant = loadRealBoardStorage(game);
     // Restore the previously working six-title first paint: these machineNum/roomId
     // pairs were verified from the user's captures. Keep them visible while the
     // live ATG table probe runs; an actual live packet replaces them immediately.
-    if (!instant && SIM_RECOMMEND_GAMES.has(game)) instant = instantSimBoards(game);
+    if (!instant && simulatedGame) instant = instantSimBoards(game);
+    if (simulatedGame && instant?.simulated) {
+      instant = applySimulatedScoreRevision(game, instant, simRevision);
+    }
 
     if (instant && usableBoardCount(instant) > 0) {
       boards = instant;
-      $('updTime').textContent = instant.source === 'ATG_HAR_VERIFIED_MACHINE_INDICATOR' ? '清單已載入｜更新中' : '更新中';
+      $('updTime').textContent = instant.simulated
+        ? (instant.source === 'ATG_HAR_VERIFIED_MACHINE_INDICATOR' ? '歷史清單｜房況更新中' : '模擬分數已更新｜房況確認中')
+        : '更新中';
       renderBoard();
     } else {
       boards = null;
@@ -1168,7 +1223,7 @@
       boards = normalized;
       boardCache[game] = { at: Date.now(), value: normalized };
       saveRealBoardStorage(game, normalized);
-      $('updTime').textContent = '更新 ' + formatTime(normalized.updatedAt);
+      $('updTime').textContent = (normalized.simulated ? '模擬指標｜房況 ' : '更新 ') + formatTime(normalized.updatedAt);
       renderBoard();
       renderedFresh = true;
       return true;
@@ -1203,8 +1258,8 @@
  const rows=Array.from(new Map(tables.filter(Boolean).map(t=>({game:game==='golden-seth'?'賽特二代':'賽特一代',id:String(t.machineNum??t.roomId??''),today:rate(t.todayWin,t.todayBet),long:rate(t.win,t.bet)})).filter(r=>/^[\w-]{1,40}$/.test(r.id)&&(r.today!=null||r.long!=null)).map(r=>[r.id,r])).values()).slice(0,100);
  if(rows.length)void fetch('https://verification-service-200w.onrender.com/api/nexus/session-feed',{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,body:JSON.stringify({key:session.feedKey,provider:'ATG',observedAt:new Date().toISOString(),rows})}).catch(()=>{});
  }
- const value = SIM_RECOMMEND_GAMES.has(game)
-          ? normalizeBoards(simulatedBoardsFromTables(game, tables))
+ const value = simulatedGame
+          ? applySimulatedScoreRevision(game, normalizeBoards(simulatedBoardsFromTables(game, tables)), simRevision)
           : normalizeBoards(realBoardsFromTables(tables));
         if (usableBoardCount(value) < 1) throw new Error('ATG 沒有回傳可用機台');
         showFresh(value, SIM_RECOMMEND_GAMES.has(game) ? 'ATG_REAL_ROOM_SIM_METRIC' : 'ATG_REALTIME');
@@ -1223,7 +1278,7 @@
     if (!renderedFresh && !apiResult && !probeResult) {
       if (instant && usableBoardCount(instant) > 0) {
         boards = instant;
-        $('updTime').textContent = instant.source === 'ATG_HAR_VERIFIED_MACHINE_INDICATOR' ? '暫用已核對清單' : '暫用最近真實資料';
+        $('updTime').textContent = instant.simulated ? '模擬指標｜房況待確認' : '暫用最近真實資料';
         renderBoard();
       } else {
         boards = emptyBoards();
@@ -1253,6 +1308,12 @@
       box.innerHTML = '<div style="color:#7893a9;font-size:12px;padding:16px">推薦資料正在同步；你也可以輸入機台號碼或進入大廳。</div>';
       return;
     }
+    if (boards?.simulated) {
+      const notice = document.createElement('div');
+      notice.style.cssText = 'color:#a5b7c6;font-size:11px;padding:2px 4px 6px';
+      notice.textContent = '模擬指標，僅供展示，不代表勝率或未來遊戲結果。';
+      box.appendChild(notice);
+    }
     if (usingFallback) {
       const note = document.createElement('div');
       note.style.cssText = 'color:#7893a9;font-size:11px;padding:2px 4px 6px';
@@ -1265,8 +1326,8 @@
       const row = document.createElement('div');
       row.className = 'room-card';
       const metric = item.metric ? ' · ' + item.metric : '';
-      const simMark = '';
-      row.innerHTML = '<span class="room-rank">' + (index + 1) + '</span><span><b>' + (locked ? '🔒 ' + machine.padStart(3, '0') + ' 號機台' : machine.padStart(3, '0') + ' 號機台') + '</b><small>' + BOARD_META[activeBoard][0] + (item.rtp != null ? ' · ' + (item.simulated ? 'RTP 指標 ' : 'RTP ') + item.rtp + '%' : '') + metric + simMark + '</small></span><span class="score">' + (item.score == null ? '—' : item.score) + '</span>';
+      const simMark = item.simulated ? ' · 模擬分數' : '';
+      row.innerHTML = '<span class="room-rank">' + (index + 1) + '</span><span><b>' + (locked ? '🔒 ' + machine.padStart(3, '0') + ' 號機台' : machine.padStart(3, '0') + ' 號機台') + '</b><small>' + BOARD_META[activeBoard][0] + (item.rtp != null ? ' · ' + (item.simulated ? '模擬 RTP ' : 'RTP ') + item.rtp + '%' : '') + metric + simMark + '</small></span><span class="score">' + (item.score == null ? '—' : item.score) + '</span>';
       if (!locked) {
         row.style.cursor = 'pointer';
         row.setAttribute('role', 'button');
