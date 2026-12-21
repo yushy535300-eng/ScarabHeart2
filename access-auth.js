@@ -86,7 +86,7 @@ async function readCurrentAccessIdentity(db, accessSessions, sessionIdRaw) {
   );
   if (!result || !(result.rowCount > 0 || (Array.isArray(result.rows) && result.rows.length > 0))) return null;
   if(!await checkProgram(db,username,platform,'scarab-heart'))return null;
-  return { username, platform };
+  return { username, platform, ...(current.entrySource?{entrySource:current.entrySource}:{}) };
 }
 
 module.exports = {

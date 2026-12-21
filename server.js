@@ -119,6 +119,7 @@ async function ensureAccessSessionTable(db) {
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await db.query("ALTER TABLE scarab_access_sessions ADD COLUMN IF NOT EXISTS entry_source VARCHAR(16) NOT NULL DEFAULT 'unknown'");
   accessSessionTableReady = true;
   return true;
 }
@@ -128,10 +129,10 @@ async function persistAccessSession(sessionId, entry) {
   try {
     await ensureAccessSessionTable(db);
     await db.query(
-      `INSERT INTO scarab_access_sessions (session_id, username, platform, created_at, updated_at)
-       VALUES ($1, $2, $3, NOW(), NOW())
-       ON CONFLICT (session_id) DO UPDATE SET username=EXCLUDED.username, platform=EXCLUDED.platform, updated_at=NOW()`,
-      [sessionId, entry.username, entry.platform]
+      `INSERT INTO scarab_access_sessions (session_id, username, platform, created_at, updated_at, entry_source)
+       VALUES ($1, $2, $3, NOW(), NOW(), $4)
+       ON CONFLICT (session_id) DO UPDATE SET username=EXCLUDED.username, platform=EXCLUDED.platform, entry_source=EXCLUDED.entry_source, updated_at=NOW()`,
+      [sessionId, entry.username, entry.platform, entry.entrySource||'unknown']
     );
   } catch (_) {}
 }
@@ -141,7 +142,7 @@ async function loadPersistedAccessSession(sessionId) {
   try {
     await ensureAccessSessionTable(db);
     const r = await db.query(
-      `SELECT username, platform, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms
+      `SELECT username, platform, entry_source, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms
          FROM scarab_access_sessions
         WHERE session_id=$1
           AND updated_at > NOW() - INTERVAL '24 hours'
@@ -155,7 +156,7 @@ async function loadPersistedAccessSession(sessionId) {
       session: {
         username: String(row.username),
         platform: String(row.platform).toUpperCase(),
-        createdAt: Number(row.created_ms) || Date.now()
+        createdAt: Number(row.created_ms) || Date.now(), entrySource: row.entry_source
       }
     };
   } catch (_) {
@@ -176,13 +177,13 @@ async function restoreAccessSessions() {
   try {
     await ensureAccessSessionTable(db);
     await db.query(`DELETE FROM scarab_access_sessions WHERE updated_at <= NOW() - INTERVAL '24 hours'`);
-    const r = await db.query(`SELECT session_id, username, platform, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms FROM scarab_access_sessions`);
+    const r = await db.query(`SELECT session_id, username, platform, entry_source, EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms FROM scarab_access_sessions`);
     for (const row of r.rows || []) {
       if (!row || !row.session_id || !row.username || !row.platform) continue;
       accessSessions.set(String(row.session_id), {
         username: String(row.username),
         platform: String(row.platform).toUpperCase(),
-        createdAt: Number(row.created_ms) || Date.now()
+        createdAt: Number(row.created_ms) || Date.now(), entrySource: row.entry_source
       });
     }
   } catch (_) {}
@@ -215,7 +216,7 @@ require('./server/program-access.cjs').registerAgentContext(app,{getPool,ensureW
 // Read-only audit routes reuse this site's existing admin session; no cross-site session is accepted.
 registerAdminAuditReader(app,requireAdmin,{getPool});
 app.post('/api/access/resolve',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim();const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});res.json({success:true,platform:resolved.platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
-app.post('/api/access/login',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim(),claimedPlatform=String(req.body&&req.body.platform||'').trim().toUpperCase();if(!username||!['','TZ','OFA'].includes(claimedPlatform))return res.status(400).json({success:false,reason:'invalid_request'});const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});if(claimedPlatform&&claimedPlatform!==resolved.platform)return res.status(403).json({success:false,reason:'platform_mismatch'});const platform=resolved.platform;const access=await authorizeWhitelist(username,platform);if(!access.allowed)return res.status(403).json({success:false,reason:access.reason});await getPool().query('UPDATE tz_whitelist SET last_used_at=NOW() WHERE LOWER(username)=LOWER($1) AND UPPER(platform)=UPPER($2)',[username,platform]);const sessionId=crypto.randomUUID();const entry={username,platform,createdAt:Date.now()};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({success:true,sessionId,platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
+app.post('/api/access/login',accessJson,async(req,res)=>{try{const username=String(req.body&&req.body.username||'').trim(),claimedPlatform=String(req.body&&req.body.platform||'').trim().toUpperCase();if(!username||!['','TZ','OFA'].includes(claimedPlatform))return res.status(400).json({success:false,reason:'invalid_request'});const resolved=await resolveWhitelistPlatform(getPool(),username);if(!resolved.allowed)return res.status(resolved.reason==='database_unavailable'?503:403).json({success:false,reason:resolved.reason});if(claimedPlatform&&claimedPlatform!==resolved.platform)return res.status(403).json({success:false,reason:'platform_mismatch'});const platform=resolved.platform;const access=await authorizeWhitelist(username,platform);if(!access.allowed)return res.status(403).json({success:false,reason:access.reason});await getPool().query('UPDATE tz_whitelist SET last_used_at=NOW() WHERE LOWER(username)=LOWER($1) AND UPPER(platform)=UPPER($2)',[username,platform]);const sessionId=crypto.randomUUID();const entry={username,platform,createdAt:Date.now(),entrySource:'direct'};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({success:true,sessionId,platform});}catch(_){res.status(503).json({success:false,reason:'database_unavailable'});}});
 app.post('/api/nexus/sso/accept',express.urlencoded({extended:false,limit:'2kb'}),(req,res)=>{
  const ticket=String(req.body?.ticket||'');
  if(!['https://verification-service-200w.onrender.com','https://nexus.scarabheart.com'].includes(req.get('origin')||'')||!/^[a-zA-Z0-9_-]{43}$/.test(ticket))return res.status(403).send('無效的天眼授權');
@@ -225,7 +226,7 @@ app.post('/api/nexus/sso/session',accessJson,async(req,res)=>{
  res.set('Cache-Control','no-store');const ticket=(String(req.headers.cookie||'').match(/(?:^|;\\s*)nexus_sso_ticket=([a-zA-Z0-9_-]{43})(?:;|$)/)||[])[1];
  res.clearCookie('nexus_sso_ticket',{httpOnly:true,secure:true,sameSite:'lax',path:'/api/nexus/sso/session'});
  if(!['https://scarabheart2.onrender.com','https://app.scarabheart.com'].includes(req.get('origin')||'')||!ticket||!process.env.NEXUS_SSO_SECRET_SCARAB)return res.status(403).json({error:'天眼授權無效或已過期'});
- try{const r=await fetch('https://verification-service-200w.onrender.com/api/nexus/sso/redeem',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.NEXUS_SSO_SECRET_SCARAB},body:JSON.stringify({app:'scarab',ticket}),signal:AbortSignal.timeout(12000)});if(!r.ok)return res.status(403).json({error:'天眼授權已失效'});const x=await r.json();if(x.platform!=='TZ'||!x.username||!x.token)return res.status(403).json({error:'會員驗證失敗'});const access=await authorizeWhitelist(x.username,'TZ');if(!access.allowed)return res.status(403).json({error:'會員未授權'});const sessionId=crypto.randomUUID(),entry={username:x.username,platform:'TZ',createdAt:Date.now()};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({feedKey:x.feedKey,account:x.username,token:x.token,platform:'TZ',sessionId});}catch(_){res.status(503).json({error:'天眼連線暫時失敗'});}
+ try{const r=await fetch('https://verification-service-200w.onrender.com/api/nexus/sso/redeem',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.NEXUS_SSO_SECRET_SCARAB},body:JSON.stringify({app:'scarab',ticket}),signal:AbortSignal.timeout(12000)});if(!r.ok)return res.status(403).json({error:'天眼授權已失效'});const x=await r.json();if(x.platform!=='TZ'||!x.username||!x.token)return res.status(403).json({error:'會員驗證失敗'});const access=await authorizeWhitelist(x.username,'TZ');if(!access.allowed)return res.status(403).json({error:'會員未授權'});const sessionId=crypto.randomUUID(),entry={username:x.username,platform:'TZ',createdAt:Date.now(),entrySource:'nexus'};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({feedKey:x.feedKey,account:x.username,token:x.token,platform:'TZ',sessionId});}catch(_){res.status(503).json({error:'天眼連線暫時失敗'});}
 });
 app.get('/api/access/check', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -431,7 +432,7 @@ app.post('/api/tz/login', accessJson, async (req, res) => {
   }
 });
 
-registerUserPresence(app,server,requireAdmin,{appId:'scarab-heart',publicOrigin:process.env.PRESENCE_PUBLIC_ORIGIN||'https://scarabheart2.onrender.com',getPool,readRiskTrackerIdentity:(db,sessionId)=>readCurrentAccessIdentity(db,accessSessions,sessionId)});
+registerUserPresence(app,server,requireAdmin,{appId:'scarab-heart',publicOrigin:process.env.PRESENCE_PUBLIC_ORIGIN||'https://scarabheart2.onrender.com',publicOrigins:['https://scarabheart2.onrender.com','https://app.scarabheart.com'],getPool,readRiskTrackerIdentity:(db,sessionId)=>readCurrentAccessIdentity(db,accessSessions,sessionId)});
 app.get('/healthz', (_req, res) => {
   res.status(200).json({ ok: true, version: '3.17-moon-rabbit-and-thor' });
 });

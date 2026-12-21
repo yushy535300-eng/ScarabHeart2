@@ -57,6 +57,7 @@ function ensureUserPresence(db) {
     await db.query(`ALTER TABLE autobac_user_presence ADD COLUMN IF NOT EXISTS opened_at TIMESTAMPTZ NULL`);
     await db.query(`ALTER TABLE autobac_user_presence ALTER COLUMN opened_at SET DEFAULT NOW()`);
     await db.query(`ALTER TABLE autobac_user_presence ADD COLUMN IF NOT EXISTS app_id VARCHAR(32) NOT NULL DEFAULT 'autobac'`);
+    await db.query(`ALTER TABLE autobac_user_presence ADD COLUMN IF NOT EXISTS entry_source VARCHAR(16) NOT NULL DEFAULT 'unknown'`);
     await db.query(`CREATE TABLE IF NOT EXISTS scarab_member_usage_sessions (
       connection_id UUID PRIMARY KEY, platform VARCHAR(16) NOT NULL,
       username_key VARCHAR(128) NOT NULL, app_id VARCHAR(32) NOT NULL,
@@ -107,7 +108,7 @@ function parseFrame(data) {
     return null;
   }
 }
-function isSameOrigin(req, publicOrigin) {
+function isSameOrigin(req, publicOrigin, publicOrigins = []) {
   const origin = req.headers.origin;
   const host = req.headers.host;
   if (typeof origin !== "string" || !origin || typeof host !== "string" || !host) return false;
@@ -116,7 +117,7 @@ function isSameOrigin(req, publicOrigin) {
     const parsed = new URL(origin);
     const transportProtocol = req.socket.encrypted ? "https:" : "http:";
     const expected = publicOrigin ? new URL(publicOrigin) : new URL(`${transportProtocol}//${host}`);
-    return parsed.origin === expected.origin && ["http:", "https:"].includes(parsed.protocol) && parsed.origin !== "null" && !parsed.username && !parsed.password && parsed.host.toLowerCase() === host.toLowerCase();
+    return (parsed.origin === expected.origin || publicOrigins.includes(parsed.origin)) && ["http:", "https:"].includes(parsed.protocol) && parsed.origin !== "null" && !parsed.username && !parsed.password && parsed.host.toLowerCase() === host.toLowerCase();
   } catch {
     return false;
   }
@@ -383,10 +384,10 @@ function registerUserPresence(app, server, requireAdmin, deps = {}) {
           identity = checked;
           await db.query(
             `INSERT INTO autobac_user_presence
-              (connection_id, platform, username_key, running, last_seen_at, app_id)
-             VALUES ($1, $2, $3, FALSE, NOW(), $4)
+              (connection_id, platform, username_key, running, last_seen_at, app_id, entry_source)
+             VALUES ($1, $2, $3, FALSE, NOW(), $4, $5)
              ON CONFLICT (connection_id) DO NOTHING`,
-            [connectionId, checked.platform, checked.usernameKey, appId]
+            [connectionId, checked.platform, checked.usernameKey, appId, verified?.entrySource === 'nexus' ? 'nexus' : verified?.entrySource === 'direct' ? 'direct' : 'unknown']
           );
           await db.query(
             `UPDATE tz_whitelist SET last_used_at=GREATEST(COALESCE(last_used_at,'-infinity'::timestamptz),NOW())
@@ -437,7 +438,7 @@ function registerUserPresence(app, server, requireAdmin, deps = {}) {
       return;
     }
     if (url.pathname !== PRESENCE_PATH) return;
-    if (url.search || !isSameOrigin(req, deps.publicOrigin)) {
+    if (url.search || !isSameOrigin(req, deps.publicOrigin, deps.publicOrigins)) {
       rejectUpgrade(socket, url.search ? 400 : 403);
       return;
     }
