@@ -118,13 +118,72 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
  app.use('/admin/online',wrap(async(req,res)=>{const a=await identity(req);if(!a)return res.redirect(303,'/admin');const appId=String(req.query.app||'scarab-heart');if(!['scarab-heart','autobac','baccarat-helper'].includes(appId)||!programCan(a,appId))return res.status(403).send('未開放此程式');res.redirect(303,'/admin?view=online&app='+encodeURIComponent(appId));}));
  require('./floating-license').registerFloatingLicense(app,{db,wrap,audit,canManage:()=>false,inScope,json:require('express').json({limit:'2kb'})});
  app.get('/api/admin/agent/data',wrap(async(req,res)=>{const a=req.agentIdentity,pool=await db();const agents=(await pool.query('SELECT id,name,login_username,role,parent_id,permissions,enabled,superadmin,program_access,program_links,ref_slug,password_hash IS NOT NULL AS has_password FROM scarab_agents WHERE deleted_at IS NULL ORDER BY id')).rows.filter(x=>a.role==='root'||String(x.id)===String(a.id)||a.role==='office'&&String(x.parent_id)===String(a.id));const ws=(await pool.query('SELECT w.*,o.name AS office_name,a.name AS agent_name FROM tz_whitelist w LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents a ON a.id=w.agent_id ORDER BY w.updated_at DESC')).rows.filter(x=>inScope(a,x));await require('./member-last-used').enrichLastUsed(pool,ws);for(const x of agents){const office=x.role==='agent'?agents.find(o=>String(o.id)===String(x.parent_id)):null;const effective=String(x.id)===String(a.id)?a.program_access:x.program_access;x.programs_allowed=IDS.filter(id=>x.superadmin||grants(effective)[id]&&(!office||grants(office.program_access)[id]));x.entry_links=Object.fromEntries(Object.entries(entryLinks(x)).filter(([id])=>x.programs_allowed.includes(id)));}if(a.role==='root'){const nexusIds=new Set(await officePolicy(pool));for(const x of agents)if(x.role==='office')x.nexus_access=nexusIds.has(String(x.id));}else for(const x of agents)delete x.program_access;res.json({identity:{id:a.id,role:a.role,name:a.name,program_access:a.role==='root'?Object.fromEntries(IDS.map(id=>[id,true])):grants(a.program_access),permissions:Object.fromEntries(ALL.map(k=>[k,can(a,k)]))},agents,whitelist:ws});}));
+
+ // All Nexus actions are scoped to the authenticated office, never to client-supplied ownership.
+ const nexusScope=a=>({sql:a.role==='office'?'w.office_id=$1':'w.agent_id=$1 AND w.office_id=$2',params:a.role==='office'?[a.id]:[a.id,a.parent_id]});
+ const nexusJoin="UPPER(w.platform)='TZ' AND LOWER(w.username)=LOWER(m.username)";
+ const nexusActive="w.enabled=TRUE AND (w.expires_at IS NULL OR w.expires_at>NOW()) AND EXISTS (SELECT 1 FROM scarab_agents o WHERE o.id=w.office_id AND o.enabled AND o.deleted_at IS NULL) AND (w.agent_id IS NULL OR EXISTS (SELECT 1 FROM scarab_agents g WHERE g.id=w.agent_id AND g.parent_id=w.office_id AND g.enabled AND g.deleted_at IS NULL))";
+ async function nexusTransaction(req,res,fn){
+  const a=req.agentIdentity,pool=await db();
+  if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
+  const c=await pool.connect();
+  try{
+   await c.query('BEGIN');
+   const officeId=String(a.role==='office'?a.id:a.parent_id);
+   const policy=(await c.query("SELECT value FROM nexus_config WHERE key='office_access' FOR SHARE")).rows[0];
+   if(!policy?.value?.officeIds?.includes(officeId))throw Error('天眼權限已關閉');
+   const actors=(await c.query("SELECT id,role,parent_id,enabled,deleted_at,version FROM scarab_agents WHERE id=ANY($1::bigint[]) ORDER BY id FOR SHARE",[[...new Set([String(a.id),officeId])]])).rows;
+   if(!actors.some(x=>String(x.id)===officeId&&x.role==='office'&&x.enabled&&!x.deleted_at)||!actors.some(x=>String(x.id)===String(a.id)&&x.enabled&&!x.deleted_at&&x.version===a.version&&(a.role==='office'||String(x.parent_id)===officeId)))throw Error('代理授權已變更');
+   const out=await fn(c,a,nexusScope(a));await c.query('COMMIT');res.json(out);
+  }catch(err){await c.query('ROLLBACK');throw err;}finally{c.release();}
+ }
  app.get('/api/admin/agent/nexus-claims',wrap(async(req,res)=>{
- const a=req.agentIdentity,pool=await db();
- if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
- const scope=a.role==='office'?'w.office_id=$1':'w.agent_id=$1 AND w.office_id=$2';
- const params=a.role==='office'?[a.id]:[a.id,a.parent_id];
- const result=await pool.query("SELECT d.id,m.username,d.prize_name,d.face_value,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.claimed_at,d.fulfilled_at FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE UPPER(w.platform)='TZ' AND LOWER(w.username)=LOWER(m.username) AND "+scope+") ORDER BY d.id DESC LIMIT 300",params);
- res.set('Cache-Control','no-store');res.json({claims:result.rows});
+  const a=req.agentIdentity,pool=await db();
+  if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
+  const {sql,params}=nexusScope(a);
+  const q=String(req.query.q||'').trim().toLowerCase().slice(0,128),p=[...params,q],search='$'+p.length;
+  const result=await pool.query("SELECT d.id,m.username,d.prize_name,d.face_value,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.claimed_at,d.fulfilled_at,d.cancel_reason,(SELECT jsonb_build_object('actor',l.actor,'action',l.action,'note',l.after_data->>'reason','time',l.created_at) FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC LIMIT 1) AS last_action FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND strpos(LOWER(m.username),"+search+")>0 ORDER BY CASE WHEN d.status='claimed' THEN 0 WHEN d.status='pending' AND d.expires_at>NOW() THEN 1 ELSE 2 END,d.id DESC LIMIT 300",p);
+  const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND strpos(LOWER(w.username),"+search+")>0 ORDER BY w.username LIMIT 300",p);
+  const credits=await pool.query("SELECT l.id,m.username,l.delta,l.balance,l.kind,l.created_at,a.actor FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id LEFT JOIN scarab_admin_audit a ON a.target='nexus-credit:'||l.id::text WHERE l.event_key LIKE 'agent-credit:%' AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND strpos(LOWER(m.username),"+search+")>0 ORDER BY l.id DESC LIMIT 300",p);
+  res.set('Cache-Control','no-store');res.json({claims:result.rows,members:members.rows,credits:credits.rows});
+ }));
+ app.post('/api/admin/agent/nexus-credit',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
+  const id=String(req.body?.id||''),points=req.body?.points,reason=String(req.body?.reason||'').trim(),rid=String(req.body?.requestId||'');
+  if(!/^[1-9]\d{0,18}$/.test(id)||!Number.isInteger(points)||points<1||points>100000||!reason||reason.length>80||!/^[a-zA-Z0-9_-]{16,80}$/.test(rid))return res.status(400).json({error:'發放資料格式不正確'});
+  await nexusTransaction(req,res,async(c,a,{sql,params})=>{
+   const w=(await c.query("SELECT w.username FROM tz_whitelist w WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND w.id=$"+(params.length+1)+" FOR UPDATE OF w",[...params,id])).rows[0];
+   if(!w)throw Error('找不到符合資格的所屬會員');
+   const username=String(w.username).trim().toLowerCase();
+   if(!username||username.length>128)throw Error('會員帳號格式錯誤');
+   await c.query('INSERT INTO nexus_members(username) VALUES($1) ON CONFLICT(username) DO NOTHING',[username]);
+   const m=(await c.query('SELECT id,points FROM nexus_members WHERE username=$1 FOR UPDATE',[username])).rows[0];
+   const key='agent-credit:'+a.id+':'+rid;
+   const repeated=(await c.query('SELECT delta,kind,balance FROM nexus_ledger WHERE member_id=$1 AND event_key=$2',[m.id,key])).rows[0];
+   if(repeated){if(Number(repeated.delta)!==points||repeated.kind!==reason)throw Error('重複請求內容不一致');return {ok:true,balance:repeated.balance};}
+   const balance=Number(m.points)+points;
+   if(balance>2147483647)throw Error('餘額超過上限');
+   await c.query('UPDATE nexus_members SET points=$1 WHERE id=$2',[balance,m.id]);
+   const ledger=(await c.query('INSERT INTO nexus_ledger(member_id,kind,delta,balance,event_key) VALUES($1,$2,$3,$4,$5) RETURNING id',[m.id,reason,points,balance,key])).rows[0];
+   await audit(c,a,'天眼 NC 幣發放','nexus-credit:'+ledger.id,{balance:m.points},{username,points,balance,reason,actor_id:a.id});
+   return {ok:true,balance};
+  });
+ }));
+ app.post('/api/admin/agent/nexus-claim-action',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
+  const id=String(req.body?.id||''),action=String(req.body?.action||''),reason=String(req.body?.reason||'').trim();
+  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note'].includes(action)||!reason||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
+  await nexusTransaction(req,res,async(c,a,{sql,params})=>{
+   const d=(await c.query("SELECT d.id,d.status,d.expires_at,m.username FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
+   if(!d)throw Error('找不到所屬中獎紀錄');
+   let next=d.status;
+   if(action!=='note'){
+    const updates={claim:"status='claimed',claimed_at=NOW()",fulfill:"status='fulfilled',fulfilled_at=NOW()",cancel:"status='cancelled',cancelled_at=NOW(),cancel_reason=$2"};
+    const conditions={claim:"status='pending' AND expires_at>NOW()",fulfill:"status='claimed'",cancel:"(status='claimed' OR (status='pending' AND expires_at>NOW()))"};
+    const changed=(await c.query("UPDATE nexus_draws SET "+updates[action]+" WHERE id=$1 AND "+conditions[action]+" RETURNING status",action==='cancel'?[id,reason]:[id])).rows[0];
+    if(!changed)throw Error('獎項狀態已更新或不可處理，請重新整理');next=changed.status;
+   }
+   await audit(c,a,({claim:'天眼確認領獎',fulfill:'天眼確認發放',cancel:'天眼取消獎項',note:'天眼獎項處理備註'})[action],'nexus-draw:'+id,{status:d.status},{status:next,username:d.username,reason,actor_id:a.id});
+   return {ok:true,status:next};
+  });
  }));
  app.get('/api/admin/agent/online',wrap(async(req,res)=>{
 const a=req.agentIdentity;
