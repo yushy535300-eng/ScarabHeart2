@@ -1,6 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const express = require('express');
+const {SPORTS_ACCESS_SCHEMA,mountSportsAdmin}=require('./nexus-sports-access.cjs');
 const { createUrntechSessionHandler } = require('./urntech-session');
 const { checkProgram } = require('./program-access.cjs');
 const {readTurnover,periodRange,DAILY_REWARDS,WEEKLY_REWARDS,minorAmount}=require('./nexus-tz-turnover.cjs');
@@ -21,6 +22,7 @@ const PROFILES=Object.freeze({V1:[63,28,19,9,1,5],V3:[38,43,23,11,1,4],V5:[18,40
 const DEFAULT_WEIGHTS={active:'V1',profiles:PROFILES};
 const ART = new Set(['seth1','seth2','seth3','seth4','seth5','none']);
 const SCHEMA = `
+${SPORTS_ACCESS_SCHEMA}
 CREATE TABLE IF NOT EXISTS nexus_members (
  id BIGSERIAL PRIMARY KEY, username TEXT NOT NULL UNIQUE, nickname TEXT NOT NULL DEFAULT '',
  points INTEGER NOT NULL DEFAULT 0 CHECK(points>=0), streak INTEGER NOT NULL DEFAULT 0,
@@ -220,6 +222,7 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  app.post(BASE+'/sso/redeem',json,route(async(req,res)=>{const id=str(req.body?.app,20),ticket=str(req.body?.ticket,100);if(!APPS[id]?.id||!sameSecret(String(req.get('authorization')||'').replace(/^Bearer /,''),env['NEXUS_SSO_SECRET_'+id.toUpperCase()])||!/^[a-zA-Z0-9_-]{43}$/.test(ticket))throw fail(401,'invalid_ticket');const db=await dbReady();const result=await withTx(db,async c=>{const x=(await c.query("SELECT t.ticket_hash,s.encrypted_platform_token,m.username FROM nexus_launch_tickets t JOIN nexus_sessions s ON s.token_hash=t.session_hash JOIN nexus_members m ON m.id=s.member_id WHERE t.ticket_hash=$1 AND t.app_id=$2 AND t.used_at IS NULL AND t.expires_at>NOW() AND s.expires_at>NOW() FOR UPDATE OF t",[hash(ticket),id])).rows[0];if(!x)throw fail(401,'invalid_ticket');if(!await checkProgram(db,x.username,'TZ',APPS[id].id))throw fail(403,'program_not_authorized');const token=openToken(x.encrypted_platform_token,encKey(env));await verifyPlatformIdentity(token,x.username,{env,fetchImpl});await c.query('UPDATE nexus_launch_tickets SET used_at=NOW() WHERE ticket_hash=$1',[x.ticket_hash]);return {username:x.username,platform:'TZ',token}});res.json(result)}));
  }
  // Restricted administration uses the pre-existing GatePulse administrator guard.
+ mountSportsAdmin(app,{dbReady,ensureWhitelist,requireAdmin,guardOrigin,json,route,fail,base:BASE});
  app.get(BASE+'/admin/overview',requireAdmin,route(async(req,res)=>{const db=await dbReady();const username=String(req.query.username||'').trim().slice(0,128);const [stats,ledger,turnover]=await Promise.all([
  db.query("SELECT (SELECT count(*) FROM nexus_members) AS members,(SELECT COALESCE(sum(points),0) FROM nexus_members) AS points,(SELECT count(*) FROM nexus_draws WHERE status='claimed' OR (status='pending' AND expires_at>NOW())) AS pending,(SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='day' AND period_start=(NOW() AT TIME ZONE 'Asia/Taipei')::date) AS daily_claims,(SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='week' AND period_start=date_trunc('week',NOW() AT TIME ZONE 'Asia/Taipei')::date) AS weekly_claims"),
  db.query("SELECT m.username,l.kind,l.delta,l.balance,l.created_at FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id WHERE ($1='' OR m.username=$1) ORDER BY l.id DESC LIMIT 200",[username]),

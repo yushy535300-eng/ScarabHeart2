@@ -35,6 +35,38 @@ $('#nexusSearch').addEventListener('submit',e=>{e.preventDefault();loadOverview(
 const policyPanel=document.createElement('div');policyPanel.innerHTML='<h2>條款與政策管理</h2><p id="policyStatus" role="status">讀取中…</p><form id="policyForm"><label>新版本編號<input id="policyVersion" required maxlength="40" placeholder="例如 1.0"></label><label>服務條款<textarea id="policyTerms" rows="12" required maxlength="30000"></textarea></label><label>隱私權政策<textarea id="policyPrivacy" rows="12" required maxlength="30000"></textarea></label><label class="check"><input id="policyConfirm" type="checkbox" required>已確認營運主體、個資告知事項及正式內容</label><button type="submit">發布新版本並要求重新登入同意</button></form><h3>歷史版本</h3><div id="policyVersions"></div><h3>會員同意紀錄（最近 200 筆）</h3><div class="scroll"><table><thead><tr><th>會員</th><th>版本</th><th>同意時間</th></tr></thead><tbody id="policyConsents"></tbody></table></div>';$('#settings').after(policyPanel);
 async function loadPolicies(){try{const x=await api('policies');$('#policyStatus').textContent='目前版本：'+x.current.version+(x.current.draft?'（待確認草稿）':'');$('#policyTerms').value=x.current.terms;$('#policyPrivacy').value=x.current.privacy;$('#policyVersions').textContent=x.versions.map(v=>v.version+' · '+claimTime(v.created_at)).join(' ｜ ');$('#policyConsents').innerHTML=x.consents.map(c=>'<tr><td>'+esc(c.username)+'</td><td>'+esc(c.version)+'</td><td>'+claimTime(c.accepted_at)+'</td></tr>').join('')||'<tr><td colspan="3">尚無同意紀錄</td></tr>'}catch(e){$('#policyStatus').textContent=e.message}}
 $('#policyForm').addEventListener('submit',async e=>{e.preventDefault();if(!confirm('發布後將結束現有天眼登入工作階段，會員須重新登入並同意。確認發布？'))return;const b=e.target.querySelector('button');b.disabled=true;try{await api('policies',{version:val('#policyVersion').trim(),terms:val('#policyTerms'),privacy:val('#policyPrivacy'),confirm:$('#policyConfirm').checked});$('#policyVersion').value='';$('#policyConfirm').checked=false;await loadPolicies()}catch(e){$('#policyStatus').textContent=e.message}finally{b.disabled=false}});loadPolicies();
+// Root-only, individual TZ sports grants. Existing accounts are closed until explicitly enabled.
+const sportsPanel=document.createElement('section');
+sportsPanel.innerHTML='<h2>體育使用權限</h2><p>所有會員預設未開通體育。不影響其他程式權限；只有已通過天眼及 TZ 白名單驗證、且手動開通的會員可以進入。</p><div class="row"><form id="sportsSearch" class="row"><label>搜尋 TZ 帳號<input id="sportsSearchInput" type="search" maxlength="128" placeholder="輸入會員帳號"></label><button type="submit">查詢</button></form><button type="button" id="sportsCloseAll" style="background:#8a493f;color:white">全部關閉體育</button></div><p id="sportsAdminStatus" role="status">選擇此項目後載入</p><div class="scroll"><table><thead><tr><th>會員帳號</th><th>辦公室</th><th>代理</th><th>TZ 白名單</th><th>體育權限</th><th>操作</th></tr></thead><tbody id="sportsAdminMembers"></tbody></table></div><div class="row"><button type="button" id="sportsPrev">上一頁</button><span id="sportsCurrentPage"></span><button type="button" id="sportsNext">下一頁</button></div>';
+$('#body').append(sportsPanel);
+let sportsPage=0,sportsQuery='',sportsLoading=false;
+async function loadSportsAccess(){
+ if(sportsLoading)return;sportsLoading=true;const msg=$('#sportsAdminStatus');msg.textContent='讀取中…';
+ try{
+  const x=await api('sports-access?q='+encodeURIComponent(sportsQuery)+'&page='+sportsPage);
+  $('#sportsAdminMembers').innerHTML=x.members.length?x.members.map(m=>{
+   const active=m.whitelist_enabled===true&&(!m.expires_at||Date.parse(m.expires_at)>Date.now());
+   return '<tr><td><strong>'+esc(m.username)+'</strong></td><td>'+esc(m.office||'—')+'</td><td>'+esc(m.agent||'—')+'</td><td>'+esc(active?'有效':'未啟用或已到期')+'</td><td><strong style="color:'+(m.enabled===true?'#19854e':'#936b35')+'">'+(m.enabled===true?'已開通':'未開通')+'</strong></td><td><button type="button" data-sports-user="'+esc(m.username)+'" data-sports-enabled="'+(m.enabled===true?'false':'true')+'">'+(m.enabled===true?'關閉':'開通體育')+'</button></td></tr>'
+  }).join(''):'<tr><td colspan="6">查無會員</td></tr>';
+  msg.textContent='已開通 '+x.enabledCount+' 個 TZ 帳號；未指定者皆為未開通。';
+  $('#sportsPrev').disabled=sportsPage===0;$('#sportsNext').disabled=!x.hasMore;$('#sportsCurrentPage').textContent='第 '+(sportsPage+1)+' 頁';
+ }catch(e){msg.textContent=e.message;$('#sportsAdminMembers').innerHTML='';$('#sportsPrev').disabled=true;$('#sportsNext').disabled=true}
+ finally{sportsLoading=false}
+}
+$('#sportsSearch').addEventListener('submit',e=>{e.preventDefault();sportsQuery=$('#sportsSearchInput').value.trim();sportsPage=0;void loadSportsAccess()});
+$('#sportsPrev').addEventListener('click',()=>{if(!sportsLoading&&sportsPage>0){sportsPage--;void loadSportsAccess()}});
+$('#sportsNext').addEventListener('click',()=>{if(!sportsLoading){sportsPage++;void loadSportsAccess()}});
+$('#sportsAdminMembers').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-sports-user]');if(!b||b.disabled)return;
+ const username=b.dataset.sportsUser,enabled=b.dataset.sportsEnabled==='true';
+ b.disabled=true;try{await api('sports-access',{username,enabled});await loadSportsAccess()}catch(err){$('#sportsAdminStatus').textContent=err.message}finally{b.disabled=false}
+});
+$('#sportsCloseAll').addEventListener('click',async e=>{
+ if(!confirm('確定關閉所有會員的體育使用權限？其他程式權限不受影響。'))return;
+ const b=e.target;b.disabled=true;try{await api('sports-access/close-all',{confirm:true});sportsPage=0;await loadSportsAccess()}catch(err){$('#sportsAdminStatus').textContent=err.message}finally{b.disabled=false}
+});
+document.addEventListener('nexus:sports-admin-open',()=>void loadSportsAccess());
+
 load().then(loadOverview).catch(e=>status(e.message));
 
 })();
