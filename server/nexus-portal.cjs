@@ -182,6 +182,19 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  m.db.query("SELECT id,prize_id,prize_name,art,face_value,CASE WHEN status='pending' AND expires_at<=NOW() THEN 'expired' ELSE status END AS status,created_at,expires_at FROM nexus_draws WHERE member_id=$1 ORDER BY id DESC LIMIT 100",[m.id]),
  publicActivity(m.db)]);return {authenticated:true,username:m.username,nickname:m.nickname||m.username,tzVipLevel:m.tz_vip_level,tzVipSyncedAt:m.tz_vip_synced_at,points:Number(m.points),streak:Number(m.streak),checkDate:checkDate(m.last_checkin),grants:m.allowed,...activity,history:l.rows.map(x=>({kind:x.kind,delta:Number(x.delta),balance:Number(x.balance),at:x.created_at})),prizes:d.rows.map(x=>({...x,id:String(x.id)}))}}
  app.use(BASE,(_req,res,next)=>{res.set("Cache-Control","no-store");res.set("X-Content-Type-Options","nosniff");next()});
+ // Trusted server-to-server identity verification; never accept browser-supplied identity data.
+ const central=require('./nexus-central-identity.cjs');
+ app.post(BASE+'/internal/identity',express.json({limit:'16kb'}),route(async(req,res)=>{
+  const secret=central.secretOf(env);
+  const input=central.authenticateRequest(req.body,secret,req.get('X-Nexus-Identity-Signature'));
+  limits('central-identity:global',240);
+  await ensureWhitelist();
+  const db=getPool();if(!db)throw fail(503,'service_unavailable');
+  const permitted=(await db.query("SELECT 1 FROM tz_whitelist WHERE LOWER(username)=$1 AND UPPER(platform)='TZ' AND enabled=TRUE AND (expires_at IS NULL OR expires_at>NOW()) LIMIT 1",[input.account])).rows[0];
+  if(!permitted)throw fail(403,'not_authorized');
+  const identity=await central.verifyProvider(input.token,input.account,{fetchImpl,includeBalance:input.includeBalance,session:input.session,identityUrl:input.identityUrl,identityPath:input.identityPath});
+  res.json(central.signResult(identity,input,secret));
+ }));
  if(!adminOnly){
  const challenge=createUrntechSessionHandler(async account=>{try{await ensureWhitelist();const db=await dbReady();await authorized(db,cleanAccount(account));return {allowed:true,platform:'TZ'}}catch(e){return {allowed:false,reason:e.status===403?'not_whitelisted':'database_unavailable'}}});
  app.get(BASE+'/health',route(async(_req,res)=>{await dbReady();res.json({ok:true,database:true,identityConfigured:authReady(env),sdkConfigured:!!env.URNTECH_LOGIN_KEY,version:1})}));
