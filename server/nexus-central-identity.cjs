@@ -25,10 +25,10 @@ async function verifyProvider(token,account,{fetchImpl=fetch,includeBalance=fals
  if(!session&&!config)throw fail(503,'identity_unconfigured');
  if(session&&!sessionValid(session))throw fail(400,'invalid_token');
  let r;try{r=await fetchImpl(session?PROVIDER:config.url,session?{method:'POST',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:'application/json','Content-Type':'application/json','X-G3699-Session':session},body:JSON.stringify({platform:'TZ',token})}:{method:'GET',redirect:'error',signal:AbortSignal.timeout(8000),headers:{Accept:'application/json',Authorization:'Bearer '+token}})}catch{console.warn('[nexus-central] TZ identity transport failed');throw fail(503,'identity_unreachable')}
- if(r.status===401||r.status===403)throw fail(401,'invalid_token');
+ if(r.status===401||r.status===403){console.warn('[nexus-central] upstream identity rejected HTTP',r.status,'mode',session?'challenge':'bearer');throw fail(401,'invalid_token');}
  if(!r.ok){console.warn('[nexus-central] TZ identity HTTP status',r.status);throw fail(503,'identity_unavailable')}
  let d;try{d=await r.json()}catch{throw fail(503,'invalid_identity_response')}
- if(!d||typeof d!=='object'||(session?d.ok!==true:((d.code!==undefined&&Number(d.code)!==200)||d.ok===false||d.success===false)))throw fail(401,'invalid_token');
+ if(!d||typeof d!=='object'||(session?d.ok!==true:((d.code!==undefined&&Number(d.code)!==200)||d.ok===false||d.success===false))){console.warn('[nexus-central] upstream identity rejected payload','mode',session?'challenge':'bearer','numericCode',typeof d?.code==='number'?d.code:'absent_or_non_numeric','okFalse',d?.ok===false,'successFalse',d?.success===false);throw fail(401,'invalid_token');}
  const actual=accountOf(session?d.data?.user_primary_account:config.path.split('.').reduce((v,k)=>v&&Object.prototype.hasOwnProperty.call(v,k)?v[k]:undefined,d));
  if(!actual||actual!==account)throw fail(401,'identity_mismatch');
  const raw=d.data?.user_level;
