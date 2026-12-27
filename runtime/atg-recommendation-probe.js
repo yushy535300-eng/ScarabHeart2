@@ -120,9 +120,43 @@
     return true;
   }
 
+  function findKnownTables(root) {
+    // ATG initial handshakes expose the catalogue directly at platform.tables.
+    // Check common event envelopes before running the recursive fallback.
+    var candidates = [];
+    function add(value) { if (Array.isArray(value)) candidates.push(value); }
+    function inspect(node) {
+      if (!node || typeof node !== 'object') return;
+      add(node.tables);
+      add(node.platform && node.platform.tables);
+      add(node.data && node.data.tables);
+      add(node.data && node.data.platform && node.data.platform.tables);
+      add(node.content && node.content.tables);
+      add(node.content && node.content.platform && node.content.platform.tables);
+      add(node.payload && node.payload.platform && node.payload.platform.tables);
+      add(node.initial && node.initial.platform && node.initial.platform.tables);
+    }
+    inspect(root);
+    if (Array.isArray(root)) root.slice(0, 8).forEach(inspect);
+    var best = null, bestCount = 0;
+    candidates.forEach(function (list) {
+      var count = 0;
+      for (var i = 0; i < list.length && i < 2000; i++) {
+        var row = list[i];
+        if (row && typeof row === 'object' && row.roomId != null &&
+            (row.number != null || row.machineNum != null || row.machineNo != null ||
+             row.tableNumber != null || row.roomNumber != null)) count++;
+      }
+      if (count > bestCount) { best = list; bestCount = count; }
+    });
+    return best;
+  }
+
   function inspectObject(value, source) {
     if (sent) return;
     try {
+      var direct = findKnownTables(value);
+      if (direct && publish(direct, source + ':platform.tables')) return;
       var found = findBestTables(value);
       if (found) publish(found, source);
     } catch (_) {}
@@ -136,20 +170,22 @@
       else if (data && typeof data.arrayBuffer === 'function') buffer = await data.arrayBuffer();
       else return;
       var bytes = new Uint8Array(buffer);
-      var offset = -1;
-      for (var i = 0; i < Math.min(16, bytes.length - 1); i++) {
-        if (bytes[i] === 0x78 && (bytes[i+1] === 0x01 || bytes[i+1] === 0x5e || bytes[i+1] === 0x9c || bytes[i+1] === 0xda)) {
-          offset = i; break;
-        }
+      // Binary Socket.IO attachments can prepend a short packet header.
+      // Search a bounded prefix instead of assuming zlib starts in bytes 0-15.
+      var offsets = [];
+      for (var i = 0; i < Math.min(64, bytes.length - 1); i++) {
+        if (bytes[i] === 0x78 && (bytes[i+1] === 0x01 || bytes[i+1] === 0x5e || bytes[i+1] === 0x9c || bytes[i+1] === 0xda)) offsets.push(i);
       }
-      if (offset < 0) return;
-      var sliced = offset === 0 ? bytes : bytes.subarray(offset);
-      var stream = new Blob([sliced]).stream().pipeThrough(new DecompressionStream('deflate'));
-      var text = await new Response(stream).text();
-      if (text.indexOf('roomId') < 0 ||
-          !/(?:number|machineNum|machineNo|tableNumber|roomNumber)/.test(text)) return;
-      var json = JSON.parse(text);
-      inspectObject(json, 'atg-websocket-deflate');
+      for (var j = 0; j < offsets.length && !sent; j++) {
+        try {
+          var sliced = bytes.subarray(offsets[j]);
+          var stream = new Blob([sliced]).stream().pipeThrough(new DecompressionStream('deflate'));
+          var decoded = await new Response(stream).text();
+          if (decoded.indexOf('roomId') < 0 ||
+              !/(?:number|machineNum|machineNo|tableNumber|roomNumber)/.test(decoded)) continue;
+          inspectObject(JSON.parse(decoded), 'atg-websocket-deflate');
+        } catch (_) {}
+      }
     } catch (_) {}
   }
 
