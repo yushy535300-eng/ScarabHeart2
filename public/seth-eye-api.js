@@ -197,19 +197,19 @@
     return board;
   }
 
-  function cacheKey(game) {
-    return 'scarab_boards_v272_' + String(game || '');
+  function cacheKey(game, operator) {
+    return 'scarab_boards_v273_' + (operator || 'tz') + '_' + String(game || '');
   }
 
-  function saveBoardCache(game, value) {
+  function saveBoardCache(game, operator, value) {
     try {
-      localStorage.setItem(cacheKey(game), JSON.stringify({at:Date.now(),value:value}));
+      localStorage.setItem(cacheKey(game, operator), JSON.stringify({at:Date.now(),value:value}));
     } catch (_) {}
   }
 
-  function loadBoardCache(game) {
+  function loadBoardCache(game, operator) {
     try {
-      const raw = JSON.parse(localStorage.getItem(cacheKey(game)) || 'null');
+      const raw = JSON.parse(localStorage.getItem(cacheKey(game, operator)) || 'null');
       if (!raw || !raw.value || Date.now() - Number(raw.at || 0) > 30 * 60 * 1000) return null;
       return raw.value;
     } catch (_) { return null; }
@@ -235,7 +235,7 @@
 
         if (usableRows(result) > 0) {
           RESOLVED_GAME[game] = eg;
-          saveBoardCache(game, result);
+          saveBoardCache(game, operator, result);
           return result;
         }
         if (!emptyResult) emptyResult = result;
@@ -250,7 +250,7 @@
     }
 
     const liveOnly = ['tiger-princess','hades','wuxia-caishen','son-go-ku','new-vampire-hunter','new-jinlian'].includes(game);
-    const cached = liveOnly ? null : loadBoardCache(game);
+    const cached = liveOnly ? null : loadBoardCache(game, operator);
     if (cached && usableRows(cached) > 0) return topTenBoard(cached);
     if (emptyResult) return topTenBoard(emptyResult);
     throw lastError || new Error('此遊戲推薦資料尚未同步');
