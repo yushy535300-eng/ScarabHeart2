@@ -1,5 +1,5 @@
 /* ScarabHeart ATG recommendation probe.
-   Runs only inside a short-lived hidden ATG iframe on the recommendation page.
+   Supports explicit manual lobby sync and legacy short-lived recommendation frames.
    It observes the authenticated game WebSocket, decodes ATG's deflate payload,
    extracts the real slot-table array, posts it to the parent, then the parent
    destroys the iframe. It never selects a room or spins the game. */
@@ -8,6 +8,7 @@
   if (window.__scarabRecommendationProbeInstalled) return;
   window.__scarabRecommendationProbeInstalled = true;
 
+  var manual = window.__SCARAB_WEB_PAYLOAD?.manualBoardSync === true;
   var gameCode = String(window.__SC_GAME_CODE || '');
   // These three ATG titles can publish a smaller valid table list than the
   // legacy probe threshold. Keep every other title on its original rules.
@@ -16,7 +17,7 @@
   var sent = false;
   var stage = 0;
   function progress(n) {
-    if (!strictCatalog || sent || n <= stage) return;
+    if (manual || !strictCatalog || sent || n <= stage) return;
     stage = n;
     try { parent.postMessage({__scarabRecommendationProbe:true,gameCode:gameCode,stage:n}, location.origin); } catch (_) {}
   }
@@ -130,7 +131,9 @@
     sent = true;
     try {
       parent.postMessage({
-        __scarabRecommendationProbe: true,
+        __scarabRecommendationProbe: !manual,
+        manualBoardSync: manual,
+        roomSession: window.__SC_ROOM_SESSION_ID,
         ok: true,
         gameCode: gameCode,
         source: source || 'atg-websocket',
@@ -247,6 +250,37 @@
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  // In a visible lobby do not modify any game handlers or JSON parsing.
+  if (manual) {
+    if (!strictCatalog) return;
+    var sockets = new Set();
+    var watch = new Proxy(NativeWebSocket, {
+      construct: function (target,args,ctor) {
+        var socket = Reflect.construct(target,args,ctor);
+        if (!sent) {
+          sockets.add(socket);
+          socket.addEventListener('message',observeMessage);
+        }
+        return socket;
+      }
+    });
+    window.WebSocket = watch;
+    var timer = setInterval(function () {
+      if (!sent) {
+        try { inspectLobbyScene(); } catch (_) {}
+        try { if (window.App?.serviceManager?.services) inspectObject(window.App.serviceManager.services,'manual-service'); } catch (_) {}
+      }
+      if (sent || Date.now() - startedAt > 90000) {
+        clearInterval(timer);
+        sent = true;
+        if (window.WebSocket === watch) window.WebSocket = NativeWebSocket;
+        sockets.forEach(function (socket) { socket.removeEventListener('message',observeMessage); });
+        sockets.clear();
+      }
+    },750);
+    return;
   }
 
   // Some games parse the lobby internally before the service state is observable.
