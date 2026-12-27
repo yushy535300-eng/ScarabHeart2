@@ -885,7 +885,7 @@
     return out;
   }
 
-  async function probeAtgTables(gameCode, onStage) {
+  async function probeAtgTables(gameCode) {
     stopRecommendationProbe();
     const serial = ++recommendationProbeSerial;
     const controller = new AbortController();
@@ -905,10 +905,7 @@
       frame.setAttribute('aria-hidden','true');
       frame.tabIndex = -1;
       frame.style.cssText = 'position:fixed!important;left:-10000px!important;top:-10000px!important;width:16px!important;height:16px!important;opacity:0!important;pointer-events:none!important;border:0!important;';
-      if (onStage) {
-        frame.style.cssText = 'position:fixed!important;inset:0 auto auto 0!important;width:min(390px,100vw)!important;height:min(844px,100vh)!important;opacity:0!important;pointer-events:none!important;border:0!important;';
-        frame.setAttribute('inert','');
-      }
+
       const cleanup = () => {
         try { clearTimeout(timer); } catch (_) {}
         try { window.removeEventListener('message', listener); } catch (_) {}
@@ -919,9 +916,7 @@
         if (event.source !== frame.contentWindow) return;
         const data = event.data;
         if (!data || data.__scarabRecommendationProbe !== true || String(data.gameCode || '') !== gameCode) return;
-        if (onStage && event.origin === location.origin && [1,2,3].includes(data.stage)) {
-          onStage(data.stage); return;
-        }
+
         if (data.ok && Array.isArray(data.tables) && data.tables.length >= (LIVE_TABLE_GAMES.has(gameCode) ? 1 : 10)) {
           cleanup(); resolve(data.tables);
         } else if (data.ok === false) {
@@ -936,11 +931,83 @@
     });
   }
 
+  const manualGames = new Map([['wuxia-caishen','wuxia'],['son-go-ku','goku'],['new-jinlian','jinlian']]);
+  let manualUpload = null;
+  let manualExpiry = null;
+  let manualHint = '';
+  function boardRequest(owner, game, tables) {
+    const headers = {'X-Scarab-Session':owner.accessSessionId, Accept:'application/json'};
+    if (tables) headers['Content-Type'] = 'application/json';
+    return fetch('/api/boards?game=' + manualGames.get(game), {
+      method: tables ? 'POST' : 'GET', credentials:'same-origin', cache:'no-store', headers,
+      body: tables ? JSON.stringify({tables}) : undefined, signal:AbortSignal.timeout(10000)
+    });
+  }
+  window.addEventListener('message',event => {
+    const data = event.data;
+    const owner = session, game = owner?.game;
+    if (!manualGames.has(game) || event.origin !== location.origin || !event.source ||
+        event.source !== $('gameFrame')?.contentWindow || !currentRoomSessionId ||
+        !data?.manualBoardSync || data.roomSession !== currentRoomSessionId ||
+        data.gameCode !== game || !data.ok || !Array.isArray(data.tables)) return;
+    const job = {owner,game};
+    manualUpload = job;
+    job.done = boardRequest(owner,game,data.tables).then(r => r.ok).catch(() => false);
+  });
+
+  async function readManualBoards(game,serial) {
+    const owner = session;
+    const current = () => owner === session && session?.game === game && boardLoadSerial === serial;
+    const waiting = () => {
+      boards = null;
+      pendingPick = null;
+      manualHint = '待同步，請按「進入大廳自行選擇」，等機台清單出現後再返回。';
+      $('updTime').textContent = '待同步';
+      renderBoard();
+    };
+    boards = null;
+    manualHint = '正在讀取真實機台資料…';
+    $('updTime').textContent = '讀取中';
+    renderBoard();
+    try {
+      const job = manualUpload;
+      if (job?.owner === owner && job.game === game) {
+        await job.done;
+        if (manualUpload === job) manualUpload = null;
+      }
+      if (!current()) return;
+      const response = await boardRequest(owner,game);
+      if (!current()) return;
+      if (response.status === 204) return waiting();
+      if (!response.ok) throw Error('read failed');
+      const result = await response.json();
+      if (!current()) return;
+      if (result.game !== manualGames.get(game) || result.operator !== owner.platform.toLowerCase()) throw Error('wrong board');
+      if (!usableBoardCount(result)) return waiting();
+      boards = result;
+      $('updTime').textContent = '同步 ' + formatTime(result.updatedAt);
+      renderBoard();
+      const remaining = result.expiresAt - (Date.parse(response.headers.get('date')) || Date.now());
+      manualExpiry = setTimeout(() => { if (current()) waiting(); }, Math.min(120000, Math.max(0,remaining)));
+    } catch (_) {
+      if (!current()) return;
+      boards = null;
+      manualHint = '機台資料讀取失敗，請按「刷新」重試。';
+      $('updTime').textContent = '讀取失敗';
+      renderBoard();
+    }
+  }
+
   async function loadBoards(gameCode, options) {
     const game = String(gameCode || (session && session.game) || '');
     if (!game || !session || session.game !== game) return;
 
     const serial = ++boardLoadSerial;
+    clearTimeout(manualExpiry);
+    if (manualGames.has(game)) {
+      pendingPick = null;
+      return readManualBoards(game,serial);
+    }
     const strict = LIVE_TABLE_GAMES.has(game);
     let tableReady = false;
     let apiFree = [];
@@ -1024,15 +1091,7 @@
         });
     }
 
-    const stages = ['正在連接 ATG 大廳','已載入遊戲，等待連線','已收到連線訊息，等待機台清單','已收到機台資料，等待可用機台與完整統計'];
-    let stage = 0;
-    const onStage = ['new-jinlian','son-go-ku','wuxia-caishen'].includes(game) ? n => {
-      if (serial !== boardLoadSerial || renderedFresh || instant || !session || session.game !== game) return;
-      stage = n;
-      box.textContent = stages[n] + '…';
-    } : null;
-    if (onStage) onStage(0);
-    const probePromise = probeAtgTables(game, onStage)
+    const probePromise = probeAtgTables(game)
       .then(tables => {
         if (!session || session.game !== game || serial !== boardLoadSerial) return null;
         if(session.feedKey && ['golden-seth','egyptian-mythology'].includes(game)){
@@ -1064,10 +1123,7 @@
         } else {
           boards = emptyBoards();
           $('updTime').textContent = '讀取失敗';
-          if (onStage) {
-            box.textContent = ['未完成 ATG 大廳或遊戲載入','遊戲已載入，未收到連線訊息','已連線，未讀到機台清單','未找到統計完整的可用機台'][stage] + '，請按「刷新」重試。';
-            return;
-          }
+
           box.innerHTML = '<div style="color:#ff9a82;font-size:12px;padding:16px">目前無法取得真實機台資料，請按「刷新」重試。</div>';
         }
       }
@@ -1087,6 +1143,13 @@
   function renderBoard() {
     document.querySelectorAll('.board-tab').forEach(button => button.classList.toggle('active', button.dataset.k === activeBoard));
     const box = $('recommend');
+    if (manualGames.has(session?.game) && !boards) {
+      const note = document.createElement('div');
+      note.style.cssText = 'color:#7893a9;font-size:12px;padding:16px';
+      note.textContent = manualHint;
+      box.replaceChildren(note);
+      return;
+    }
     let list = (boards && Array.isArray(boards[activeBoard])) ? boards[activeBoard] : [];
     let usingFallback = false;
     if (!list.length && LIVE_TABLE_GAMES.has(session?.game) && boards) {
@@ -1379,7 +1442,10 @@
       const config = gameConfig(target, machineNum, boardName, boardList, targetKind);
       if (!window.ScarabWebLauncher) throw new Error('程式內遊戲載入器未就緒');
       hideRoomPickToast();
-      await ScarabWebLauncher.open(finalUrl, { kind: 'atg', gameCode: requestedGame, gameMeta: GAME_META[requestedGame], cfg: config });
+      const manualBoardSync = mode === 'manual' && manualGames.has(requestedGame);
+      const entry = new URL(finalUrl);
+      if (manualBoardSync) entry.searchParams.set('table','1');
+      await ScarabWebLauncher.open(manualBoardSync ? entry.href : finalUrl, { kind: 'atg', manualBoardSync, gameCode: requestedGame, gameMeta: GAME_META[requestedGame], cfg: config });
       $('err2').textContent = '';
     } catch (error) {
       hideRoomPickToast();
