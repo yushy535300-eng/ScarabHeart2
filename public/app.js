@@ -1325,9 +1325,8 @@
       const locked = !hasLiveRoomId(item.roomId) || item.isLocked === true || item.available === false;
       const row = document.createElement('div');
       row.className = 'room-card';
-      const metric = item.metric ? ' · ' + item.metric : '';
-      const simMark = item.simulated ? ' · 模擬分數' : '';
-      row.innerHTML = '<span class="room-rank">' + (index + 1) + '</span><span><b>' + (locked ? '🔒 ' + machine.padStart(3, '0') + ' 號機台' : machine.padStart(3, '0') + ' 號機台') + '</b><small>' + BOARD_META[activeBoard][0] + (item.rtp != null ? ' · ' + (item.simulated ? '模擬 RTP ' : 'RTP ') + item.rtp + '%' : '') + metric + simMark + '</small></span><span class="score">' + (item.score == null ? '—' : item.score) + '</span>';
+      const metric = '';
+      row.innerHTML = '<span class="room-rank">' + (index + 1) + '</span><span><b>' + (locked ? '🔒 ' + machine.padStart(3, '0') + ' 號機台' : machine.padStart(3, '0') + ' 號機台') + '</b><small>' + BOARD_META[activeBoard][0] + (item.rtp != null ? ' · ' + 'RTP ' + item.rtp + '%' : '') + metric + '</small></span><span class="score">' + (item.score == null ? '—' : item.score) + '</span>';
       if (!locked) {
         row.style.cursor = 'pointer';
         row.setAttribute('role', 'button');
