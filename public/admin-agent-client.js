@@ -242,6 +242,20 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   if(!existingShell)$('content').innerHTML=pageHeading(tab,tab==='nx-prizes'?'已發放與已取消案件可在歷史紀錄查詢。':'沿用聖甲之心的會員歸屬。可輸入完整 TZ 帳號查詢。')+
    `<style>
 #nexusClaimsBody .panel{min-width:0}
+#nexusClaimsBody .nx-overview,#nexusClaimsBody .nx-metric-group{display:grid;gap:10px;min-width:0}
+#nexusClaimsBody .nx-overview{grid-template-columns:repeat(3,minmax(0,1fr));margin:12px 0}
+#nexusClaimsBody .nx-metric-group{grid-template-columns:repeat(2,minmax(0,1fr));background:#fff;border:1px solid #e5ebe3;border-radius:14px;padding:12px}
+#nexusClaimsBody .nx-metric{display:flex;align-items:center;gap:10px;min-width:0;color:#203d31;padding:8px}
+#nexusClaimsBody .nx-overview .nx-metric{background:#fff;border:1px solid #e5ebe3;border-radius:12px;flex-direction:column;align-items:flex-start;padding:12px;gap:6px}
+#nexusClaimsBody .nx-overview .nx-metric:last-child{background:#203d31;color:white}
+#nexusClaimsBody .nx-icon{display:grid;place-items:center;background:#e8eee7;color:#426052;border-radius:9px;width:34px;height:34px;flex:none;font-size:19px}
+#nexusClaimsBody .nx-metric>div{min-width:0}
+#nexusClaimsBody .nx-metric small{display:block;font-size:12px;opacity:.8;line-height:1.4}
+#nexusClaimsBody .nx-metric strong{display:block;font-size:clamp(16px,2.4vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.35}
+#nexusClaimsBody .nx-pending{color:#a07835}
+#nexusClaimsBody .nx-group-title{font-size:16px;color:#203d31;margin:16px 0 8px}
+@media(max-width:420px){#nexusClaimsBody .nx-metric-group{gap:4px;padding:8px}#nexusClaimsBody .nx-metric{gap:6px;padding:5px}#nexusClaimsBody .nx-icon{width:27px;height:27px;font-size:16px}#nexusClaimsBody .nx-overview .nx-metric{padding:8px}#nexusClaimsBody .nx-metric strong{font-size:16px}}
+
 #nexusClaimsBody td{overflow-wrap:anywhere}
 #nexusClaimsBody [data-nexus-action]{min-height:40px;padding:6px 10px}
 #nexusClaimsBody [data-nexus-action=cancel]{color:#c23748}
@@ -298,10 +312,13 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    if(report){
     const body=$('nexusClaimsBody');
     if(report==='summary'){
-     const x=result.rows[0];
-     const cards=fields=>'<div class="stats-grid">'+fields.map(([key,name])=>'<article class="stat-card"><div><span>'+name+'</span></div><strong>'+num(x[key])+'</strong></article>').join('')+'</div>';
-     body.innerHTML=section('會員與任務',cards([['total','TZ 白名單'],['registered','天眼會員'],['balance','NC 餘額'],['logins','今日登入（保留工作階段）'],['signed','今日簽到'],['daily','今日任務領取'],['weekly','本週任務領取']]))+
-      section('累計異動與獎金',cards([['issued','NC 入帳'],['spent','NC 支出'],['draws','抽獎次數'],['wins','中獎次數'],['pending','待發放金額'],['paid','已發放金額']]));
+     const x=result.rows[0]||{};
+     const metric=([key,name,icon])=>'<div class="nx-metric"><span class="nx-icon" aria-hidden="true">'+icon+'</span><div><small>'+name+'</small><strong class="'+(key==='pending'?'nx-pending':'')+'">'+(['pending','paid'].includes(key)?'NT$ ':'')+(x[key]==null?'—':num(x[key]))+'</strong></div></div>';
+     const group=(title,fields)=>'<h2 class="nx-group-title">'+title+'</h2><section class="nx-metric-group">'+fields.map(metric).join('')+'</section>';
+     body.innerHTML='<div class="nx-overview">'+[['total','TZ 白名單','♙'],['registered','天眼會員','◎'],['balance','NC 總餘額','◉']].map(metric).join('')+'</div>'+
+      group('會員活躍統計',[['logins','今日登入','↪'],['signed','今日簽到','✓'],['daily','今日任務領取','▤'],['weekly','本週任務領取','▦']])+
+      group('NC 幣統計',[['issued','累計入帳','↙'],['spent','累計支出','↗']])+
+      group('抽獎與獎金統計',[['draws','抽獎次數','◇'],['wins','中獎次數','☆'],['pending','待發放金額','◷'],['paid','已發放金額','✓']]);
      return;
     }
     const formats={
