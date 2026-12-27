@@ -353,10 +353,51 @@
 
   // Fallback: the game can finish decoding before a binary observer catches it.
   // Scan service state and decoded Socket.IO events for the real table array.
+  // Cocos lobby components keep per-room view models in slotTableMap.
+  // Read only the current scene. Never select a table or send a game action.
+  function inspectLobbyScene() {
+    var director = window.cc && window.cc.director;
+    if (!director || typeof director.getScene !== 'function') return;
+    var scene = director.getScene();
+    if (!scene) return;
+    var nodes = [scene], mapped = [], visible = [];
+    function collect(entry) {
+      if (!entry || mapped.length >= 5000) return;
+      var row = entry.tableVO || entry;
+      if (row.roomId != null) mapped.push(row);
+    }
+    for (var i = 0; i < nodes.length && i < 4000; i++) {
+      var node = nodes[i];
+      if (!node || node.activeInHierarchy === false) continue;
+      var children = node.children || [];
+      for (var j = 0; j < children.length && nodes.length < 4000; j++) nodes.push(children[j]);
+      var components = node.components || node._components || [];
+      for (var k = 0; k < components.length; k++) {
+        try {
+          var component = components[k];
+          if (!component) continue;
+          var map = component.slotTableMap || component._slotTableMap;
+          if (map instanceof Map) map.forEach(collect);
+          else if (map && typeof map === 'object') Object.values(map).forEach(collect);
+          var row = component.tableVO;
+          if (row && row.roomId != null) visible.push(row);
+        } catch (_) {}
+      }
+    }
+    if (mapped.length && publish(mapped, 'atg-lobby-map')) return;
+    if (visible.length) publish(visible, 'atg-lobby-visible');
+  }
+
+  var lastSceneScan = 0;
   var lastStateScanAt = 0;
   var scanTimer = setInterval(function () {
     if (sent) { clearInterval(scanTimer); return; }
     try {
+      if (strictCatalog && Date.now() - lastSceneScan >= 750) {
+        lastSceneScan = Date.now();
+        try { inspectLobbyScene(); } catch (_) {}
+        if (sent) return;
+      }
       var app = window.App;
       var services = app && app.serviceManager && app.serviceManager.services;
       // Some titles (notably non-zlib/protobuf variants) expose the catalogue
