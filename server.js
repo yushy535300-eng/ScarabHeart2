@@ -585,8 +585,10 @@ function gameBoot(sid, originalHref, session, withRuntime) {
     'window.__SCARAB_FORCE_MANUAL_ROOM=false;' +
     '<\/script>';
   if (payload && payload.probe === true) {
+    // Install the probe synchronously before the ATG scripts create Socket.IO.
+    // A dynamically appended script is async by default and can miss fast titles.
     return proxyBoot + commonRuntimeBoot +
-      '<script>(function(){var s=document.createElement("script");s.src=location.origin+"/__runtime/atg-recommendation-probe.js?v=274";s.defer=false;(document.head||document.documentElement).appendChild(s)})()<\/script>';
+      '<script src="/__runtime/atg-recommendation-probe.js?v=275"><\/script>';
   }
   if (payload.scarabAssistant === false) return proxyBoot;
   const runtimeBoot = commonRuntimeBoot +
