@@ -9,6 +9,10 @@
   window.__scarabRecommendationProbeInstalled = true;
 
   var gameCode = String(window.__SC_GAME_CODE || '');
+  // These three ATG titles can publish a smaller valid table list than the
+  // legacy probe threshold. Keep every other title on its original rules.
+  var smallCatalogGames = new Set(['wuxia-caishen', 'son-go-ku', 'new-jinlian']);
+  var minRows = smallCatalogGames.has(gameCode) ? 1 : 10;
   var sent = false;
   var startedAt = Date.now();
   var NativeWebSocket = window.WebSocket;
@@ -19,7 +23,12 @@
   }
 
   function normalizeTable(t) {
-    if (!t || t.roomId == null || t.number == null) return null;
+    if (!t || t.roomId == null) return null;
+    var machineNumber = t.number != null ? t.number :
+      (t.machineNum != null ? t.machineNum :
+      (t.machineNo != null ? t.machineNo :
+      (t.tableNumber != null ? t.tableNumber : t.roomNumber)));
+    if (machineNumber == null) return null;
     var today = t.today && typeof t.today === 'object' ? t.today : {};
     var todayWin = num(today.win != null ? today.win : (t.todayWin != null ? t.todayWin : t.winToday));
     var todayBet = num(today.bet != null ? today.bet : (t.todayBet != null ? t.todayBet : t.betToday));
@@ -28,7 +37,7 @@
     var status = String(t.status || '');
     return {
       roomId: String(t.roomId),
-      machineNum: String(t.number),
+      machineNum: String(machineNumber),
       status: status,
       isLocked: !!t.isLocked || /locked/i.test(status),
       todayWin: todayWin,
@@ -45,10 +54,11 @@
 
   function findBestTables(root) {
     var best = null;
+    var bestValidRows = 0;
     var seen = typeof WeakSet !== 'undefined' ? new WeakSet() : null;
     var nodes = 0;
     function walk(value, depth) {
-      if (!value || depth > 9 || nodes > 25000) return;
+      if (!value || depth > 14 || nodes > 80000) return;
       if (typeof value !== 'object') return;
       nodes++;
       if (seen) {
@@ -56,17 +66,25 @@
       }
       if (Array.isArray(value)) {
         var valid = 0;
-        for (var i = 0; i < value.length && i < 20; i++) {
+        for (var i = 0; i < value.length && i < 2000; i++) {
           var x = value[i];
-          if (x && typeof x === 'object' && x.roomId != null && x.number != null) valid++;
+          if (x && typeof x === 'object' && x.roomId != null && (x.number != null || x.machineNum != null ||
+            x.machineNo != null || x.tableNumber != null || x.roomNumber != null)) valid++;
         }
-        if (valid >= Math.min(3, value.length) && (!best || value.length > best.length)) best = value;
-        for (var j = 0; j < value.length && j < 2000; j++) walk(value[j], depth + 1);
+        // Preserve the legacy three-row discovery rule for all other titles.
+        // The affected titles only need one confirmed room to identify their
+        // actual table array; rank candidates by valid rows, not array length.
+        var enough = smallCatalogGames.has(gameCode) ? valid >= 1 : valid >= Math.min(3, value.length);
+        if (enough && valid > bestValidRows) {
+          best = value;
+          bestValidRows = valid;
+        }
+        for (var j = 0; j < value.length && j < 5000; j++) walk(value[j], depth + 1);
         return;
       }
       var keys;
       try { keys = Object.keys(value); } catch (_) { return; }
-      for (var k = 0; k < keys.length && k < 200; k++) {
+      for (var k = 0; k < keys.length && k < 500; k++) {
         var key = keys[k];
         if (key === 'parent' || key === '_parent' || key === 'node' || key === '_node') continue;
         try { walk(value[key], depth + 1); } catch (_) {}
@@ -87,7 +105,7 @@
       seen[row.machineNum] = true;
       rows.push(row);
     });
-    if (rows.length < 10) return false;
+    if (rows.length < minRows) return false;
     sent = true;
     try {
       parent.postMessage({
@@ -128,7 +146,8 @@
       var sliced = offset === 0 ? bytes : bytes.subarray(offset);
       var stream = new Blob([sliced]).stream().pipeThrough(new DecompressionStream('deflate'));
       var text = await new Response(stream).text();
-      if (text.indexOf('roomId') < 0 || text.indexOf('number') < 0) return;
+      if (text.indexOf('roomId') < 0 ||
+          !/(?:number|machineNum|machineNo|tableNumber|roomNumber)/.test(text)) return;
       var json = JSON.parse(text);
       inspectObject(json, 'atg-websocket-deflate');
     } catch (_) {}
@@ -178,20 +197,63 @@
     });
   } catch (_) {}
 
+  // Socket.IO v2 (EIO=3) has no onAny(). Hook the game's existing service
+  // emitters so non-zlib/protobuf packets can be inspected after game decoding.
+  function hookEmitter(target, source) {
+    if (!target || (typeof target !== 'object' && typeof target !== 'function')) return;
+    ['emit', 'onevent', 'emitEvent', 'dispatchEvent'].forEach(function (method) {
+      try {
+        var original = target[method];
+        if (typeof original !== 'function' || original.__scarabProbeWrapped) return;
+        var wrapped = function () {
+          try { inspectObject(Array.prototype.slice.call(arguments), source + ':' + method); } catch (_) {}
+          return original.apply(this, arguments);
+        };
+        wrapped.__scarabProbeWrapped = true;
+        target[method] = wrapped;
+      } catch (_) {}
+    });
+  }
+
+  function hookDecodedServices(app) {
+    if (!app) return;
+    try { hookEmitter(app.serviceManager, 'atg-service-manager'); } catch (_) {}
+    var manager = app.serviceManager;
+    var services = manager && manager.services;
+    if (!services) return;
+    var list = Array.isArray(services) ? services :
+      (typeof services === 'object' ? Object.keys(services).map(function (key) { return services[key]; }) : []);
+    list.forEach(function (service) {
+      try {
+        hookEmitter(service, 'atg-service');
+        var client = service && service._client;
+        hookEmitter(client, 'atg-socketio-client');
+        hookEmitter(client && client._io, 'atg-socketio-manager');
+        hookEmitter(client && client.io, 'atg-socketio-io');
+        hookEmitter(service && service.socket, 'atg-service-socket');
+      } catch (_) {}
+    });
+  }
+
   // Fallback: the game can finish decoding before a binary observer catches it.
-  // Scan service state briefly for the same roomId/number table array.
+  // Scan service state and decoded Socket.IO events for the real table array.
+  var lastStateScanAt = 0;
   var scanTimer = setInterval(function () {
     if (sent) { clearInterval(scanTimer); return; }
     try {
       var app = window.App;
       var services = app && app.serviceManager && app.serviceManager.services;
-      // Some titles (notably the non-zlib table packet variants) are decoded
-      // by the game's own service layer before the table list becomes visible.
-      // Scan the decoded App/service state too, so the probe is not tied to one
-      // wire compression format.
-      if (app) inspectObject(app, 'atg-app-state');
+      // Some titles (notably non-zlib/protobuf variants) expose the catalogue
+      // only after the game's own service layer decodes the wire payload.
+      if (app) {
+        hookDecodedServices(app);
+        if (Date.now() - lastStateScanAt >= 500) {
+          lastStateScanAt = Date.now();
+          inspectObject(app, 'atg-app-state');
+          if (services) inspectObject(services, 'atg-service-state');
+        }
+      }
       if (Array.isArray(services)) {
-        inspectObject(services, 'atg-service-state');
         services.forEach(function(service){
           try {
             var socket = service && service._client && service._client._io;
@@ -209,5 +271,5 @@
         try { parent.postMessage({__scarabRecommendationProbe:true,ok:false,gameCode:gameCode,error:'ATG 即時機台資料逾時'}, location.origin); } catch (_) {}
       }
     }
-  }, 80);
+  }, 160);
 })();
