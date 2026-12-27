@@ -78,7 +78,7 @@
   const REAL_BOARD_STORAGE_MS = 5 * 60 * 1000;
 
   function realBoardStorageKey(game) {
-    return 'scarab_real_boards_v276_' + String(game || '');
+    return 'scarab_real_boards_v277_' + (operatorCode() || 'tz') + '_' + String(game || '');
   }
   function saveRealBoardStorage(game, value) {
     try {
@@ -943,8 +943,8 @@
     // Show the last REAL result immediately while refreshing.
     // This removes the blank 10~20 second wait when returning to this game.
     let instant = null;
-    const memory = boardCache[game] && boardCache[game].value;
-    if (memory && !memory.simulated && Date.now() - boardCache[game].at < REAL_BOARD_STORAGE_MS) instant = normalizeBoards(memory);
+    const memory = boardCache[realBoardStorageKey(game)] && boardCache[realBoardStorageKey(game)].value;
+    if (memory && !memory.simulated && Date.now() - boardCache[realBoardStorageKey(game)].at < REAL_BOARD_STORAGE_MS) instant = normalizeBoards(memory);
     if (!instant) instant = loadRealBoardStorage(game);
     if (strict && instant) instant = cleanLiveBoard(instant);
 
@@ -971,7 +971,7 @@
       normalized.updatedAt = Date.now();
       normalized.source = source || normalized.source || 'REAL';
       boards = normalized;
-      boardCache[game] = { at: Date.now(), value: normalized };
+      boardCache[realBoardStorageKey(game)] = { at: Date.now(), value: normalized };
       saveRealBoardStorage(game, normalized);
       $('updTime').textContent = (normalized.simulated ? '模擬指標｜房況 ' : '更新 ') + formatTime(normalized.updatedAt);
       renderBoard();
@@ -1406,7 +1406,7 @@
       // Returning from a real ATG session must always calculate a fresh
       // recommendation set. Never reuse the pre-game in-memory list.
       if (session && session.game) {
-        delete boardCache[session.game];
+        delete boardCache[realBoardStorageKey(session.game)];
         boards = null;
         loadBoards(session.game, { force: true });
       }
