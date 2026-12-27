@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={create:['新增白名單','建立所屬會員授權'],toggle:['啟用與停用','管理會員授權狀態'],extend:['限期授權','延長會員使用期限'],permanent:['永久授權','開放永久使用權限'],assign:['會員資料與歸屬','調整代理及會員備註'],records:['使用紀錄','查看所屬會員使用紀錄'],agents:['管理旗下代理','新增代理、設定密碼與權限'],deleteAgents:['刪除旗下代理','移轉會員並移除代理登入'],deleteMembers:['刪除會員','移除所屬會員的網站授權']};
-const titles={members:'會員白名單',agents:'代理與權限',online:'在線會員',settings:'設定',audit:'操作紀錄','nexus-claims':'天眼會員管理'};
+const titles={members:'會員白名單',agents:'代理與權限',online:'在線會員',settings:'設定',audit:'操作紀錄','nexus-claims':'天眼代理線與獎金'};
 let directoryOffice='';
 let selectedApp=new URLSearchParams(location.search).get('app')||'scarab-heart',ownOnline=false;
 let data,tab=new URLSearchParams(location.search).get('view')==='online'?'online':'members',filters={q:'',office:'',agent:'',platform:'',state:'',sort:'last-used-desc'},page=1,pageSize=20,selection=new Set(),detailId=null,busy=false,onlineAgentFilter=null,deleteAgentId=null,onlineData=null,programData=null,ownPrograms=null,toastTimer,requestVersion=0;
@@ -98,48 +98,114 @@ $('agentForm').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,b=Objec
 const entrySourceLabel=v=>v==='nexus'?'天眼進入':v==='direct'?'獨立登入':'來源未記錄';
 const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===id)?.sources?.[key];return v==null?'—':num(v)};
 
+ let lineOffice='',lineAgent='',lineOffset=0;
  let nexusQuery='',nexusStatus='',nexusCreditRequest=null;
  async function renderNexusClaims(){
   const version=++requestVersion;
-  $('content').innerHTML=pageHeading('nexus-claims','管理名下天眼會員的 NC 幣與中獎後續處理。')+
-   '<section class="panel" style="padding:16px"><form id="nexusSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" placeholder="搜尋帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
-  $('nexusSearch').onsubmit=ev=>{ev.preventDefault();nexusQuery=String(new FormData(ev.target).get('q')||'').trim();renderNexusClaims();bindRefresh();};
-  $('nexusClear').onclick=()=>{nexusQuery='';renderNexusClaims();bindRefresh();};
+  const lineFilter={office:lineOffice,agent:lineAgent};
+  const lineParams=new URLSearchParams({...lineFilter,offset:lineOffset}).toString();
+  const selectLine=(id,title,list,value)=>'<label class="field" style="flex:1;min-width:140px"><span>'+title+'</span><select id="'+id+'"><option value="">全部'+title+'</option>'+list.map(x=>'<option value="'+e(x.id)+'" '+(String(x.id)===value?'selected':'')+'>'+e(x.name)+'</option>').join('')+'</select></label>';
+  const lineControls=(root()?selectLine('nxOffice','辦公室',offices(),lineOffice):'<strong>'+e(data.identity.name)+'</strong>')+
+   (agentRole()?'':selectLine('nxAgent','代理',agents().filter(x=>!lineOffice||String(x.parent_id)===lineOffice),lineAgent));
+  $('content').innerHTML=pageHeading('nexus-claims','輸入完整 TZ 帳號查詢餘額。統計依下方最多 300 筆中獎紀錄計算。')+
+   `<style>
+#nexusClaimsBody .panel{min-width:0}
+#nexusClaimsBody td{overflow-wrap:anywhere}
+#nexusClaimsBody [data-nexus-action]{min-height:40px;padding:6px 10px}
+#nexusClaimsBody [data-nexus-action=cancel]{color:#c23748}
+@media(max-width:880px){
+ #nexusClaimsBody :is(table,tbody,tr,td,.table-wrap){display:block;width:100%;min-width:0;box-sizing:border-box}
+ #nexusClaimsBody thead{display:none}
+ #nexusClaimsBody tr{border:1px solid #8595ab40;border-radius:14px;padding:10px;margin:12px 0}
+ #nexusClaimsBody td{position:relative;padding:8px 0 8px 84px;white-space:normal!important;text-align:right;border:0}
+ #nexusClaimsBody td:before{content:attr(data-field);position:absolute;left:0;top:8px;font-size:13px;opacity:.76}
+ #nexusClaimsBody td[data-field="操作"]{border-top:1px solid #8595ab40;padding:8px 0 0;display:flex;flex-wrap:wrap;justify-content:flex-end}
+ #nexusClaimsBody td[data-field="操作"]:before{display:none}
+ #nexusClaimsBody [data-nexus-action]{min-height:44px}
+ #nexusClaimsBody .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #nexusClaimsBody .stat-card{padding:10px;min-width:0}
+}
+@media(max-width:560px){#nexusCredit>*{flex-basis:100%!important}#nexusCredit input,#nexusSearch input{font-size:16px}}
+</style>`+'<section class="panel" style="padding:16px"><form id="nexusSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">'+lineControls+'<label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" maxlength="128" placeholder="輸入完整會員帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
+  const switchLine=(office,agent)=>{if(busy)return;lineOffice=office;lineAgent=agent;lineOffset=0;nexusQuery='';renderNexusClaims();};
+  if($('nxOffice'))$('nxOffice').onchange=ev=>switchLine(ev.target.value,'');
+  if($('nxAgent'))$('nxAgent').onchange=ev=>switchLine(lineOffice,ev.target.value);
+  $('nexusSearch').onsubmit=ev=>{ev.preventDefault();lineOffset=0;nexusQuery=String(new FormData(ev.target).get('q')||'').trim();renderNexusClaims();bindRefresh();};
+  $('nexusClear').onclick=()=>{lineOffset=0;nexusQuery='';renderNexusClaims();bindRefresh();};
   try{
-   const result=await api('nexus-claims?q='+encodeURIComponent(nexusQuery));if(tab!=='nexus-claims'||requestVersion!==version)return;
+   const result=await api('nexus-claims?'+lineParams+'&q='+encodeURIComponent(nexusQuery));if(tab!=='nexus-claims'||requestVersion!==version)return;
+   const target=result.members.length===1?result.members[0]:null;
    const label={pending:'待領取',claimed:'待發放',fulfilled:'已發放',expired:'已過期',cancelled:'已取消'};
    const dt=v=>v?e(new Date(v).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})):'—';
    const count=s=>result.claims.filter(c=>c.status===s).length;
    const button=(action,id,title)=>'<button type="button" class="text-button" data-nexus-action="'+action+'" data-nexus-id="'+e(id)+'">'+title+'</button>';
-   const table=(heads,rows,empty)=>rows.length?'<div class="table-wrap" style="overflow-x:auto"><table class="member-table"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'<div class="empty-state">'+empty+'</div>';
+   const table=(heads,rows,empty)=>rows.length?'<div class="table-wrap" style="overflow-x:auto"><table class="member-table"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>{let i=0;return row.replace(/<td(?=[ >])/g,()=>'<td data-field="'+e(heads[i++])+'"')}).join('')+'</tbody></table></div>':'<div class="empty-state">'+empty+'</div>';
    const section=(title,body)=>'<section class="panel" style="margin-top:14px;padding:16px"><div class="section-heading"><h2>'+title+'</h2></div>'+body+'</section>';
+   const line=result.line;
+   const path=x=>'<td>'+e(x.office_name||'未分配')+' ／ '+e(x.agent_name||'直屬')+'</td>';
+   const owners=new Map(data.whitelist.filter(w=>String(w.platform).toUpperCase()==='TZ').map(w=>[String(w.username).toLowerCase(),w]));
+   const ownerCell=x=>path(owners.get(String(x.username).toLowerCase())||{});
+   const directory=table(['辦公室 ／ 代理','會員','NC 餘額','連續簽到','操作'],(line.directory||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+num(x.points)+'</td><td>'+num(x.streak||0)+' 天</td><td><button type="button" class="text-button" data-account="'+e(x.username)+'">查看紀錄</button></td></tr>'),'此範圍沒有會員');
+   const pages='<div style="display:flex;justify-content:space-between;align-items:center"><button class="text-button" id="nxPrev" '+(lineOffset?'':'disabled')+'>上一頁</button><span>第 '+(lineOffset/25+1)+' 頁</span><button class="text-button" id="nxNext" '+(lineOffset+25>=line.total?'disabled':'')+'>下一頁</button></div>';
    $('nexusClaimsBody').innerHTML=
+    section('代理線總覽','<p>TZ 白名單 '+num(line.total)+' 人　天眼會員 '+num(line.registered)+' 人　餘額合計 '+num(line.balance)+' NC</p><details '+(!nexusQuery?'open':'')+'><summary>旗下會員</summary>'+directory+pages+'</details>')+
     '<section class="stats-grid" style="margin-top:14px">'+[['待領取',count('pending')],['待發放',count('claimed')],['已發放',count('fulfilled')]].map(([name,n])=>'<article class="stat-card"><div><span>'+name+'</span></div><strong>'+num(n)+'</strong></article>').join('')+'</section>'+
-    section('NC 幣發放','<form id="nexusCredit" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><label class="field" style="flex:2;min-width:150px"><span>會員</span><select name="id" required><option value="">選擇會員</option>'+result.members.map(m=>'<option value="'+e(m.id)+'">'+e(m.username)+' · '+num(m.points)+' NC</option>').join('')+'</select></label><label class="field" style="flex:1;min-width:100px"><span>數量</span><input name="points" type="number" min="1" max="100000" step="1" required></label><label class="field" style="flex:2;min-width:150px"><span>發放原因</span><input name="reason" maxlength="80" required></label><button class="primary" type="submit">發放 NC 幣</button></form><p class="helper">僅可發放給所屬有效 TZ 會員；搜尋帳號可找出未列出的會員。</p>')+
+    section('NC 幣發放',!target?'<p class="helper">'+(nexusQuery?'查無唯一有效會員，請確認帳號及權限。':'請先搜尋會員帳號。')+'</p>':'<form id="nexusCredit" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><div style="flex:2;min-width:150px;overflow-wrap:anywhere"><input type="hidden" name="id" value="'+e(target.id)+'"><strong>'+e(target.username)+'</strong><br>目前餘額 <b id="ncBalance">'+num(target.points)+' NC</b></div><label class="field" style="flex:1;min-width:100px"><span>數量</span><input name="points" type="number" min="1" max="100000" step="1" required></label><label class="field" style="flex:2;min-width:150px"><span>發放原因</span><input name="reason" maxlength="80" required></label><button class="primary" type="submit">發放 NC 幣</button></form><p class="helper">餘額每 10 秒更新，也可按搜尋立即查詢。</p>')+
     section('中獎紀錄','<label class="field" style="max-width:220px"><span>處理狀態</span><select id="nexusStatus"><option value="">全部</option>'+Object.entries(label).map(([k,v])=>'<option value="'+k+'" '+(nexusStatus===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><div id="nexusDrawRows"></div><p class="helper">優先列出待發放及待領取案件，最多 300 筆；可搜尋會員。</p>')+
-    section('代理 NC 幣發放紀錄',table(['會員','發放數量','發放後餘額','原因','處理人','發放時間'],result.credits.map(c=>'<tr><td>'+e(c.username)+'</td><td>+'+num(c.delta)+'</td><td>'+num(c.balance)+'</td><td>'+e(c.kind)+'</td><td>'+e(c.actor||'—')+'</td><td>'+dt(c.created_at)+'</td></tr>'),'目前沒有發放紀錄'));
+    section('NC 幣手動發放紀錄',table(['辦公室 ／ 代理','會員','發放數量','發放後餘額','原因','處理人','發放時間'],result.credits.map(c=>'<tr>'+ownerCell(c)+'<td>'+e(c.username)+'</td><td>+'+num(c.delta)+'</td><td>'+num(c.balance)+'</td><td>'+e(c.kind)+'</td><td>'+e(c.actor||'—')+'</td><td>'+dt(c.created_at)+'</td></tr>'),'目前沒有發放紀錄'));
+   $('nexusClaimsBody').insertAdjacentHTML('beforeend',
+    section('任務領取 · 最近 100 筆',table(['辦公室 ／ 代理','會員','任務','門檻','NC','時間'],(line.tasks||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+(x.period_kind==='week'?'本週':'每日')+'</td><td>'+num(x.threshold)+'</td><td>'+num(x.nc)+'</td><td>'+dt(x.observed_at)+'</td></tr>'),'尚無任務領取紀錄'))+
+    section('NC 異動 · 最近 100 筆',table(['辦公室 ／ 代理','會員','類別','異動','餘額','時間'],(line.changes||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+e(x.kind)+'</td><td>'+num(x.delta)+'</td><td>'+num(x.balance)+'</td><td>'+dt(x.created_at)+'</td></tr>'),'尚無異動')));
+   $('nxPrev').onclick=()=>{lineOffset=Math.max(0,lineOffset-25);renderNexusClaims();};
+   $('nxNext').onclick=()=>{lineOffset+=25;renderNexusClaims();};
+   document.querySelectorAll('#nexusClaimsBody [data-account]').forEach(b=>b.onclick=()=>{nexusQuery=b.dataset.account;lineOffset=0;renderNexusClaims();});
    function drawRows(){
     const rows=result.claims.filter(c=>!nexusStatus||c.status===nexusStatus);
-    $('nexusDrawRows').innerHTML=table(['會員','獎項','金額','中獎時間','狀態','處理紀錄','操作'],rows.map(c=>'<tr><td>'+e(c.username)+'</td><td>'+e(c.prize_name)+'</td><td>'+num(c.face_value)+' 元</td><td>'+dt(c.created_at)+'</td><td>'+e(label[c.status]||c.status)+'</td><td>'+e(c.last_action?.action||'—')+'<br>'+e(c.last_action?.actor||'')+' '+dt(c.last_action?.time)+'<br>'+e(c.last_action?.note||c.cancel_reason||'')+'</td><td style="white-space:nowrap">'+(c.status==='pending'?button('claim',c.id,'確認領取'):'')+(c.status==='claimed'?button('fulfill',c.id,'確認已發放'):'')+(['pending','claimed'].includes(c.status)?button('cancel',c.id,'取消獎項'):'')+button('note',c.id,'備註')+'</td></tr>'),'目前沒有符合條件的紀錄');
+    $('nexusDrawRows').innerHTML=table(['辦公室 ／ 代理','會員','獎項','金額','中獎時間','狀態','處理紀錄','操作'],rows.map(c=>'<tr>'+ownerCell(c)+'<td>'+e(c.username)+'</td><td>'+e(c.prize_name)+'</td><td>'+num(c.face_value)+' 元</td><td>'+dt(c.created_at)+'</td><td>'+e(label[c.status]||c.status)+'<br>'+e(c.admin_status_text||'')+button('label',c.id,'✎ 編輯狀態')+'</td><td>'+e(c.last_action?.action||'—')+'<br>'+e(c.last_action?.actor||'')+' '+dt(c.last_action?.time)+'<br>'+e(c.last_action?.note||c.cancel_reason||'')+'</td><td style="white-space:nowrap">'+(c.status==='pending'?button('claim',c.id,'確認領取'):'')+(c.status==='claimed'?button('fulfill',c.id,'確認已發放'):'')+(['pending','claimed'].includes(c.status)?button('cancel',c.id,'取消獎項'):'')+button('note',c.id,'備註')+'</td></tr>'),'目前沒有符合條件的紀錄');
    }
    drawRows();$('nexusStatus').onchange=ev=>{nexusStatus=ev.target.value;drawRows();};
-   $('nexusCredit').onsubmit=async ev=>{
+   if(target){
+    const balance=$('ncBalance'),submit=$('nexusCredit').querySelector('button');
+    async function refreshBalance(){
+     if(!balance.isConnected||version!==requestVersion)return;
+     if(!document.hidden&&!busy&&!$('content').hidden){
+      try{
+       const {members}=await api('nexus-claims?'+lineParams+'&balanceOnly=1&q='+encodeURIComponent(target.username));
+       if(!balance.isConnected||busy||version!==requestVersion)return;
+       if(members.length!==1||members[0].id!==target.id)throw Error();
+       balance.textContent=num(members[0].points)+' NC';
+       submit.disabled=false;
+      }catch{balance.textContent='餘額待確認';submit.disabled=true;}
+     }
+     setTimeout(refreshBalance,10000);
+    }
+    setTimeout(refreshBalance,10000);
+   }
+   if(target)$('nexusCredit').onsubmit=async ev=>{
     ev.preventDefault();if(busy)return;const form=ev.target,b=Object.fromEntries(new FormData(form)),member=result.members.find(m=>String(m.id)===b.id),points=Number(b.points),reason=b.reason.trim();
     if(!member||!Number.isInteger(points)||points<1||points>100000||!reason)return toast('請確認發放資料',true);
     if(!confirm('確認發放 '+num(points)+' NC 幣給 '+member.username+'？'))return;
     const signature=JSON.stringify([b.id,points,reason]);
     if(!nexusCreditRequest||nexusCreditRequest.signature!==signature)nexusCreditRequest={signature,id:crypto.randomUUID()};
-    const ok=await run(()=>api('nexus-credit',{id:b.id,points,reason,requestId:nexusCreditRequest.id}),form.querySelector('button[type=submit]'));
+    const ok=await run(()=>api('nexus-credit',{...lineFilter,id:b.id,username:member.username,points,reason,requestId:nexusCreditRequest.id}),form.querySelector('button[type=submit]'));
     if(ok){nexusCreditRequest=null;toast('NC 幣已發放');}
    };
    $('nexusDrawRows').onclick=async ev=>{
     const b=ev.target.closest('[data-nexus-action]');if(!b||busy)return;
     const c=result.claims.find(x=>String(x.id)===b.dataset.nexusId);if(!c)return;
     const action=b.dataset.nexusAction,title={claim:'確認會員領取',fulfill:'確認獎品已實際發放',cancel:'取消獎項（不可復原）',note:'新增處理備註'}[action];
+    if(action==='label'){
+     const previous=c.admin_status_text??'';
+     const value=prompt('自訂狀態（留白清除，不影響實際發放）',previous);
+     if(value===null||value.trim()===previous)return;
+     if(value.trim().length>200)return toast('狀態最多 200 字',true);
+     await run(()=>api('nexus-claim-action',{...lineFilter,id:String(c.id),action,reason:value.trim(),previous}),b);
+     return;
+    }
     const reason=prompt(title+'：'+c.username+' · '+c.prize_name+'\n請輸入處理原因或備註（必填）','');
     if(!reason?.trim())return;if(reason.trim().length>200)return toast('備註最多 200 字',true);
     if(action!=='note'&&!confirm(title+'？'))return;
-    if(await run(()=>api('nexus-claim-action',{id:String(c.id),action,reason:reason.trim()}),b))toast('中獎紀錄已更新');
+    if(await run(()=>api('nexus-claim-action',{...lineFilter,id:String(c.id),action,reason:reason.trim()}),b))toast('中獎紀錄已更新');
    };
   }catch(err){if(tab==='nexus-claims'&&requestVersion===version)$('nexusClaimsBody').textContent=err.message;}
  }

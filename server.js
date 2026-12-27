@@ -209,6 +209,7 @@ const requireNexusRoot = async (req,res,next) => {
     next();
   } catch (_) { res.status(503).json({error:'admin_unavailable'}); }
 };
+require('./server/seasonal-theme.cjs').register(app,{getPool,requireAdmin:requireNexusRoot,express});
 require('./server/nexus-portal.cjs').registerNexusPortal(app,{
   getPool, requireAdmin:requireNexusRoot, ensureWhitelist:()=>listWhitelist(), adminOnly:true, origin:['https://scarabheart2.onrender.com','https://scarabheart.com','https://www.scarabheart.com']
 });
@@ -1033,7 +1034,7 @@ app.use((req, res, next) => {
   // cookie. Otherwise a quick RSG exit/re-entry (or refresh) loads RSG's 404
   // page instead of the app/launcher JavaScript.
   const appScript = /^\/(?:app|agent-context|ofa-login-device|web-iab-bridge|user-presence-client|seth-eye-api|seth-errors|provider-rsg-floating|provider-scarab-assistant-rsg)\.js$/i;
-  if (reserved.test(req.path) || appScript.test(req.path)) return next();
+  if (reserved.test(req.path) || appScript.test(req.path) || /^\/seasonal-theme\.(?:js|css)$/.test(req.path)) return next();
   const match = String(req.headers.cookie || '').match(/(?:^|;\s*)scarab_provider_sid=([a-f0-9]{24})(?:;|$)/i);
   const session = match && sessions.get(match[1]);
   if (!session || !['qt', 'rsg'].includes(session.provider)) return next();
