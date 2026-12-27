@@ -122,6 +122,16 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
 
  // All Nexus actions are scoped to the authenticated office, never to client-supplied ownership.
  const nexusScope=a=>a.role==='root'?{sql:"TRUE",params:[]}:({sql:a.role==='office'?'w.office_id=$1':'w.agent_id=$1 AND w.office_id=$2',params:a.role==='office'?[a.id]:[a.id,a.parent_id]});
+ function nexusLine(a,filter={}){
+  const scope=nexusScope(a);
+  for(const key of ['office','agent']){
+   const id=filter[key];
+   if(id==null||id==='')continue;
+   if(typeof id!=='string'||!/^\d{1,18}$/.test(id))throw Error('代理線格式錯誤');
+   scope.sql+=' AND w.'+key+'_id=$'+scope.params.push(id);
+  }
+  return scope;
+ }
  const nexusJoin="UPPER(w.platform)='TZ' AND LOWER(w.username)=LOWER(m.username)";
  const nexusActive="w.enabled=TRUE AND (w.expires_at IS NULL OR w.expires_at>NOW()) AND EXISTS (SELECT 1 FROM scarab_agents o WHERE o.id=w.office_id AND o.enabled AND o.deleted_at IS NULL) AND (w.agent_id IS NULL OR EXISTS (SELECT 1 FROM scarab_agents g WHERE g.id=w.agent_id AND g.parent_id=w.office_id AND g.enabled AND g.deleted_at IS NULL))";
  async function nexusTransaction(req,res,fn){
@@ -137,19 +147,40 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const actors=(await c.query("SELECT id,role,parent_id,enabled,deleted_at,version FROM scarab_agents WHERE id=ANY($1::bigint[]) ORDER BY id FOR SHARE",[[...new Set([String(a.id),officeId])]])).rows;
    if(!actors.some(x=>String(x.id)===officeId&&x.role==='office'&&x.enabled&&!x.deleted_at)||!actors.some(x=>String(x.id)===String(a.id)&&x.enabled&&!x.deleted_at&&x.version===a.version&&(a.role==='office'||String(x.parent_id)===officeId)))throw Error('代理授權已變更');
    }
-   const out=await fn(c,a,nexusScope(a));await c.query('COMMIT');res.json(out);
+   const out=await fn(c,a,nexusLine(a,req.body));await c.query('COMMIT');res.json(out);
   }catch(err){await c.query('ROLLBACK');throw err;}finally{c.release();}
  }
  app.get('/api/admin/agent/nexus-claims',wrap(async(req,res)=>{
   const a=req.agentIdentity,pool=await db();
   if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
-  const {sql,params}=nexusScope(a);
+  const {sql,params}=nexusLine(a,req.query);
   const q=String(req.query.q||'').trim().toLowerCase().slice(0,128),p=[...params,q],search='$'+p.length;
   const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p);
   if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:members.rows});
+  const offset=Math.min(10000000,Math.max(0,parseInt(req.query.offset,10)||0));
+  const line=await pool.query(`WITH scoped AS (
+    SELECT w.id,w.username,w.office_id,w.agent_id,o.name office_name,g.name agent_name,
+      m.id mid,COALESCE(m.points,0) points,m.last_checkin,m.streak,(${nexusActive}) active
+    FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username)
+    LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
+    WHERE UPPER(w.platform)='TZ' AND ${sql} AND (${search}='' OR LOWER(w.username)=${search})
+  ), directory AS (
+    SELECT * FROM scoped ORDER BY office_id,agent_id,username,id LIMIT 25 OFFSET $${p.length+1}
+  ), tasks AS (
+    SELECT s.username,s.office_name,s.agent_name,t.id,t.period_kind,t.period_start,t.threshold,t.nc,t.observed_at
+    FROM scoped s JOIN nexus_turnover_claims t ON t.member_id=s.mid ORDER BY t.id DESC LIMIT 100
+  ), changes AS (
+    SELECT s.username,s.office_name,s.agent_name,l.id,l.kind,l.delta,l.balance,l.created_at
+    FROM scoped s JOIN nexus_ledger l ON l.member_id=s.mid ORDER BY l.id DESC LIMIT 100
+  )
+  SELECT count(*) total,count(mid) registered,COALESCE(sum(points),0) balance,
+    (SELECT json_agg(directory) FROM directory) directory,
+    (SELECT json_agg(tasks ORDER BY id DESC) FROM tasks) tasks,
+    (SELECT json_agg(changes ORDER BY id DESC) FROM changes) changes
+  FROM scoped`,[...p,offset]);
   const result=await pool.query("SELECT d.id,d.admin_status_text,m.username,d.prize_name,d.face_value,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.claimed_at,d.fulfilled_at,d.cancel_reason,(SELECT jsonb_build_object('actor',l.actor,'action',l.action,'note',l.after_data->>'reason','time',l.created_at) FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC LIMIT 1) AS last_action FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND ("+search+"='' OR LOWER(m.username)="+search+") ORDER BY CASE WHEN d.status='claimed' THEN 0 WHEN d.status='pending' AND d.expires_at>NOW() THEN 1 ELSE 2 END,d.id DESC LIMIT 300",p);
   const credits=await pool.query("SELECT l.id,m.username,l.delta,l.balance,l.kind,l.created_at,a.actor FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id LEFT JOIN scarab_admin_audit a ON a.target='nexus-credit:'||l.id::text WHERE l.event_key LIKE 'agent-credit:%' AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND ("+search+"='' OR LOWER(m.username)="+search+") ORDER BY l.id DESC LIMIT 300",p);
-  res.set('Cache-Control','no-store');res.json({claims:result.rows,members:members.rows,credits:credits.rows});
+  res.set('Cache-Control','no-store');res.json({line:line.rows[0],claims:result.rows,members:members.rows,credits:credits.rows});
  }));
  app.post('/api/admin/agent/nexus-credit',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),points=req.body?.points,reason=String(req.body?.reason||'').trim(),rid=String(req.body?.requestId||'');
