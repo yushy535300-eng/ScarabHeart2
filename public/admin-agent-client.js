@@ -3,7 +3,7 @@
 const $=id=>document.getElementById(id);
 const e=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const labels={create:['新增白名單','建立所屬會員授權'],toggle:['啟用與停用','管理會員授權狀態'],extend:['限期授權','延長會員使用期限'],permanent:['永久授權','開放永久使用權限'],assign:['會員資料與歸屬','調整代理及會員備註'],records:['使用紀錄','查看所屬會員使用紀錄'],agents:['管理旗下代理','新增代理、設定密碼與權限'],deleteAgents:['刪除旗下代理','移轉會員並移除代理登入'],deleteMembers:['刪除會員','移除所屬會員的網站授權']};
-const titles={members:'會員白名單',agents:'代理與權限',online:'在線會員',settings:'設定',audit:'操作紀錄','nexus-claims':'天眼代理線與獎金'};
+const titles={members:'會員白名單',agents:'代理與權限',online:'在線會員',settings:'系統設定',audit:'操作紀錄','nexus-claims':'會員與 NC 幣'};
 let directoryOffice='';
 let selectedApp=new URLSearchParams(location.search).get('app')||'scarab-heart',ownOnline=false;
 let data,tab=new URLSearchParams(location.search).get('view')==='online'?'online':'members',filters={q:'',office:'',agent:'',platform:'',state:'',sort:'last-used-desc'},page=1,pageSize=20,selection=new Set(),detailId=null,busy=false,onlineAgentFilter=null,deleteAgentId=null,onlineData=null,programData=null,ownPrograms=null,toastTimer,requestVersion=0;
@@ -40,13 +40,43 @@ async function api(path,body){const response=await fetch('/api/admin/agent/'+pat
 function errorIn(dialog,text){const box=$(dialog).querySelector('.form-error');if(box){box.textContent=text;box.hidden=!text;}}
 function close(id){$(id).close();errorIn(id,'');}
 async function run(fn,button,dialog){if(busy)return false;busy=true;const text=button?.textContent;if(button){button.disabled=true;button.textContent='處理中…';}if(dialog)errorIn(dialog,'');try{await fn();data=await api('data');const y=window.scrollY;render();window.scrollTo({top:y,behavior:'instant'});toast('已儲存變更');return true;}catch(err){if(dialog)errorIn(dialog,err.name==='TimeoutError'?'連線逾時，請重新整理確認結果後再操作':err.message);else toast(err.message,true);return false;}finally{busy=false;if(button){button.disabled=false;button.textContent=text;}}}
-function setTab(next){if(busy)return;if(next==='agents')onlineData=null;tab=next;requestVersion++;$('crumb').textContent=titles[tab];if($('mobileTitle'))$('mobileTitle').textContent=tab==='members'?'白名單管理':titles[tab];document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');render();}
-function pageHeading(k,subtitle,action=''){return `<section class="page-heading"><div class="heading-brand"><img class="heading-logo" src="/media/scarab-logo.webp" alt="聖甲之心 Logo"><div><span class="eyebrow">${{members:'MEMBER ACCESS',agents:'AGENT MANAGEMENT',online:'LIVE PRESENCE',settings:'ACCOUNT SETTINGS',audit:'ACTIVITY LOG','nexus-claims':'NEXUS'}[k]}</span><h1>${titles[k]}</h1><p>${subtitle}</p></div></div><div class="heading-actions">${action}<button class="refresh-button" id="refreshData" aria-label="重新整理資料">↻ <span>重新整理</span></button></div></section>`;}
+const subPages=[...document.querySelectorAll('#adminPages [data-page]')];
+for(const b of subPages){
+ titles[b.dataset.page]=b.textContent;
+ b.onclick=()=>setTab(b.dataset.page);
+}
+function setTab(next){
+ if(busy||!data)return;
+ const sub=subPages.find(b=>b.dataset.page===next);
+ const group=sub?.dataset.group||next;
+ if(next!==tab)lineOffset=0;
+ if(next==='agents')onlineData=null;
+ tab=next;requestVersion++;
+ $('crumb').textContent=titles[tab];
+ if($('mobileTitle'))$('mobileTitle').textContent=titles[tab];
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===group));
+ for(const b of $('adminPages').children){
+  b.hidden=b.dataset.group!==group;
+  if(b===sub)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+ }
+ $('adminPages').hidden=!sub;
+ document.body.classList.remove('menu-open');$('menuToggle').setAttribute('aria-expanded','false');
+ const globalPage=sub?.dataset.nexusTab;
+ if($('nexusWorkspace'))$('nexusWorkspace').hidden=!globalPage;
+ $('content').hidden=!!globalPage;
+ if(globalPage){
+  $('content').replaceChildren();
+  document.dispatchEvent(new CustomEvent('admin:global',{detail:globalPage}));
+  return;
+ }
+ render();
+}
+function pageHeading(k,subtitle,action=''){return `<section class="page-heading"><div class="heading-brand"><img class="heading-logo" src="/media/scarab-logo.webp" alt="聖甲之心 Logo"><div><span class="eyebrow">${{members:'MEMBER ACCESS',agents:'AGENT MANAGEMENT',online:'LIVE PRESENCE',settings:'ACCOUNT SETTINGS',audit:'ACTIVITY LOG','nexus-claims':'NEXUS'}[k]||'NEXUS'}</span><h1>${titles[k]}</h1><p>${subtitle}</p></div></div><div class="heading-actions">${action}<button class="refresh-button" id="refreshData" aria-label="重新整理資料">↻ <span>重新整理</span></button></div></section>`;}
 function bindRefresh(){const b=$('refreshData');if(b)b.onclick=async()=>{b.disabled=true;try{data=await api('data');render();toast('資料已更新');}catch(err){toast(err.message,true);b.disabled=false;}};}
 function stats(){const ws=data.whitelist;return `<section class="stats-grid"><article class="stat-card"><div><span>帳號總數</span><span class="stat-symbol">◎</span></div><strong>${num(ws.length)}</strong></article><article class="stat-card stat-active"><div><span>已啟用</span><span class="stat-symbol green">✓</span></div><strong>${num(ws.filter(w=>state(w)==='active').length)}</strong></article><article class="stat-card stat-disabled"><div><span>已停用</span><span class="stat-symbol">○</span></div><strong>${num(ws.filter(w=>!w.enabled).length)}</strong></article><article class="stat-card stat-expired"><div><span>已到期</span><span class="stat-symbol amber">◷</span></div><strong>${num(ws.filter(w=>state(w)==='expired').length)}</strong></article></section>`;}
 function ownProgramCard(){return can('online')?`<section class="program-overview single-program"><div class="program-cards"><article class="program-card"><div><img src="/media/scarab-logo.webp" alt="聖甲之心 Logo"><h3>聖甲之心助手</h3></div><div class="program-numbers"><strong id="onlineCount">${onlineData?num(onlineData.online):'—'}</strong><span>人在線</span><button class="text-button" id="viewOwnOnline">查看</button></div></article></div></section>`:'';}
 function filtered(){const q=filters.q.trim().toLowerCase();const rows=data.whitelist.filter(w=>(!q||[w.username,w.note,w.agent_name,w.office_name].join(' ').toLowerCase().includes(q))&&(!filters.office||String(w.office_id)===filters.office)&&(!filters.agent||String(w.agent_id)===filters.agent)&&(!filters.platform||w.platform===filters.platform)&&(!filters.state||(filters.state==='pending'?!w.agent_id:state(w)===filters.state)));const key=filters.sort||'last-used-desc';return rows.sort((a,b)=>{if(key.startsWith('last-used')){const av=a.last_used_at?new Date(a.last_used_at).getTime():null,bv=b.last_used_at?new Date(b.last_used_at).getTime():null;if(av===null&&bv!==null)return key==='last-used-asc'?-1:1;if(bv===null&&av!==null)return key==='last-used-asc'?1:-1;if(av!==null&&bv!==null&&av!==bv)return key==='last-used-desc'?bv-av:av-bv;}else{const delta=new Date(a.created_at||0).getTime()-new Date(b.created_at||0).getTime();if(delta)return key==='created-desc'?-delta:delta;}return (new Date(b.created_at||0).getTime()-new Date(a.created_at||0).getTime())||Number(b.id)-Number(a.id);});}
-function render(){if(!data)return;if(tab==='members')renderMembers();if(tab==='agents')renderAgents();if(tab==='online')renderOnline();if(tab==='settings')renderSettings();if(tab==='audit')renderAudit();if(tab==='nexus-claims')renderNexusClaims();bindRefresh();}
+function render(){if(!data)return;if(tab==='members')renderMembers();if(tab==='agents')renderAgents();if(tab==='online')renderOnline();if(tab==='settings')renderSettings();if(tab==='audit')renderAudit();if(isLinePage())renderNexusClaims();bindRefresh();}
 function renderSettings(){
  const hasAgentAccount=!!data.identity.id;
  const mayUpdateLinks=hasAgentAccount&&(agentRole()||root());
@@ -100,6 +130,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
 
  let lineOffice='',lineAgent='',lineOffset=0;
  let nexusQuery='',nexusStatus='',nexusCreditRequest=null;
+ const isLinePage=()=>tab==='nexus-claims'||tab.startsWith('nx-');
  async function renderNexusClaims(){
   const version=++requestVersion;
   const lineFilter={office:lineOffice,agent:lineAgent};
@@ -107,7 +138,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   const selectLine=(id,title,list,value)=>'<label class="field" style="flex:1;min-width:140px"><span>'+title+'</span><select id="'+id+'"><option value="">全部'+title+'</option>'+list.map(x=>'<option value="'+e(x.id)+'" '+(String(x.id)===value?'selected':'')+'>'+e(x.name)+'</option>').join('')+'</select></label>';
   const lineControls=(root()?selectLine('nxOffice','辦公室',offices(),lineOffice):'<strong>'+e(data.identity.name)+'</strong>')+
    (agentRole()?'':selectLine('nxAgent','代理',agents().filter(x=>!lineOffice||String(x.parent_id)===lineOffice),lineAgent));
-  $('content').innerHTML=pageHeading('nexus-claims','輸入完整 TZ 帳號查詢餘額。統計依下方最多 300 筆中獎紀錄計算。')+
+  $('content').innerHTML=pageHeading(tab,tab==='nx-prizes'?'依目前範圍列出最多 300 筆中獎紀錄。':'沿用聖甲之心的會員歸屬。可輸入完整 TZ 帳號查詢。')+
    `<style>
 #nexusClaimsBody .panel{min-width:0}
 #nexusClaimsBody td{overflow-wrap:anywhere}
@@ -125,16 +156,17 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  #nexusClaimsBody .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
  #nexusClaimsBody .stat-card{padding:10px;min-width:0}
 }
-@media(max-width:560px){#nexusCredit>*{flex-basis:100%!important}#nexusCredit input,#nexusSearch input{font-size:16px}}
-</style>`+'<section class="panel" style="padding:16px"><form id="nexusSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">'+lineControls+'<label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" maxlength="128" placeholder="輸入完整會員帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
+@media(max-width:560px){#nexusCredit>*{flex-basis:100%!important}#nexusCredit input,#lineSearch input{font-size:16px}}
+</style>`+'<section class="panel" style="padding:16px"><form id="lineSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">'+lineControls+'<label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" maxlength="128" placeholder="輸入完整會員帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
   const switchLine=(office,agent)=>{if(busy)return;lineOffice=office;lineAgent=agent;lineOffset=0;nexusQuery='';renderNexusClaims();};
   if($('nxOffice'))$('nxOffice').onchange=ev=>switchLine(ev.target.value,'');
   if($('nxAgent'))$('nxAgent').onchange=ev=>switchLine(lineOffice,ev.target.value);
-  $('nexusSearch').onsubmit=ev=>{ev.preventDefault();lineOffset=0;nexusQuery=String(new FormData(ev.target).get('q')||'').trim();renderNexusClaims();bindRefresh();};
+  $('lineSearch').onsubmit=ev=>{ev.preventDefault();lineOffset=0;nexusQuery=String(new FormData(ev.target).get('q')||'').trim();renderNexusClaims();bindRefresh();};
   $('nexusClear').onclick=()=>{lineOffset=0;nexusQuery='';renderNexusClaims();bindRefresh();};
   try{
-   const result=await api('nexus-claims?'+lineParams+'&q='+encodeURIComponent(nexusQuery));if(tab!=='nexus-claims'||requestVersion!==version)return;
-   const target=result.members.length===1?result.members[0]:null;
+   const report=['nx-summary','nx-lines','nx-check','nx-draws','nx-history'].includes(tab)?tab.slice(3):'';
+   const result=await api('nexus-claims?report='+report+'&'+lineParams+'&q='+encodeURIComponent(nexusQuery));if(!isLinePage()||requestVersion!==version)return;
+   const target=result.members?.length===1?result.members[0]:null;
    const label={pending:'待領取',claimed:'待發放',fulfilled:'已發放',expired:'已過期',cancelled:'已取消'};
    const dt=v=>v?e(new Date(v).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})):'—';
    const count=s=>result.claims.filter(c=>c.status===s).length;
@@ -143,9 +175,31 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    const section=(title,body)=>'<section class="panel" style="margin-top:14px;padding:16px"><div class="section-heading"><h2>'+title+'</h2></div>'+body+'</section>';
    const line=result.line;
    const path=x=>'<td>'+e(x.office_name||'未分配')+' ／ '+e(x.agent_name||'直屬')+'</td>';
+   if(report){
+    const body=$('nexusClaimsBody');
+    if(report==='summary'){
+     const x=result.rows[0];
+     const cards=fields=>'<div class="stats-grid">'+fields.map(([key,name])=>'<article class="stat-card"><div><span>'+name+'</span></div><strong>'+num(x[key])+'</strong></article>').join('')+'</div>';
+     body.innerHTML=section('會員與任務',cards([['total','TZ 白名單'],['registered','天眼會員'],['balance','NC 餘額'],['logins','今日登入（保留工作階段）'],['signed','今日簽到'],['daily','今日任務領取'],['weekly','本週任務領取']]))+
+      section('累計異動與獎金',cards([['issued','NC 入帳'],['spent','NC 支出'],['draws','抽獎次數'],['wins','中獎次數'],['pending','待發放金額'],['paid','已發放金額']]));
+     return;
+    }
+    const formats={
+     lines:[['白名單','天眼會員','NC 餘額'],x=>[num(x.total),num(x.registered),num(x.balance)]],
+     check:[['會員','簽到時間','獎勵','簽到後餘額'],x=>[e(x.username),dt(x.created_at),num(x.delta),num(x.balance)]],
+     draws:[['會員','編號','時間','獎項','金額','消耗 NC','狀態'],x=>[e(x.username),e(x.id),dt(x.created_at),e(x.prize_name),num(x.face_value),num(x.cost),e(label[x.status]||'未中獎')]],
+     history:[['會員','編號','時間','操作人','動作','內容'],x=>[e(x.username),e(x.id),dt(x.created_at),e(x.actor),e(x.action),e(x.note||'—')]]
+    };
+    const [heads,fields]=formats[report];
+    body.innerHTML=section(titles[tab],table(['辦公室 ／ 代理',...heads],result.rows.map(x=>'<tr>'+path(x)+fields(x).map(v=>'<td>'+v+'</td>').join('')+'</tr>'),'此範圍沒有紀錄')+
+     '<button class="text-button" id="lineBack" '+(lineOffset?'':'disabled')+'>上一頁</button> 第 '+(lineOffset/50+1)+' 頁 <button class="text-button" id="lineMore" '+(result.more?'':'disabled')+'>下一頁</button>');
+    $('lineBack').onclick=()=>{lineOffset=Math.max(0,lineOffset-50);renderNexusClaims();};
+    $('lineMore').onclick=()=>{lineOffset+=50;renderNexusClaims();};
+    return;
+   }
    const owners=new Map(data.whitelist.filter(w=>String(w.platform).toUpperCase()==='TZ').map(w=>[String(w.username).toLowerCase(),w]));
    const ownerCell=x=>path(owners.get(String(x.username).toLowerCase())||{});
-   const directory=table(['辦公室 ／ 代理','會員','NC 餘額','連續簽到','操作'],(line.directory||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+num(x.points)+'</td><td>'+num(x.streak||0)+' 天</td><td><button type="button" class="text-button" data-account="'+e(x.username)+'">查看紀錄</button></td></tr>'),'此範圍沒有會員');
+   const directory=table(['辦公室 ／ 代理','會員','暱稱','VIP','NC 餘額','連續簽到','操作'],(line.directory||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+e(x.nickname||'—')+'</td><td>'+e(x.tz_vip_level??'—')+'</td><td>'+num(x.points)+'</td><td>'+num(x.streak||0)+' 天</td><td><button type="button" class="text-button" data-account="'+e(x.username)+'">管理</button></td></tr>'),'此範圍沒有會員');
    const pages='<div style="display:flex;justify-content:space-between;align-items:center"><button class="text-button" id="nxPrev" '+(lineOffset?'':'disabled')+'>上一頁</button><span>第 '+(lineOffset/25+1)+' 頁</span><button class="text-button" id="nxNext" '+(lineOffset+25>=line.total?'disabled':'')+'>下一頁</button></div>';
    $('nexusClaimsBody').innerHTML=
     section('代理線總覽','<p>TZ 白名單 '+num(line.total)+' 人　天眼會員 '+num(line.registered)+' 人　餘額合計 '+num(line.balance)+' NC</p><details '+(!nexusQuery?'open':'')+'><summary>旗下會員</summary>'+directory+pages+'</details>')+
@@ -156,6 +210,9 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    $('nexusClaimsBody').insertAdjacentHTML('beforeend',
     section('任務領取 · 最近 100 筆',table(['辦公室 ／ 代理','會員','任務','門檻','NC','時間'],(line.tasks||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+(x.period_kind==='week'?'本週':'每日')+'</td><td>'+num(x.threshold)+'</td><td>'+num(x.nc)+'</td><td>'+dt(x.observed_at)+'</td></tr>'),'尚無任務領取紀錄'))+
     section('NC 異動 · 最近 100 筆',table(['辦公室 ／ 代理','會員','類別','異動','餘額','時間'],(line.changes||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+e(x.kind)+'</td><td>'+num(x.delta)+'</td><td>'+num(x.balance)+'</td><td>'+dt(x.created_at)+'</td></tr>'),'尚無異動')));
+   const sections=$('nexusClaimsBody').children;
+   const views=['nexus-claims','nx-prizes','nexus-claims','nx-prizes','nx-ledger','nx-tasks','nx-ledger'];
+   Array.from(sections).forEach((panel,i)=>{panel.hidden=views[i]!==tab;});
    $('nxPrev').onclick=()=>{lineOffset=Math.max(0,lineOffset-25);renderNexusClaims();};
    $('nxNext').onclick=()=>{lineOffset+=25;renderNexusClaims();};
    document.querySelectorAll('#nexusClaimsBody [data-account]').forEach(b=>b.onclick=()=>{nexusQuery=b.dataset.account;lineOffset=0;renderNexusClaims();});
@@ -164,7 +221,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     $('nexusDrawRows').innerHTML=table(['辦公室 ／ 代理','會員','獎項','金額','中獎時間','狀態','處理紀錄','操作'],rows.map(c=>'<tr>'+ownerCell(c)+'<td>'+e(c.username)+'</td><td>'+e(c.prize_name)+'</td><td>'+num(c.face_value)+' 元</td><td>'+dt(c.created_at)+'</td><td>'+e(label[c.status]||c.status)+'<br>'+e(c.admin_status_text||'')+button('label',c.id,'✎ 編輯狀態')+'</td><td>'+e(c.last_action?.action||'—')+'<br>'+e(c.last_action?.actor||'')+' '+dt(c.last_action?.time)+'<br>'+e(c.last_action?.note||c.cancel_reason||'')+'</td><td style="white-space:nowrap">'+(c.status==='pending'?button('claim',c.id,'確認領取'):'')+(c.status==='claimed'?button('fulfill',c.id,'確認已發放'):'')+(['pending','claimed'].includes(c.status)?button('cancel',c.id,'取消獎項'):'')+button('note',c.id,'備註')+'</td></tr>'),'目前沒有符合條件的紀錄');
    }
    drawRows();$('nexusStatus').onchange=ev=>{nexusStatus=ev.target.value;drawRows();};
-   if(target){
+   if(target&&tab==='nexus-claims'){
     const balance=$('ncBalance'),submit=$('nexusCredit').querySelector('button');
     async function refreshBalance(){
      if(!balance.isConnected||version!==requestVersion)return;
@@ -207,7 +264,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     if(action!=='note'&&!confirm(title+'？'))return;
     if(await run(()=>api('nexus-claim-action',{...lineFilter,id:String(c.id),action,reason:reason.trim()}),b))toast('中獎紀錄已更新');
    };
-  }catch(err){if(tab==='nexus-claims'&&requestVersion===version)$('nexusClaimsBody').textContent=err.message;}
+  }catch(err){if(isLinePage()&&requestVersion===version)$('nexusClaimsBody').textContent=err.message;}
  }
 function programOverview(){const ids=allowedPrograms();if(!ids.length)return '';return `<section class="program-overview"><div class="section-heading"><h2>${root()?'所有程式在線':'所屬代理線在線'}</h2><span class="live-indicator">LIVE</span></div><div class="program-cards">${ids.map(id=>{const [name,img]=programs[id];return `<article class="program-card"><div><img src="/admin-brand-v3215/${img}" alt=""><h3>${name}</h3></div><div class="program-numbers"><strong data-program="${id}">${programData?num(programData.applications.find(a=>a.appId===id)?.onlineAccounts):'—'}</strong><span>人在線</span><a href="/admin/online?app=${id}">查看</a></div><div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0;font-size:12px;color:#64776b"><span>天眼進入 <b data-source-app="${id}" data-source-key="nexus">${sourceCount(programData,id,'nexus')}</b></span><span>獨立登入 <b data-source-app="${id}" data-source-key="direct">${sourceCount(programData,id,'direct')}</b></span><span data-unknown-app="${id}" ${sourceCount(programData,id,'unknown')==='0'?'hidden':''}>來源未記錄 <b data-source-app="${id}" data-source-key="unknown">${sourceCount(programData,id,'unknown')}</b></span></div>${root()?`<small>小隻名下 <b data-own-program="${id}">${ownPrograms?num(ownPrograms.applications.find(a=>a.appId===id)?.onlineAccounts):'—'}</b> 人在線</small>`:''}</article>`;}).join('')}</div></section>`;}
 async function refreshPrograms(){await Promise.allSettled([api('programs').then(json=>{programData=json;document.querySelectorAll('[data-source-app]').forEach(n=>n.textContent=sourceCount(json,n.dataset.sourceApp,n.dataset.sourceKey));document.querySelectorAll('[data-unknown-app]').forEach(n=>n.hidden=sourceCount(json,n.dataset.unknownApp,'unknown')==='0');document.querySelectorAll('[data-program]').forEach(n=>n.textContent=num(json.applications.find(a=>a.appId===n.dataset.program)?.onlineAccounts));}).catch(()=>{document.querySelectorAll('[data-program]').forEach(n=>n.textContent='待同步');}),root()?api('programs?own=1').then(json=>{ownPrograms=json;document.querySelectorAll('[data-own-program]').forEach(n=>n.textContent=num(json.applications.find(a=>a.appId===n.dataset.ownProgram)?.onlineAccounts));}):Promise.resolve()]);}
