@@ -102,7 +102,25 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  async function renderNexusClaims(){
   const version=++requestVersion;
   $('content').innerHTML=pageHeading('nexus-claims','輸入完整 TZ 帳號查詢餘額。統計依下方最多 300 筆中獎紀錄計算。')+
-   '<section class="panel" style="padding:16px"><form id="nexusSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" maxlength="128" placeholder="輸入完整會員帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
+   `<style>
+#nexusClaimsBody .panel{min-width:0}
+#nexusClaimsBody td{overflow-wrap:anywhere}
+#nexusClaimsBody [data-nexus-action]{min-height:40px;padding:6px 10px}
+#nexusClaimsBody [data-nexus-action=cancel]{color:#c23748}
+@media(max-width:880px){
+ #nexusClaimsBody :is(table,tbody,tr,td,.table-wrap){display:block;width:100%;min-width:0;box-sizing:border-box}
+ #nexusClaimsBody thead{display:none}
+ #nexusClaimsBody tr{border:1px solid #8595ab40;border-radius:14px;padding:10px;margin:12px 0}
+ #nexusClaimsBody td{position:relative;padding:8px 0 8px 84px;white-space:normal!important;text-align:right;border:0}
+ #nexusClaimsBody td:before{content:attr(data-field);position:absolute;left:0;top:8px;font-size:13px;opacity:.76}
+ #nexusClaimsBody td[data-field="操作"]{border-top:1px solid #8595ab40;padding:8px 0 0;display:flex;flex-wrap:wrap;justify-content:flex-end}
+ #nexusClaimsBody td[data-field="操作"]:before{display:none}
+ #nexusClaimsBody [data-nexus-action]{min-height:44px}
+ #nexusClaimsBody .stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #nexusClaimsBody .stat-card{padding:10px;min-width:0}
+}
+@media(max-width:560px){#nexusCredit>*{flex-basis:100%!important}#nexusCredit input,#nexusSearch input{font-size:16px}}
+</style>`+'<section class="panel" style="padding:16px"><form id="nexusSearch" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end"><label class="field" style="flex:1;min-width:160px"><span>會員帳號</span><input name="q" maxlength="128" placeholder="輸入完整會員帳號" value="'+e(nexusQuery)+'"></label><button class="primary" type="submit">搜尋</button><button class="text-button" type="button" id="nexusClear">清除</button></form></section><div id="nexusClaimsBody">讀取中…</div>';
   $('nexusSearch').onsubmit=ev=>{ev.preventDefault();nexusQuery=String(new FormData(ev.target).get('q')||'').trim();renderNexusClaims();bindRefresh();};
   $('nexusClear').onclick=()=>{nexusQuery='';renderNexusClaims();bindRefresh();};
   try{
@@ -112,11 +130,11 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    const dt=v=>v?e(new Date(v).toLocaleString('zh-TW',{timeZone:'Asia/Taipei'})):'—';
    const count=s=>result.claims.filter(c=>c.status===s).length;
    const button=(action,id,title)=>'<button type="button" class="text-button" data-nexus-action="'+action+'" data-nexus-id="'+e(id)+'">'+title+'</button>';
-   const table=(heads,rows,empty)=>rows.length?'<div class="table-wrap" style="overflow-x:auto"><table class="member-table"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'<div class="empty-state">'+empty+'</div>';
+   const table=(heads,rows,empty)=>rows.length?'<div class="table-wrap" style="overflow-x:auto"><table class="member-table"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>{let i=0;return row.replace(/<td(?=[ >])/g,()=>'<td data-field="'+e(heads[i++])+'"')}).join('')+'</tbody></table></div>':'<div class="empty-state">'+empty+'</div>';
    const section=(title,body)=>'<section class="panel" style="margin-top:14px;padding:16px"><div class="section-heading"><h2>'+title+'</h2></div>'+body+'</section>';
    $('nexusClaimsBody').innerHTML=
     '<section class="stats-grid" style="margin-top:14px">'+[['待領取',count('pending')],['待發放',count('claimed')],['已發放',count('fulfilled')]].map(([name,n])=>'<article class="stat-card"><div><span>'+name+'</span></div><strong>'+num(n)+'</strong></article>').join('')+'</section>'+
-    section('NC 幣發放',!target?'<p class="helper">'+(nexusQuery?'查無唯一有效會員，請確認帳號及權限。':'請先搜尋會員帳號。')+'</p>':'<form id="nexusCredit" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><div style="flex:2;min-width:150px;overflow-wrap:anywhere"><input type="hidden" name="id" value="'+e(target.id)+'"><strong>'+e(target.username)+'</strong><br>目前餘額 <b id="ncBalance">'+num(target.points)+' NC</b></div><label class="field" style="flex:1;min-width:100px"><span>數量</span><input name="points" type="number" min="1" max="100000" step="1" required></label><label class="field" style="flex:2;min-width:150px"><span>發放原因</span><input name="reason" maxlength="80" required></label><button class="primary" type="submit">發放 NC 幣</button></form><p class="helper">按搜尋可重新查詢餘額。</p>')+
+    section('NC 幣發放',!target?'<p class="helper">'+(nexusQuery?'查無唯一有效會員，請確認帳號及權限。':'請先搜尋會員帳號。')+'</p>':'<form id="nexusCredit" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><div style="flex:2;min-width:150px;overflow-wrap:anywhere"><input type="hidden" name="id" value="'+e(target.id)+'"><strong>'+e(target.username)+'</strong><br>目前餘額 <b id="ncBalance">'+num(target.points)+' NC</b></div><label class="field" style="flex:1;min-width:100px"><span>數量</span><input name="points" type="number" min="1" max="100000" step="1" required></label><label class="field" style="flex:2;min-width:150px"><span>發放原因</span><input name="reason" maxlength="80" required></label><button class="primary" type="submit">發放 NC 幣</button></form><p class="helper">餘額每 10 秒更新，也可按搜尋立即查詢。</p>')+
     section('中獎紀錄','<label class="field" style="max-width:220px"><span>處理狀態</span><select id="nexusStatus"><option value="">全部</option>'+Object.entries(label).map(([k,v])=>'<option value="'+k+'" '+(nexusStatus===k?'selected':'')+'>'+v+'</option>').join('')+'</select></label><div id="nexusDrawRows"></div><p class="helper">優先列出待發放及待領取案件，最多 300 筆；可搜尋會員。</p>')+
     section('NC 幣手動發放紀錄',table(['會員','發放數量','發放後餘額','原因','處理人','發放時間'],result.credits.map(c=>'<tr><td>'+e(c.username)+'</td><td>+'+num(c.delta)+'</td><td>'+num(c.balance)+'</td><td>'+e(c.kind)+'</td><td>'+e(c.actor||'—')+'</td><td>'+dt(c.created_at)+'</td></tr>'),'目前沒有發放紀錄'));
    function drawRows(){
