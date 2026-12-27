@@ -146,7 +146,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   function button(label,action){return '<button type="button" data-act="'+action+'">'+label+'</button>'}
   function row(c){
    const primary=c.status==='pending'?button('確認領取','claim'):c.status==='claimed'?button('確認發放','fulfill'):'';
-   return '<div class="prize-identity"><button class="who" data-act="detail">'+e(c.username)+'</button><small>'+e(c.office_name||'未分配')+' ／ '+e(c.agent_name||'直屬')+'</small></div><div class="prize-value"><strong>NT$ '+num(c.face_value)+'</strong><small>'+e(c.prize_name)+'</small></div><div><span class="case-state s-'+e(c.status)+'">'+e(names[c.status])+'</span><small>'+e(formatDate(c.created_at))+'</small></div><div class="case-mark">'+button(e(c.admin_status_text||'加標記')+' ✎','label')+'</div><div class="case-actions">'+primary+'<details><summary aria-label="更多操作">⋯</summary><div>'+button('查看詳情','detail')+button('新增備註','note')+(primary?button('取消獎項','cancel'):'')+'</div></details></div>';
+   return '<div class="prize-identity"><button class="who" data-act="detail">'+e(c.username)+'</button><small>'+e(c.office_name||'未分配')+' ／ '+e(c.agent_name||'直屬')+'</small></div><div class="prize-value"><strong>NT$ '+num(c.face_value)+'</strong><small>'+e(c.prize_name)+'</small></div><div><span class="case-state s-'+e(c.status)+'">'+e(names[c.status])+'</span><small>'+e(formatDate(c.created_at))+'</small></div><div class="case-mark">'+button(e(c.admin_status_text||'加標記')+' ✎','label')+'</div><div class="case-actions">'+primary+'<details><summary aria-label="更多操作">更多操作 ▾</summary><div>'+button('查看詳情','detail')+button('新增備註','note')+(primary?button('取消獎項','cancel'):'')+'</div></details></div>';
   }
   function paint(data){
    items=new Map(data.items.map(c=>[String(c.id),c]));
@@ -202,6 +202,21 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
      toast('已儲存');if(['claim','fulfill','cancel'].includes(kind))await sync();
     }catch(err){toast(err.message,true);input.focus()}finally{busy=false;b.disabled=false}
     return;
+   }
+   if(action==='fulfill'){
+    el.querySelector('details')?.removeAttribute('open');
+    const dlg=document.createElement('dialog');dlg.className='prize-confirm';
+    dlg.innerHTML='<h2>確認獎金發放</h2><p>請確認此筆獎金已實際發放</p><div class="confirm-info"><span>會員帳號</span><b>'+e(c.username)+'</b><span>獎項</span><b>'+e(c.prize_name)+'</b></div><strong>NT$ '+num(c.face_value)+'</strong><p class="confirm-error" role="alert" hidden></p><div class="confirm-actions"><button type="button" data-cancel>取消</button><button type="button" data-confirm>確認已發放</button></div>';
+    const yes=dlg.querySelector('[data-confirm]'),no=dlg.querySelector('[data-cancel]'),error=dlg.querySelector('.confirm-error');
+    editing=id;document.body.append(dlg);
+    dlg.onclose=()=>{editing=null;dlg.remove()};
+    dlg.oncancel=event=>{if(busy)event.preventDefault()};
+    no.onclick=()=>{if(!busy)dlg.close()};
+    yes.onclick=async()=>{if(busy)return;busy=true;yes.disabled=no.disabled=true;yes.textContent='處理中…';error.hidden=true;
+     try{const out=await api('nexus-claim-action',{...scope,id,action:'fulfill',reason:''});editing=null;dlg.close();if(active()){c.status=out.status;if(!types.includes(c.status)||(filter.status&&filter.status!==c.status)){el.remove();items.delete(id)}else{el.innerHTML=row(c);el.dataset.signature=JSON.stringify(c)}toast('已確認發放');await sync()}}
+     catch(err){error.textContent=err.message;error.hidden=false}
+     finally{busy=false;yes.disabled=no.disabled=false;yes.textContent='確認已發放'}
+    };dlg.showModal();no.focus();return;
    }
    const labels={claim:'確認會員已領取',fulfill:'確認獎金已實際發放',cancel:'確定取消這筆獎項？',note:'新增處理備註',label:'編輯處理標記'};
    if(!labels[action])return;
