@@ -155,6 +155,38 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
   if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
   const {sql,params}=nexusLine(a,req.query);
   const q=String(req.query.q||'').trim().toLowerCase().slice(0,128),p=[...params,q],search='$'+p.length;
+  if(req.query.queue){
+   res.set('Cache-Control','no-store');
+   const {queue,status='',from='',until='',draw=''}=req.query;
+   const states=queue==='open'?['claimed','pending']:queue==='closed'?['fulfilled','cancelled','expired']:[];
+   const dateOk=v=>typeof v==='string'&&(!v||/^\d{4}-\d\d-\d\d$/.test(v));
+   if(!states.length||(status&&!states.includes(status))||!dateOk(from)||!dateOk(until)||(from&&until&&from>until)||(draw&&!/^[1-9]\d{0,18}$/.test(draw)))return res.status(400).json({error:'請確認篩選條件及日期區間'});
+   const args=[...p],bind=value=>'$'+args.push(value);
+   const line=`SELECT DISTINCT ON (lower(w.username)) lower(w.username) account,o.name office_name,g.name agent_name
+      FROM tz_whitelist w LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
+      WHERE upper(w.platform)='TZ' AND ${sql} AND (${search}='' OR lower(w.username)=${search})
+      ORDER BY lower(w.username),w.id DESC`;
+   const base=`SELECT d.id::text id,m.username,w.office_name,w.agent_name,d.prize_name,d.face_value,d.created_at,d.claimed_at,d.fulfilled_at,d.cancelled_at,d.cancel_reason,d.expires_at,d.admin_status_text,
+     CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END status
+     FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id JOIN (${line}) w ON lower(m.username)=w.account
+     WHERE d.face_value>0`;
+   if(draw){
+    const detail=(await pool.query(`WITH item AS (${base} AND d.id=${bind(draw)})
+      SELECT item.*,(SELECT json_agg(json_build_object('actor',l.actor,'action',l.action,'at',l.created_at,'note',coalesce(l.after_data->>'reason',l.after_data->>'text')) ORDER BY l.id DESC)
+      FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||item.id) history FROM item`,args)).rows[0];
+    if(!detail)return res.status(404).json({error:'找不到所屬中獎紀錄'});
+    return res.json(detail);
+   }
+   const dates=(from?' AND d.created_at>=('+bind(from)+"::date::timestamp AT TIME ZONE 'Asia/Taipei')":'')+(until?' AND d.created_at<(('+bind(until)+"::date+1)::timestamp AT TIME ZONE 'Asia/Taipei')":'');
+   const group=bind(states),selected=bind(status),start=bind(Math.max(0,Math.min(parseInt(req.query.offset,10)||0,10000000)));
+   const data=(await pool.query(`WITH cases AS (${base}${dates}), matches AS (
+     SELECT * FROM cases WHERE status=ANY(${group}::text[]) AND (${selected}='' OR status=${selected})
+    ), page AS (SELECT * FROM matches ORDER BY created_at DESC,id::bigint DESC LIMIT 50 OFFSET ${start})
+    SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches) amount,
+      (SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM cases GROUP BY status) counts) counts,
+      (SELECT json_agg(page ORDER BY created_at DESC,id::bigint DESC) FROM page) items`,args)).rows[0];
+   return res.json({...data,counts:data.counts||{},items:data.items||[]});
+  }
   const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p);
   if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:members.rows});
   const offset=Math.min(10000000,Math.max(0,parseInt(req.query.offset,10)||0));
@@ -219,7 +251,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const m=(await c.query('SELECT id,points FROM nexus_members WHERE username=$1 FOR UPDATE',[username])).rows[0];
    const key='agent-credit:'+(a.role==='root'?'root':a.id)+':'+rid;
    const repeated=(await c.query('SELECT delta,kind,balance FROM nexus_ledger WHERE member_id=$1 AND event_key=$2',[m.id,key])).rows[0];
-   if(repeated){if(Number(repeated.delta)!==points||repeated.kind!==reason)throw Error('重複請求內容不一致');return {ok:true,balance:repeated.balance};}
+   if(repeated){if(Number(repeated.delta)!==points||repeated.kind!==reason)throw Error('重複請求內容不一致');return {ok:true,balance:m.points};}
    const balance=Number(m.points)+points;
    if(balance>2147483647)throw Error('餘額超過上限');
    await c.query('UPDATE nexus_members SET points=$1 WHERE id=$2',[balance,m.id]);
@@ -412,3 +444,4 @@ const exists=(await client.query('SELECT id FROM tz_whitelist WHERE UPPER(platfo
 }
 const {page}=require('./agent-admin-page');
 module.exports={registerAgentAdmin,can,inScope,hashPassword,verify,PERMS,page};
+
