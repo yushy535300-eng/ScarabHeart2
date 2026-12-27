@@ -262,7 +262,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
  }));
  app.post('/api/admin/agent/nexus-claim-action',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),action=String(req.body?.action||''),reason=String(req.body?.reason||'').trim();
-  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(action==='label'?typeof req.body.reason!=='string':!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
+  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(action==='label'?typeof req.body.reason!=='string':action!=='fulfill'&&!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
   await nexusTransaction(req,res,async(c,a,{sql,params})=>{
    const d=(await c.query("SELECT d.id,d.admin_status_text,d.status,d.expires_at,m.username FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
    if(!d)throw Error('找不到所屬中獎紀錄');
