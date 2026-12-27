@@ -1034,7 +1034,7 @@ app.use((req, res, next) => {
   // cookie. Otherwise a quick RSG exit/re-entry (or refresh) loads RSG's 404
   // page instead of the app/launcher JavaScript.
   const appScript = /^\/(?:app|agent-context|ofa-login-device|web-iab-bridge|user-presence-client|seth-eye-api|seth-errors|provider-rsg-floating|provider-scarab-assistant-rsg)\.js$/i;
-  if (reserved.test(req.path) || appScript.test(req.path) || /^\/seasonal-theme\.(?:js|css)$/.test(req.path)) return next();
+  if (reserved.test(req.path) || appScript.test(req.path) || /^\/festival\/(?:nexus|scarab|trim)\.webp$/.test(req.path) || /^\/seasonal-theme\.(?:js|css)$/.test(req.path)) return next();
   const match = String(req.headers.cookie || '').match(/(?:^|;\s*)scarab_provider_sid=([a-f0-9]{24})(?:;|$)/i);
   const session = match && sessions.get(match[1]);
   if (!session || !['qt', 'rsg'].includes(session.provider)) return next();
