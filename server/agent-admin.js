@@ -158,13 +158,37 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
   const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p);
   if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:members.rows});
   const offset=Math.min(10000000,Math.max(0,parseInt(req.query.offset,10)||0));
-  const line=await pool.query(`WITH scoped AS (
+  const scopeSql=`WITH scoped AS (
     SELECT w.id,w.username,w.office_id,w.agent_id,o.name office_name,g.name agent_name,
-      m.id mid,COALESCE(m.points,0) points,m.last_checkin,m.streak,(${nexusActive}) active
+      m.id mid,m.nickname,m.tz_vip_level,COALESCE(m.points,0) points,m.last_checkin,m.streak,(${nexusActive}) active
     FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username)
     LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
     WHERE UPPER(w.platform)='TZ' AND ${sql} AND (${search}='' OR LOWER(w.username)=${search})
-  ), directory AS (
+  )`;
+  const report=req.query.report;
+  const reports={
+   summary:`SELECT count(*) total,count(mid) registered,coalesce(sum(points),0) balance,
+    count(*) FILTER(WHERE last_checkin=(now() at time zone 'Asia/Taipei')::date) signed,
+    (SELECT count(distinct t.member_id) FROM nexus_sessions t JOIN scoped s ON s.mid=t.member_id WHERE t.created_at>=date_trunc('day',now() at time zone 'Asia/Taipei') at time zone 'Asia/Taipei') logins,
+    (SELECT count(*) FROM nexus_turnover_claims t JOIN scoped s ON s.mid=t.member_id WHERE t.period_kind='day' AND t.period_start=(now() at time zone 'Asia/Taipei')::date) daily,
+    (SELECT count(*) FROM nexus_turnover_claims t JOIN scoped s ON s.mid=t.member_id WHERE t.period_kind='week' AND t.period_start=date_trunc('week',now() at time zone 'Asia/Taipei')::date) weekly,
+    (SELECT sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta>0) issued,
+    (SELECT -sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta<0) spent,
+    (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id) draws,
+    (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE face_value>0) wins,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='claimed') pending,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='fulfilled') paid FROM scoped`,
+   lines:`SELECT office_name,agent_name,count(*) total,count(mid) registered,sum(points) balance FROM scoped GROUP BY office_id,agent_id,office_name,agent_name ORDER BY office_name,agent_name`,
+   check:`SELECT s.username,s.office_name,s.agent_name,l.created_at,l.delta,l.balance FROM scoped s JOIN nexus_ledger l ON l.member_id=s.mid WHERE l.event_key LIKE 'checkin:%' ORDER BY l.id DESC`,
+   draws:`SELECT s.username,s.office_name,s.agent_name,d.id,d.created_at,d.prize_name,d.face_value,d.cost,CASE WHEN d.status='pending' AND d.expires_at<=now() THEN 'expired' ELSE d.status END status FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid ORDER BY d.id DESC`,
+   history:`SELECT s.username,s.office_name,s.agent_name,d.id,l.actor,l.created_at,l.action,coalesce(l.after_data->>'reason',l.after_data->>'text') note FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid JOIN scarab_admin_audit l ON l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC`
+  };
+  if(report){
+   if(typeof report!=='string'||!Object.hasOwn(reports,report))return res.status(400).json({error:'報表格式錯誤'});
+   const rows=(await pool.query(scopeSql+' '+reports[report]+' LIMIT 51 OFFSET $'+(p.length+1),[...p,offset])).rows;
+   return res.set('Cache-Control','no-store').json({rows:rows.slice(0,50),more:rows.length>50});
+  }
+  const line=await pool.query(`${scopeSql}, directory AS (
     SELECT * FROM scoped ORDER BY office_id,agent_id,username,id LIMIT 25 OFFSET $${p.length+1}
   ), tasks AS (
     SELECT s.username,s.office_name,s.agent_name,t.id,t.period_kind,t.period_start,t.threshold,t.nc,t.observed_at
