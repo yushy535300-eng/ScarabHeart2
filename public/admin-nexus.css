@@ -1,0 +1,104 @@
+.nexus-admin{--nx-ink:#21372f;--nx-line:#dadfd8;--nx-dark:#214c3e;--nx-gold:#b58c4c;--nx-paper:#fffefa;color:var(--nx-ink)}
+.nexus-admin #mainContent{font-variant-numeric:tabular-nums}
+.nexus-admin #adminPages{gap:4px;border-bottom:1px solid var(--nx-line);padding-bottom:8px}
+.nexus-admin #adminPages button{border-color:transparent;border-radius:7px;font-size:14px}
+.nexus-admin #adminPages button[aria-current=page]{background:#233f34;color:white;border-color:#233f34}
+.nexus-admin :is(#content,#nexusWorkspace) h1{font-size:clamp(23px,2.4vw,32px);letter-spacing:-.04em;color:#20392e}
+.nexus-admin #content .page-heading .eyebrow{color:#896a3c;font-size:10px;letter-spacing:.19em}
+.nexus-admin #lineSearch label span,.nexus-admin #nexusWorkspace label{font-size:13px;font-weight:650;color:#43564b}
+.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) :is(.panel,.stat-card){border:1px solid var(--nx-line);border-radius:13px;background:#fffefa;box-shadow:0 2px 7px #25342908}
+.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) h2{font-size:18px;letter-spacing:.01em;color:#213a30}
+.nexus-admin #nexusClaimsBody .stat-card strong{color:var(--nx-dark);font-weight:750}
+.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) :is(td,th){font-size:14px;color:#33463d}
+.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) th{background:#f1f4ee;color:#415447}
+#nexusWorkspace{position:relative}
+#nexusWorkspace h1{padding-right:90px}
+.nexus-refresh{position:absolute;top:0;right:0}
+.nexus-refresh,.nexus-admin #refreshData,.prize-desk button,.prize-detail button{font:inherit;border:1px solid #ced9cf;background:white;color:#284537;border-radius:7px;padding:6px 12px;cursor:pointer}
+.prize-desk{margin-top:14px;background:#fffefa;border:1px solid var(--nx-line);border-top:3px solid #b49662;border-radius:14px;box-shadow:0 4px 18px #27392b09}
+.prize-bar,.prize-pages,.chips,.prize-dates,.case-actions,.case-editor{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prize-bar{padding:16px 20px 8px;justify-content:space-between}
+.chips{gap:3px;background:#eff2ec;border-radius:9px;padding:3px}
+.chips button{border:0;background:transparent;font-size:13px}
+.chips b{font-size:12px;margin-left:3px}
+.chips [aria-pressed=true]{background:#203d31;color:white}
+.prize-dates{font-size:12px;color:#506054}
+.prize-dates input{min-width:0;border:1px solid #d8ded4;padding:6px 7px;color:#344b3c;border-radius:6px;background:#fff}
+.prize-tally{font-size:13px;color:#566459;padding:5px 20px 13px;border-bottom:1px solid var(--nx-line)}
+.case-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(100px,.85fr) minmax(90px,.85fr) minmax(95px,1fr) auto;align-items:center;gap:12px;padding:11px 20px;border-bottom:1px solid #e5e9e2;min-height:63px;overflow-wrap:anywhere}
+.case-row:hover,.case-row:focus-within{background:#f7f8f2}
+.case-row small,.prize-detail small{display:block;color:#59695f;font-size:12px;margin-top:3px}
+.case-row .who{border:0;padding:0;background:none;font-weight:700;font-size:15px}
+.case-row .who:hover{text-decoration:underline}
+.prize-value strong{color:#263b2d;font-size:17px}
+.case-state{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;font-weight:700}
+.s-pending{background:#ece6f9;color:#67408a}.s-claimed{background:#fff0d7;color:#7a4b0e}.s-fulfilled{background:#dff1e5;color:#205e41}.s-cancelled{background:#fae5e0;color:#843527}.s-expired{background:#e8ebe8;color:#516056}
+.case-mark button{border-style:dashed;font-size:13px;max-width:100%;overflow-wrap:anywhere}
+.case-actions{justify-content:flex-end}
+.case-actions>button,.case-editor [data-act=save]{background:#244c3a;color:white;border-color:#244c3a}
+.case-actions details{position:relative}
+.case-actions summary{cursor:pointer;list-style:none;border:1px solid #ced9cf;border-radius:7px;padding:5px 10px;background:white}
+.case-actions summary::-webkit-details-marker{display:none}
+.case-actions details[open]>div{position:absolute;right:0;top:100%;min-width:128px;z-index:6;padding:4px;background:white;border:1px solid var(--nx-line);border-radius:9px;box-shadow:0 8px 20px #17261a24}
+.case-actions details button{width:100%;border:0;text-align:left}
+.case-actions [data-act=cancel]{color:#953d30}
+.case-editor{grid-column:1/-1;background:#eef3ec;padding:10px;border-radius:8px}
+.case-editor label{font-size:13px;font-weight:650;flex:1;min-width:130px}
+.case-editor input{display:block;margin-top:5px;width:100%;padding:8px;border-radius:5px;border:1px solid #abbaac}
+.prize-pages{justify-content:center}.prize-pages:has(button){padding:12px}
+.prize-desk button:disabled{opacity:.5;cursor:default}
+.queue-empty{padding:26px;text-align:center;color:#546758}
+.prize-detail{margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(440px,96vw);max-width:100vw;padding:26px;border:0;border-left:3px solid #b99559;color:#243f32;background:#fffefa;box-shadow:-12px 0 42px #172b3026}
+.prize-detail::backdrop{background:#18272260}.prize-detail form{float:right}.prize-detail h2{margin:14px 0 3px}.prize-detail>strong{font-size:29px}.prize-detail dl{display:grid;grid-template-columns:auto 1fr;gap:8px;margin:20px 0;border-block:1px solid #d6dfd4;padding:16px 0}.prize-detail dd{margin:0;overflow-wrap:anywhere}
+@media(max-width:800px){.prize-bar{padding:12px}.case-row{grid-template-columns:1fr auto;gap:7px 12px;padding:13px}.case-actions{grid-column:1/-1;justify-content:flex-start}.case-actions details[open]>div{right:auto;left:0}.prize-value,.case-mark{text-align:right}.case-row button,.case-actions summary,.case-editor button{min-height:40px}.prize-tally{padding-inline:12px}.prize-dates{max-width:100%}.prize-dates input{max-width:43%}}
+.nexus-admin #nexusWorkspace #nexusStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}
+.nexus-admin #nexusWorkspace #nexusStats>div{background:#edf2ec;border:1px solid #d5e0d5;border-radius:10px;padding:12px 14px}
+.nexus-admin #nexusWorkspace #nexusStats h2{margin:4px 0 0;font-size:24px}
+.nexus-admin #nexusWorkspace .policy-fold{margin-top:20px;border-top:1px solid #d7ded4;padding:14px 0 2px}
+.policy-fold summary{font-weight:700;cursor:pointer}
+.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings,#credit){display:grid;gap:12px}
+.nexus-admin #nexusWorkspace input:not([type=checkbox]),.nexus-admin #nexusWorkspace select,.nexus-admin #nexusWorkspace textarea{border:1px solid #bfcdbf;border-radius:7px;padding:8px;color:#263b2c;background:#fff}
+.nexus-admin #nexusWorkspace button{cursor:pointer;border-radius:7px}
+.nexus-admin #nexusWorkspace :is(button[type=submit],#saveProfile,[data-save]){justify-self:start;border:1px solid #284b3c;background:#284b3c;color:white;font-weight:650;padding:8px 14px}
+.nexus-admin #nexusWorkspace #status:empty{display:none}
+.nexus-admin #nexusWorkspace .pct-bar{height:5px;background:#e7eade}.nexus-admin #nexusWorkspace .pct-bar i{background:#aa8750}
+.nexus-admin #nexusClaimsBody .stats-grid{gap:10px}.nexus-admin #nexusClaimsBody .stat-card{background:linear-gradient(135deg,#fffefa,#f5f5ed);border-bottom:2px solid #c2a571}
+.prize-desk :focus-visible,.prize-detail :focus-visible{outline:2px solid #678b76;outline-offset:2px}
+@media(max-width:720px){
+.nexus-admin #nexusWorkspace .scroll table{width:100%;min-width:0}
+.nexus-admin #nexusWorkspace .scroll tr{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;padding:10px;border-bottom:1px solid #d4ded3}
+.nexus-admin #nexusWorkspace .scroll :is(thead,tbody){display:block}
+.nexus-admin #nexusWorkspace .scroll td{display:block;max-width:100%;overflow-wrap:anywhere;padding:2px;border:0;font-size:14px}
+.nexus-admin #nexusWorkspace .scroll td:first-child{font-weight:700}
+.nexus-admin #nexusWorkspace #nexusStats{grid-template-columns:1fr 1fr}
+.nexus-admin #nexusWorkspace section{padding:12px}
+.case-row button,.case-actions summary{min-height:44px}
+}
+@media(max-width:880px){
+.nexus-admin #nexusWorkspace section table{width:100%;min-width:0;table-layout:auto;display:block}
+.nexus-admin #nexusWorkspace section thead{display:none}
+.nexus-admin #nexusWorkspace section tbody{display:grid;gap:10px;min-width:0}
+.nexus-admin #nexusWorkspace section tbody tr{display:grid;grid-template-columns:1fr;gap:6px;min-width:0;background:#fafbf7;border:1px solid #d7dfd5;border-radius:10px;padding:12px}
+.nexus-admin #nexusWorkspace section tbody td{display:grid;grid-template-columns:minmax(65px,33%) minmax(0,1fr);align-items:center;gap:8px;min-width:0;width:100%;box-sizing:border-box;text-align:left;white-space:normal;border:none;padding:3px 0;overflow-wrap:anywhere}
+.nexus-admin #nexusWorkspace section td:before{content:attr(data-caption);color:#627064;font-size:12px;font-weight:600}
+.nexus-admin #nexusWorkspace section td>*{max-width:100%;min-width:0}
+.nexus-admin #nexusWorkspace section td input:not([type=checkbox]){min-width:0}
+.nexus-admin #nexusWorkspace section td:has(input):before{align-self:center}
+.nexus-admin #nexusWorkspace section td small,.nexus-admin #nexusWorkspace section td button:not(:first-child){grid-column:2}
+.nexus-admin #nexusWorkspace .scroll,.nexus-admin #nexusClaimsBody .table-wrap{overflow-x:visible!important}
+.nexus-admin #nexusClaimsBody .member-table{min-width:0!important}
+.nexus-admin #nexusClaimsBody .member-table td{white-space:normal!important;overflow-wrap:anywhere}
+.nexus-admin #mainContent,.nexus-admin #content,.nexus-admin #nexusWorkspace,.nexus-admin #nexusClaimsBody{min-width:0;max-width:100%}
+.nexus-admin #lineSearch{gap:10px!important}.nexus-admin #lineSearch label{min-width:min(100%,130px)!important}
+.nexus-admin #lineSearch select,.nexus-admin #lineSearch input{width:100%;min-width:0;font-size:16px}
+.prize-desk{background:transparent;border:0;box-shadow:none}
+.prize-bar,.prize-tally{background:#fffefa}.prize-bar{border-radius:12px 12px 0 0}
+.prize-tally{border-radius:0 0 12px 12px}.prize-list{display:grid;gap:10px;margin-top:12px}
+.case-row{border:1px solid #d3dcd0;border-radius:12px;background:#fffefa;padding:14px;grid-template-columns:minmax(0,1fr) minmax(85px,auto);gap:8px 14px}
+.case-row .who{font-size:16px;line-height:1.25;min-height:30px}.prize-value strong{font-size:19px}
+.case-actions{border-top:1px solid #e5eae1;padding-top:10px;display:flex;justify-content:space-between}
+.case-actions details{margin-left:auto}.case-actions details[open]>div{right:0;left:auto}
+.case-mark{min-width:0}.case-editor{align-items:stretch}.case-editor label{flex-basis:100%}
+.prize-dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:100%}.prize-dates input{width:100%;max-width:none;box-sizing:border-box;font-size:14px}
+.chips{max-width:100%;flex-wrap:wrap}.chips button{min-height:40px}
+}
