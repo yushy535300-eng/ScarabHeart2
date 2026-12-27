@@ -249,7 +249,8 @@
       }
     }
 
-    const cached = loadBoardCache(game);
+    const liveOnly = ['tiger-princess','hades','wuxia-caishen','son-go-ku','new-vampire-hunter','new-jinlian'].includes(game);
+    const cached = liveOnly ? null : loadBoardCache(game);
     if (cached && usableRows(cached) > 0) return topTenBoard(cached);
     if (emptyResult) return topTenBoard(emptyResult);
     throw lastError || new Error('此遊戲推薦資料尚未同步');
