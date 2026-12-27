@@ -22,6 +22,13 @@
     return Number.isFinite(n) ? n : 0;
   }
 
+  var strictCatalog = smallCatalogGames.has(gameCode);
+  function stat(v) {
+    if (!strictCatalog) return num(v);
+    if (typeof v !== 'number' && !(typeof v === 'string' && v.trim())) return null;
+    return Number.isFinite(Number(v)) && Number(v) >= 0 ? Number(v) : null;
+  }
+
   function normalizeTable(t) {
     if (!t || t.roomId == null) return null;
     var machineNumber = t.number != null ? t.number :
@@ -30,10 +37,10 @@
       (t.tableNumber != null ? t.tableNumber : t.roomNumber)));
     if (machineNumber == null) return null;
     var today = t.today && typeof t.today === 'object' ? t.today : {};
-    var todayWin = num(today.win != null ? today.win : (t.todayWin != null ? t.todayWin : t.winToday));
-    var todayBet = num(today.bet != null ? today.bet : (t.todayBet != null ? t.todayBet : t.betToday));
-    var win = num(t.win);
-    var bet = num(t.bet);
+    var todayWin = stat(today.win != null ? today.win : (t.todayWin != null ? t.todayWin : t.winToday));
+    var todayBet = stat(today.bet != null ? today.bet : (t.todayBet != null ? t.todayBet : t.betToday));
+    var win = stat(t.win);
+    var bet = stat(t.bet);
     var status = String(t.status || '');
     return {
       roomId: String(t.roomId),
@@ -101,6 +108,11 @@
     array.forEach(function (item) {
       var row = normalizeTable(item);
       if (!row || !/^\d+$/.test(row.machineNum)) return;
+      if (strictCatalog) {
+        if (!row.roomId.trim() || row.isLocked || item.available === false ||
+            /full|busy|occupied|playing|closed|unavailable|offline/i.test(row.status)) return;
+        if (!(row.todayBet > 0 && row.todayWin != null) && !(row.bet > 0 && row.win != null)) return;
+      }
       if (seen[row.machineNum]) return;
       seen[row.machineNum] = true;
       rows.push(row);
@@ -220,6 +232,21 @@
         } catch (_) {}
       }
     } catch (_) {}
+  }
+
+  // Some games parse the lobby internally before the service state is observable.
+  if (strictCatalog) {
+    var parseJSON = JSON.parse;
+    JSON.parse = function (input, reviver) {
+      var result = parseJSON.apply(this, arguments);
+      if (!sent && typeof input === 'string' && input.includes('"tables"') && input.includes('"roomId"')) {
+        try {
+          var list = findKnownTables(result);
+          if (list) publish(list, 'atg-lobby-json');
+        } catch (_) {}
+      }
+      return result;
+    };
   }
 
   function observeMessage(event) {
