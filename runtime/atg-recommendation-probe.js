@@ -14,6 +14,12 @@
   var smallCatalogGames = new Set(['wuxia-caishen', 'son-go-ku', 'new-jinlian']);
   var minRows = smallCatalogGames.has(gameCode) ? 1 : 10;
   var sent = false;
+  var stage = 0;
+  function progress(n) {
+    if (!strictCatalog || sent || n <= stage) return;
+    stage = n;
+    try { parent.postMessage({__scarabRecommendationProbe:true,gameCode:gameCode,stage:n}, location.origin); } catch (_) {}
+  }
   var startedAt = Date.now();
   var NativeWebSocket = window.WebSocket;
 
@@ -23,6 +29,7 @@
   }
 
   var strictCatalog = smallCatalogGames.has(gameCode);
+  progress(1);
   function stat(v) {
     if (!strictCatalog) return num(v);
     if (typeof v !== 'number' && !(typeof v === 'string' && v.trim())) return null;
@@ -71,6 +78,7 @@
       if (seen) {
         try { if (seen.has(value)) return; seen.add(value); } catch (_) {}
       }
+      if (strictCatalog && value instanceof Map) value = Array.from(value.values());
       if (Array.isArray(value)) {
         var valid = 0;
         for (var i = 0; i < value.length && i < 2000; i++) {
@@ -109,6 +117,7 @@
       var row = normalizeTable(item);
       if (!row || !/^\d+$/.test(row.machineNum)) return;
       if (strictCatalog) {
+        progress(3);
         if (!row.roomId.trim() || row.isLocked || item.available === false ||
             /full|busy|occupied|playing|closed|unavailable|offline/i.test(row.status)) return;
         if (!(row.todayBet > 0 && row.todayWin != null) && !(row.bet > 0 && row.win != null)) return;
@@ -136,7 +145,13 @@
     // ATG initial handshakes expose the catalogue directly at platform.tables.
     // Check common event envelopes before running the recursive fallback.
     var candidates = [];
-    function add(value) { if (Array.isArray(value)) candidates.push(value); }
+    function add(value) {
+      if (Array.isArray(value)) candidates.push(value);
+      else if (strictCatalog && value && typeof value === 'object') {
+        var rows = value instanceof Map ? Array.from(value.values()) : Object.values(value);
+        if (rows.length) candidates.push(rows);
+      }
+    }
     function inspect(node) {
       if (!node || typeof node !== 'object') return;
       add(node.tables);
@@ -250,6 +265,7 @@
   }
 
   function observeMessage(event) {
+    progress(2);
     try {
       if (event && (event.data instanceof ArrayBuffer || (event.data && typeof event.data.arrayBuffer === 'function'))) {
         inspectBinary(event.data);
@@ -321,6 +337,10 @@
       (typeof services === 'object' ? Object.keys(services).map(function (key) { return services[key]; }) : []);
     list.forEach(function (service) {
       try {
+        if (strictCatalog && service) {
+          var catalogue = findKnownTables(service);
+          if (catalogue) publish(catalogue, 'atg-service-tables');
+        }
         hookEmitter(service, 'atg-service');
         var client = service && service._client;
         hookEmitter(client, 'atg-socketio-client');
