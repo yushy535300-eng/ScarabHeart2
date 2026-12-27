@@ -885,7 +885,7 @@
     return out;
   }
 
-  async function probeAtgTables(gameCode) {
+  async function probeAtgTables(gameCode, onStage) {
     stopRecommendationProbe();
     const serial = ++recommendationProbeSerial;
     const controller = new AbortController();
@@ -905,6 +905,10 @@
       frame.setAttribute('aria-hidden','true');
       frame.tabIndex = -1;
       frame.style.cssText = 'position:fixed!important;left:-10000px!important;top:-10000px!important;width:16px!important;height:16px!important;opacity:0!important;pointer-events:none!important;border:0!important;';
+      if (onStage) {
+        frame.style.cssText = 'position:fixed!important;inset:0 auto auto 0!important;width:min(390px,100vw)!important;height:min(844px,100vh)!important;opacity:0!important;pointer-events:none!important;border:0!important;';
+        frame.setAttribute('inert','');
+      }
       const cleanup = () => {
         try { clearTimeout(timer); } catch (_) {}
         try { window.removeEventListener('message', listener); } catch (_) {}
@@ -915,6 +919,9 @@
         if (event.source !== frame.contentWindow) return;
         const data = event.data;
         if (!data || data.__scarabRecommendationProbe !== true || String(data.gameCode || '') !== gameCode) return;
+        if (onStage && event.origin === location.origin && [1,2,3].includes(data.stage)) {
+          onStage(data.stage); return;
+        }
         if (data.ok && Array.isArray(data.tables) && data.tables.length >= (LIVE_TABLE_GAMES.has(gameCode) ? 1 : 10)) {
           cleanup(); resolve(data.tables);
         } else if (data.ok === false) {
@@ -1017,7 +1024,15 @@
         });
     }
 
-    const probePromise = probeAtgTables(game)
+    const stages = ['正在連接 ATG 大廳','已載入遊戲，等待連線','已收到連線訊息，等待機台清單','已收到機台資料，等待可用機台與完整統計'];
+    let stage = 0;
+    const onStage = ['new-jinlian','son-go-ku','wuxia-caishen'].includes(game) ? n => {
+      if (serial !== boardLoadSerial || renderedFresh || instant || !session || session.game !== game) return;
+      stage = n;
+      box.textContent = stages[n] + '…';
+    } : null;
+    if (onStage) onStage(0);
+    const probePromise = probeAtgTables(game, onStage)
       .then(tables => {
         if (!session || session.game !== game || serial !== boardLoadSerial) return null;
         if(session.feedKey && ['golden-seth','egyptian-mythology'].includes(game)){
@@ -1049,6 +1064,10 @@
         } else {
           boards = emptyBoards();
           $('updTime').textContent = '讀取失敗';
+          if (onStage) {
+            box.textContent = ['未完成 ATG 大廳或遊戲載入','遊戲已載入，未收到連線訊息','已連線，未讀到機台清單','未找到統計完整的可用機台'][stage] + '，請按「刷新」重試。';
+            return;
+          }
           box.innerHTML = '<div style="color:#ff9a82;font-size:12px;padding:16px">目前無法取得真實機台資料，請按「刷新」重試。</div>';
         }
       }
