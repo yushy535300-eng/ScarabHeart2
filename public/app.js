@@ -961,6 +961,8 @@
     }
 
     let renderedFresh = false;
+    let resolveFirstFresh;
+    const firstFresh = new Promise(resolve => { resolveFirstFresh = resolve; });
 
     const showFresh = (value, source) => {
       if (!session || session.game !== game || serial !== boardLoadSerial) return false;
@@ -974,6 +976,12 @@
       $('updTime').textContent = (normalized.simulated ? '模擬指標｜房況 ' : '更新 ') + formatTime(normalized.updatedAt);
       renderBoard();
       renderedFresh = true;
+      // Return control to the UI as soon as one usable source is rendered.
+      // The slower ATG probe remains active and can still replace API rows.
+      if (resolveFirstFresh) {
+        resolveFirstFresh(true);
+        resolveFirstFresh = null;
+      }
       return true;
     };
 
@@ -1030,20 +1038,25 @@
         return null;
       });
 
-    const [apiResult, probeResult] = await Promise.all([apiPromise, probePromise]);
-    if (!session || session.game !== game || serial !== boardLoadSerial) return;
+    const completion = Promise.all([apiPromise, probePromise]).then(([apiResult, probeResult]) => {
+      if (!session || session.game !== game || serial !== boardLoadSerial) return;
 
-    if (!renderedFresh && !apiResult && !probeResult) {
-      if (instant && usableBoardCount(instant) > 0) {
-        boards = instant;
-        $('updTime').textContent = instant.simulated ? '模擬指標｜房況待確認' : '暫用最近真實資料';
-        renderBoard();
-      } else {
-        boards = emptyBoards();
-        $('updTime').textContent = '讀取失敗';
-        box.innerHTML = '<div style="color:#ff9a82;font-size:12px;padding:16px">目前無法取得真實機台資料，請按「刷新」重試。</div>';
+      if (!renderedFresh && !apiResult && !probeResult) {
+        if (instant && usableBoardCount(instant) > 0) {
+          boards = instant;
+          $('updTime').textContent = instant.simulated ? '模擬指標｜房況待確認' : '暫用最近真實資料';
+          renderBoard();
+        } else {
+          boards = emptyBoards();
+          $('updTime').textContent = '讀取失敗';
+          box.innerHTML = '<div style="color:#ff9a82;font-size:12px;padding:16px">目前無法取得真實機台資料，請按「刷新」重試。</div>';
+        }
       }
-    }
+    });
+
+    // Finish initial load/refresh on the first fresh result, not after both
+    // independent sources settle. The background source still updates boards.
+    await Promise.race([firstFresh, completion.then(() => false)]);
   }
 
   function formatTime(value) {
