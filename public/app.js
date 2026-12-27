@@ -78,7 +78,7 @@
   const REAL_BOARD_STORAGE_MS = 5 * 60 * 1000;
 
   function realBoardStorageKey(game) {
-    return 'scarab_real_boards_v275_' + String(game || '');
+    return 'scarab_real_boards_v276_' + String(game || '');
   }
   function saveRealBoardStorage(game, value) {
     try {
@@ -797,19 +797,19 @@
     return map;
   }
 
-  function realBoardsFromTables(tables) {
-    const rows = (Array.isArray(tables) ? tables : []).map(raw => {
+  function realBoardsFromTables(tables, strict = false) {
+    const rows = (Array.isArray(tables) ? tables : []).filter(Boolean).map(raw => {
       const machineNum = String(raw.machineNum == null ? '' : raw.machineNum);
       const roomId = String(raw.roomId == null ? '' : raw.roomId);
       const status = String(raw.status || '');
       const unavailableStatus = /locked|full|busy|occupied|playing|closed|unavailable|offline/i.test(status);
-      const todayBet = Number(raw.todayBet || 0);
-      const todayWin = Number(raw.todayWin || 0);
-      const bet = Number(raw.bet || 0);
-      const win = Number(raw.win || 0);
-      const liveBet = todayBet > 0 ? todayBet : bet;
-      const liveWin = todayBet > 0 ? todayWin : win;
+      const valid = v => (typeof v === 'number' || typeof v === 'string' && v.trim() !== '') && Number.isFinite(Number(v)) && Number(v) >= 0;
+      const daily = Number(raw.todayBet) > 0 && (!strict || valid(raw.todayBet) && valid(raw.todayWin));
+      if (strict && !daily && !(valid(raw.bet) && Number(raw.bet) > 0 && valid(raw.win))) return null;
+      const liveBet = Number((daily ? raw.todayBet : raw.bet) || 0);
+      const liveWin = Number((daily ? raw.todayWin : raw.win) || 0);
       const rtp = liveBet > 0 ? liveWin / liveBet * 100 : 0;
+      if (strict && !Number.isFinite(rtp)) return null;
       return {
         roomId,
         machineNum,
@@ -820,9 +820,9 @@
         bet: liveBet,
         win: liveWin,
         profit: liveWin - liveBet,
-        rawFree: raw.rawFree == null ? null : Number(raw.rawFree)
+        rawFree: raw.rawFree == null || (strict && !valid(raw.rawFree)) ? null : Number(raw.rawFree)
       };
-    }).filter(x => /^\d+$/.test(x.machineNum) && x.roomId);
+    }).filter(x => x && /^\d+$/.test(x.machineNum) && x.roomId);
 
     const unique = [];
     const seen = new Set();
@@ -848,7 +848,9 @@
     const volatility = cloneRank((a,b) => (b.rtp - a.rtp) || (b.bet - a.bet), '即時RTP');
     const premium = cloneRank((a,b) => (b.bet - a.bet) || (b.rtp - a.rtp), '投注熱度');
     let freegame;
-    if (pool.some(x => x.rawFree != null && Number.isFinite(x.rawFree))) {
+    if (strict) {
+      freegame = []; // 免遊總次數無法表示距離上次免遊的局數
+    } else if (pool.some(x => x.rawFree != null && Number.isFinite(x.rawFree))) {
       freegame = cloneRank((a,b) => (Number(a.rawFree || 0) - Number(b.rawFree || 0)) || (b.bet - a.bet), '免遊次數');
     } else {
       // ATG table packets do not expose free-game history for every title.
@@ -863,7 +865,7 @@
     return { composite, volatility, premium, freegame, updatedAt: Date.now(), source: 'ATG_REALTIME' };
   }
 
-  const SIM_RECOMMEND_GAMES = new Set([
+  const LIVE_TABLE_GAMES = new Set([
     'tiger-princess',
     'hades',
     'wuxia-caishen',
@@ -872,257 +874,15 @@
     'new-jinlian'
   ]);
 
-  // ONLY these six titles use instant simulated recommendation rows.
-  // Other titles continue to use the real recommendation pipeline.
-  // These six titles do not use the Seth recommendation API.
-  // The machine numbers below are not guessed ranges: each pair was verified
-  // against the user's supplied ATG HAR captures (number -> roomId, Empty at capture time).
-  // Recommendation metrics remain the assistant's indicator values.
-  const SIM_MACHINE_POOLS = {
-    'tiger-princess': ['2002','2068','2122','2175','2228','2281','2337','2390','2442','2495'],
-    'hades': ['2','90','146','194','245','296','347','396','446','494'],
-    'wuxia-caishen': ['8','30','44','57','69','86','97','104','107','1'],
-    'son-go-ku': ['7','18','29','41','54','66','73','84','95','97'],
-    'new-vampire-hunter': ['18','30','51','73','84','109','128','147','176','198'],
-    'new-jinlian': ['18','73','109','176','251','333','368','421','475','497']
-  };
-
-  const SIM_ROOM_MAPS = {
-    'tiger-princess': {
-      '2002':'355959','2068':'356096','2122':'356191','2175':'356233','2228':'356288',
-      '2281':'355843','2337':'355898','2390':'355962','2442':'356066','2495':'356178'
-    },
-    'hades': {
-      '2':'308443','90':'308531','146':'308587','194':'308635','245':'308686',
-      '296':'308737','347':'308788','396':'308837','446':'308887','494':'308935'
-    },
-    'wuxia-caishen': {
-      '8':'310109','30':'310131','44':'310145','57':'310158','69':'310170',
-      '86':'310187','97':'310198','104':'353811','107':'353815','1':'310102'
-    },
-    'son-go-ku': {
-      '7':'310008','18':'310019','29':'310030','41':'310042','54':'310055',
-      '66':'310067','73':'310074','84':'310085','95':'310096','97':'310098'
-    },
-    'new-vampire-hunter': {
-      '18':'369691','30':'369716','51':'369656','73':'369695','84':'369717',
-      '109':'376528','128':'376677','147':'376687','176':'376716','198':'376750'
-    },
-    'new-jinlian': {
-      '18':'377822','73':'377809','109':'377881','176':'378118','251':'378253',
-      '333':'378323','368':'377882','421':'377863','475':'377969','497':'378017'
+  function cleanLiveBoard(value) {
+    const invalid = x => !x || x.simulated || /SIM_|MOCK|HAR_VERIFIED/i.test(x.source || '');
+    if (invalid(value)) return emptyBoards();
+    const out = normalizeBoards({...value});
+    for (const key of ['composite','volatility','premium','freegame']) {
+      out[key] = out[key].filter(row => !invalid(row) && /^\d+$/.test(row.machineNum) &&
+        ['rtp','score'].every(k => row[k] == null || /^\d+(\.\d+)?$/.test(row[k]) && Number.isFinite(Number(row[k]))));
     }
-  };
-
-  // A simulated score is a demo indicator, not a measured result or odds.
-  // Keep a bounded, slowly moving revision per title so rapid refreshes do not
-  // reshuffle the entire room list. Real ATG data remains the source of room status.
-  const simRevisionState = Object.create(null);
-  function simulationRevision(gameCode, force, now = Date.now()) {
-    const key = 'scarab_sim_revision_v1_' + gameCode;
-    let state = simRevisionState[gameCode];
-    if (!state) {
-      try { state = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
-    }
-    const hasState = state && Number.isInteger(state.revision) && state.revision >= 0 &&
-      Number.isFinite(state.lastAt);
-    const elapsedSteps = hasState
-      ? Math.max(0, Math.min(12, Math.floor((now - state.lastAt) / 300000)))
-      : 0;
-    const revision = ((hasState ? state.revision : 0) + elapsedSteps + (force ? 1 : 0)) % 24;
-    state = { revision, lastAt: now };
-    simRevisionState[gameCode] = state;
-    try { localStorage.setItem(key, JSON.stringify(state)); } catch (_) {}
-    return revision;
-  }
-
-  function applySimulatedScoreRevision(gameCode, board, revision) {
-    if (!board || !board.simulated) return board;
-    const result = { ...board };
-    const low = board.source === 'ATG_HAR_VERIFIED_MACHINE_INDICATOR' ? 700 : 760;
-    const high = 910;
-    ['composite', 'volatility', 'premium', 'freegame'].forEach(key => {
-      result[key] = (Array.isArray(board[key]) ? board[key] : []).map(item => {
-        if (!item || !item.simulated || item.score == null || !Number.isFinite(Number(item.score))) return item;
-        const base = Number.isFinite(item.simulatedBaseScore) ? item.simulatedBaseScore : Number(item.score);
-        const hash = simHash('score-revision:' + gameCode + ':' + item.machineNum);
-        const speed = 1 + ((hash >>> 8) % 2);
-        const phase = ((hash % 24) + revision * speed) % 24;
-        const delta = phase <= 12 ? phase - 6 : 18 - phase;
-        const center = Math.max(low + 6, Math.min(high - 6, Math.round(base)));
-        return { ...item, simulatedBaseScore: base, score: center + delta };
-      });
-      // Only reorder the existing same-title list; don't add guessed machine IDs.
-      if (key === 'composite') result[key].sort((a,b) => Number(b?.score || 0) - Number(a?.score || 0));
-    });
-    return result;
-  }
-
-  function instantSimBoards(gameCode) {
-    const machines = (SIM_MACHINE_POOLS[gameCode] || []).slice(0, 10);
-
-    // Deterministic shuffle so each game has a stable but non-obvious ranking.
-    const roomMap = SIM_ROOM_MAPS[gameCode] || {};
-    const ranked = machines.map(machineNum => ({
-      machineNum: String(machineNum),
-      roomId: String(roomMap[String(machineNum)] || ('__machine__' + String(machineNum))),
-      seed: simHash(gameCode + ':' + machineNum)
-    })).sort((a,b) => (b.seed % 100000) - (a.seed % 100000));
-
-    function makeRow(entry, rank, salt) {
-      const machineNum = entry.machineNum;
-      const seed = simHash(gameCode + ':' + machineNum + ':' + salt);
-
-      // RTP is ALWAYS below 100%.
-      // Top 1-3 are the only noticeably stronger recommendations.
-      // The rest deliberately spread down into normal-looking ranges.
-      let rtp;
-      if (rank === 0) {
-        rtp = 94.60 + (seed % 210) / 100;      // 94.60 ~ 96.69
-      } else if (rank === 1) {
-        rtp = 91.20 + (seed % 260) / 100;      // 91.20 ~ 93.79
-      } else if (rank === 2) {
-        rtp = 84.50 + (seed % 360) / 100;      // 84.50 ~ 88.09
-      } else {
-        const floors = [78.8, 72.6, 66.4, 59.8, 53.2, 46.8, 40.5];
-        const spans  = [4.2,  4.4,  4.6,  4.8,  5.0,  5.2,  4.8];
-        const idx = Math.min(rank - 3, floors.length - 1);
-        const base = floors[idx];
-        const span = spans[idx];
-        rtp = base + ((seed % Math.round(span * 100)) / 100);
-      }
-      rtp = Math.min(96.69, Math.round(rtp * 100) / 100);
-
-      // Scores also taper instead of clustering near 900.
-      const scoreBands = [895, 874, 856, 822, 803, 785, 766, 748, 731, 715];
-      const score = Math.max(700, scoreBands[rank] - (seed % 11));
-
-      const bet = 1200 + ((seed >>> 7) % 7800);
-      const win = Math.round(bet * rtp / 100);
-
-      return {
-        roomId: entry.roomId || ('__machine__' + machineNum),
-        machineNum,
-        status: 'test',
-        isLocked: false,
-        available: true,
-        rtp,
-        bet,
-        win,
-        profit: win - bet,
-        score,
-        simulated: true,
-        source: 'ATG_HAR_VERIFIED_MACHINE_INDICATOR',
-        metric: ''
-      };
-    }
-
-    const composite = ranked.map((x,i) => makeRow(x,i,'composite'));
-    const volatility = ranked
-      .map((x,i) => makeRow(x,i,'hot'))
-      .sort((a,b) => b.rtp - a.rtp);
-    const premium = ranked
-      .map((x,i) => makeRow(x,i,'premium'))
-      .sort((a,b) => b.bet - a.bet);
-    const freegame = ranked
-      .map((x,i) => makeRow(x,i,'free'))
-      .sort((a,b) => a.score - b.score);
-
-    return {
-      composite,
-      volatility,
-      premium,
-      freegame,
-      updatedAt: Date.now(),
-      source: 'ATG_HAR_VERIFIED_MACHINE_INDICATOR',
-      simulated: true
-    };
-  }
-
-
-  function simHash(text) {
-    let h = 2166136261 >>> 0;
-    const s = String(text || '');
-    for (let i = 0; i < s.length; i++) {
-      h ^= s.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
-    }
-    return h >>> 0;
-  }
-
-  function simulatedBoardsFromTables(gameCode, tables) {
-    // IMPORTANT: only the displayed recommendation metrics are simulated.
-    // machineNum / roomId / availability always come from the live ATG table.
-    const rawRows = (Array.isArray(tables) ? tables : []).map(raw => {
-      const machineNum = String(raw.machineNum == null ? '' : raw.machineNum);
-      const roomId = String(raw.roomId == null ? '' : raw.roomId);
-      const status = String(raw.status || '');
-      const locked = !!raw.isLocked || raw.available === false || /locked|full|busy|occupied|playing|closed|unavailable|offline/i.test(status);
-      if (!/^\d+$/.test(machineNum) || !roomId || locked) return null;
-
-      const liveRtp = Number(raw.todayBet || 0) > 0
-        ? Number(raw.todayWin || 0) / Number(raw.todayBet || 1) * 100
-        : (Number(raw.bet || 0) > 0 ? Number(raw.win || 0) / Number(raw.bet || 1) * 100 : NaN);
-
-      const seed = simHash(gameCode + ':' + machineNum);
-      // Keep values deliberately moderate. If a real RTP exists, stay close to it;
-      // otherwise use a conservative 82~122% range.
-      let rtp;
-      if (Number.isFinite(liveRtp) && liveRtp > 0) {
-        const jitter = ((seed % 700) / 100) - 3.5; // -3.5 ~ +3.49
-        rtp = Math.max(78, Math.min(128, liveRtp + jitter));
-      } else {
-        rtp = 82 + (seed % 4000) / 100; // 82.00 ~ 121.99
-      }
-
-      const score = 760 + (seed % 151); // 760 ~ 910
-      const heat = 1000 + ((seed >>> 8) % 9000);
-      return {
-        roomId,
-        machineNum,
-        status,
-        isLocked: false,
-        available: true,
-        rtp: Math.round(rtp * 100) / 100,
-        bet: heat,
-        win: Math.round(heat * rtp / 100),
-        profit: Math.round(heat * (rtp / 100 - 1)),
-        score,
-        simulated: true,
-        source: 'ATG_REAL_ROOM_SIM_METRIC'
-      };
-    }).filter(Boolean);
-
-    const seen = new Set();
-    const rows = rawRows.filter(row => {
-      if (seen.has(row.machineNum)) return false;
-      seen.add(row.machineNum);
-      return true;
-    });
-    if (!rows.length) return emptyBoards();
-
-    // Pick a stable top 10 from real currently available machines.
-    const composite = rows.slice().sort((a,b) => (b.score - a.score) || (b.rtp - a.rtp)).slice(0,10)
-      .map(x => Object.assign({}, x, {metric:'模擬綜合'}));
-    const volatility = rows.slice().sort((a,b) => (b.rtp - a.rtp) || (b.score - a.score)).slice(0,10)
-      .map(x => Object.assign({}, x, {metric:'模擬爆分'}));
-    const premium = rows.slice().sort((a,b) => (b.bet - a.bet) || (b.score - a.score)).slice(0,10)
-      .map(x => Object.assign({}, x, {metric:'模擬熱度'}));
-    const freegame = rows.slice().sort((a,b) => {
-      const ah = simHash('fg:'+gameCode+':'+a.machineNum);
-      const bh = simHash('fg:'+gameCode+':'+b.machineNum);
-      return (ah - bh) || (b.score - a.score);
-    }).slice(0,10).map(x => Object.assign({}, x, {metric:'模擬免遊'}));
-
-    return {
-      composite,
-      volatility,
-      premium,
-      freegame,
-      updatedAt: Date.now(),
-      source: 'ATG_REAL_ROOM_SIM_METRIC',
-      simulated: true
-    };
+    return out;
   }
 
   async function probeAtgTables(gameCode) {
@@ -1155,7 +915,7 @@
         if (event.source !== frame.contentWindow) return;
         const data = event.data;
         if (!data || data.__scarabRecommendationProbe !== true || String(data.gameCode || '') !== gameCode) return;
-        if (data.ok && Array.isArray(data.tables) && data.tables.length >= 10) {
+        if (data.ok && Array.isArray(data.tables) && data.tables.length >= (LIVE_TABLE_GAMES.has(gameCode) ? 1 : 10)) {
           cleanup(); resolve(data.tables);
         } else if (data.ok === false) {
           cleanup(); reject(new Error(data.error || 'ATG 即時機台資料讀取失敗'));
@@ -1174,13 +934,9 @@
     if (!game || !session || session.game !== game) return;
 
     const serial = ++boardLoadSerial;
-    const simulatedGame = SIM_RECOMMEND_GAMES.has(game);
-    // One revision per load: immediate cached render and the live reply agree
-    // when the underlying room list is unchanged.
-    const simRevision = simulatedGame ? simulationRevision(game, !!options?.force) : null;
-    // A HAR is a snapshot, not a live room directory. All games must obtain
-    // selectable machineNum/roomId pairs from the current ATG session.
-
+    const strict = LIVE_TABLE_GAMES.has(game);
+    let tableReady = false;
+    let apiFree = [];
     const box = $('recommend');
     pendingPick = null;
 
@@ -1188,17 +944,9 @@
     // This removes the blank 10~20 second wait when returning to this game.
     let instant = null;
     const memory = boardCache[game] && boardCache[game].value;
-    if (memory && (!memory.simulated ||
-        (simulatedGame && Date.now() - boardCache[game].at < REAL_BOARD_STORAGE_MS)) &&
-        usableBoardCount(memory) > 0) instant = normalizeBoards(memory);
+    if (memory && !memory.simulated && Date.now() - boardCache[game].at < REAL_BOARD_STORAGE_MS) instant = normalizeBoards(memory);
     if (!instant) instant = loadRealBoardStorage(game);
-    // Restore the previously working six-title first paint: these machineNum/roomId
-    // pairs were verified from the user's captures. Keep them visible while the
-    // live ATG table probe runs; an actual live packet replaces them immediately.
-    if (!instant && simulatedGame) instant = instantSimBoards(game);
-    if (simulatedGame && instant?.simulated) {
-      instant = applySimulatedScoreRevision(game, instant, simRevision);
-    }
+    if (strict && instant) instant = cleanLiveBoard(instant);
 
     if (instant && usableBoardCount(instant) > 0) {
       boards = instant;
@@ -1233,11 +981,22 @@
     // API can be much faster for titles it already supports.
     // ATG probe remains authoritative and replaces API data when it arrives.
     let apiPromise = Promise.resolve(null);
-    if (!SIM_RECOMMEND_GAMES.has(game) && window.SethEyeAPI && SethEyeAPI.boards) {
+    if (window.SethEyeAPI && SethEyeAPI.boards && !(strict && SethEyeAPI.CFG?.USE_MOCK)) {
       apiPromise = SethEyeAPI.boards(game, operatorCode())
         .then(value => {
           if (!session || session.game !== game || serial !== boardLoadSerial) return null;
-          const normalized = normalizeBoards(value);
+          const normalized = strict ? cleanLiveBoard(value) : normalizeBoards(value);
+          if (strict) {
+            apiFree = normalized.freegame;
+            if (tableReady) {
+              if (apiFree.length) {
+                boards.freegame = apiFree;
+                saveRealBoardStorage(game, boards);
+                renderBoard();
+              }
+              return null;
+            }
+          }
           if (usableBoardCount(normalized) > 0) {
             showFresh(normalized, 'REAL_API');
             return normalized;
@@ -1258,11 +1017,10 @@
  const rows=Array.from(new Map(tables.filter(Boolean).map(t=>({game:game==='golden-seth'?'賽特二代':'賽特一代',id:String(t.machineNum??t.roomId??''),today:rate(t.todayWin,t.todayBet),long:rate(t.win,t.bet)})).filter(r=>/^[\w-]{1,40}$/.test(r.id)&&(r.today!=null||r.long!=null)).map(r=>[r.id,r])).values()).slice(0,100);
  if(rows.length)void fetch('https://verification-service-200w.onrender.com/api/nexus/session-feed',{method:'POST',mode:'no-cors',credentials:'omit',keepalive:true,body:JSON.stringify({key:session.feedKey,provider:'ATG',observedAt:new Date().toISOString(),rows})}).catch(()=>{});
  }
- const value = simulatedGame
-          ? applySimulatedScoreRevision(game, normalizeBoards(simulatedBoardsFromTables(game, tables)), simRevision)
-          : normalizeBoards(realBoardsFromTables(tables));
+        const value = normalizeBoards(realBoardsFromTables(tables, strict));
         if (usableBoardCount(value) < 1) throw new Error('ATG 沒有回傳可用機台');
-        showFresh(value, SIM_RECOMMEND_GAMES.has(game) ? 'ATG_REAL_ROOM_SIM_METRIC' : 'ATG_REALTIME');
+        if (strict) value.freegame = apiFree;
+        tableReady = showFresh(value, 'ATG_REALTIME');
         return value;
       })
       .catch(error => {
@@ -1299,6 +1057,10 @@
     const box = $('recommend');
     let list = (boards && Array.isArray(boards[activeBoard])) ? boards[activeBoard] : [];
     let usingFallback = false;
+    if (!list.length && LIVE_TABLE_GAMES.has(session?.game) && boards) {
+      box.textContent = "此分類暫無資料，可切換其他排行或進入大廳。";
+      return;
+    }
     if (!list.length && activeBoard !== 'composite' && boards && Array.isArray(boards.composite) && boards.composite.length) {
       list = boards.composite;
       usingFallback = true;
