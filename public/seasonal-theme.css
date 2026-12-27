@@ -1,0 +1,20 @@
+html[data-seasonal]{--season-a:#d8b869;--season-b:#286f55}
+html[data-seasonal=christmas]{--season-a:#efb86f;--season-b:#16805c;--season-c:#b32b43}
+html[data-seasonal=new-year]{--season-a:#f4d581;--season-b:#7557bf;--season-c:#315a99}
+html[data-seasonal=lunar-new-year]{--season-a:#ffd275;--season-b:#b91e35;--season-c:#e35d35}
+html[data-seasonal=lantern]{--season-a:#ffca59;--season-b:#ad2845;--season-c:#ed7b34}
+html[data-seasonal=valentine]{--season-a:#ffb9d5;--season-b:#b83a75;--season-c:#8655a0}
+html[data-seasonal=dragon-boat]{--season-a:#e5d58e;--season-b:#278b63;--season-c:#267b83}
+html[data-seasonal=mid-autumn]{--season-a:#f9dfa0;--season-b:#334f9d;--season-c:#9065b4}
+html[data-seasonal=halloween]{--season-a:#ffb055;--season-b:#8b4aba;--season-c:#d96820}
+html[data-seasonal=national-day]{--season-a:#e7f3ff;--season-b:#2d71c6;--season-c:#cc374c}
+html[data-seasonal][data-seasonal-bg] #seasonal-ambient{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8;background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--season-b) 18%,transparent),transparent 45%),radial-gradient(ellipse at 100% 100%,color-mix(in srgb,var(--season-c) 15%,transparent),transparent 38%)}
+#seasonal-ambient span{position:absolute;top:-40px;color:var(--season-a);font-size:var(--size);opacity:.65;animation:seasonal-drift var(--duration) linear infinite;animation-delay:var(--delay);left:var(--x);text-shadow:0 0 12px var(--season-a)}
+@keyframes seasonal-drift{to{transform:translate3d(35px,110vh,0) rotate(160deg)}}
+html[data-seasonal][data-seasonal-logo] :is(.hero-logo,.topbrand img,.mobile-login-brand img,.nexus-logo,.v4-login-logo){filter:drop-shadow(0 0 9px var(--season-a)) drop-shadow(0 0 15px var(--season-b))!important}
+html[data-seasonal][data-seasonal-logo] :is(.hero-content,.topbrand,.mobile-login-brand,.header .brand){position:relative}
+.seasonal-mark{position:absolute;top:0;left:0;font-size:clamp(14px,2.4vw,24px);line-height:1;pointer-events:none;z-index:2;filter:drop-shadow(0 2px 4px #0006)}
+html[data-seasonal][data-seasonal-cards] :is(.game-card,.provider-card,.room-card,.mobile-game-card,.program-panel .app-card){outline:1px solid var(--season-a);outline-offset:-1px;box-shadow:inset 0 0 16px color-mix(in srgb,var(--season-b) 35%,transparent),0 2px 11px color-mix(in srgb,var(--season-b) 24%,transparent)!important}
+#seasonal-greeting{z-index:10000;position:fixed;inset:auto 16px max(80px,env(safe-area-inset-bottom)) auto;max-width:min(340px,calc(100vw - 32px));padding:14px 18px;border:1px solid var(--season-a);border-radius:16px;background:#111923;color:#fff;box-shadow:0 8px 32px #0006;display:flex;gap:12px;align-items:center;font:inherit}
+#seasonal-greeting strong{color:var(--season-a);font-size:16px}#seasonal-greeting button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:22px;cursor:pointer;min-width:30px;min-height:32px}
+@media(prefers-reduced-motion:reduce){#seasonal-ambient span{display:none}}
