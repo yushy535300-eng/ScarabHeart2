@@ -1,20 +1,86 @@
-html[data-seasonal]{--season-a:#d8b869;--season-b:#286f55}
-html[data-seasonal=christmas]{--season-a:#efb86f;--season-b:#16805c;--season-c:#b32b43}
-html[data-seasonal=new-year]{--season-a:#f4d581;--season-b:#7557bf;--season-c:#315a99}
-html[data-seasonal=lunar-new-year]{--season-a:#ffd275;--season-b:#b91e35;--season-c:#e35d35}
-html[data-seasonal=lantern]{--season-a:#ffca59;--season-b:#ad2845;--season-c:#ed7b34}
-html[data-seasonal=valentine]{--season-a:#ffb9d5;--season-b:#b83a75;--season-c:#8655a0}
-html[data-seasonal=dragon-boat]{--season-a:#e5d58e;--season-b:#278b63;--season-c:#267b83}
-html[data-seasonal=mid-autumn]{--season-a:#f9dfa0;--season-b:#334f9d;--season-c:#9065b4}
-html[data-seasonal=halloween]{--season-a:#ffb055;--season-b:#8b4aba;--season-c:#d96820}
-html[data-seasonal=national-day]{--season-a:#e7f3ff;--season-b:#2d71c6;--season-c:#cc374c}
-html[data-seasonal][data-seasonal-bg] #seasonal-ambient{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:8;background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(--season-b) 18%,transparent),transparent 45%),radial-gradient(ellipse at 100% 100%,color-mix(in srgb,var(--season-c) 15%,transparent),transparent 38%)}
-#seasonal-ambient span{position:absolute;top:-40px;color:var(--season-a);font-size:var(--size);opacity:.65;animation:seasonal-drift var(--duration) linear infinite;animation-delay:var(--delay);left:var(--x);text-shadow:0 0 12px var(--season-a)}
-@keyframes seasonal-drift{to{transform:translate3d(35px,110vh,0) rotate(160deg)}}
-html[data-seasonal][data-seasonal-logo] :is(.hero-logo,.topbrand img,.mobile-login-brand img,.nexus-logo,.v4-login-logo){filter:drop-shadow(0 0 9px var(--season-a)) drop-shadow(0 0 15px var(--season-b))!important}
-html[data-seasonal][data-seasonal-logo] :is(.hero-content,.topbrand,.mobile-login-brand,.header .brand){position:relative}
-.seasonal-mark{position:absolute;top:0;left:0;font-size:clamp(14px,2.4vw,24px);line-height:1;pointer-events:none;z-index:2;filter:drop-shadow(0 2px 4px #0006)}
-html[data-seasonal][data-seasonal-cards] :is(.game-card,.provider-card,.room-card,.mobile-game-card,.program-panel .app-card){outline:1px solid var(--season-a);outline-offset:-1px;box-shadow:inset 0 0 16px color-mix(in srgb,var(--season-b) 35%,transparent),0 2px 11px color-mix(in srgb,var(--season-b) 24%,transparent)!important}
-#seasonal-greeting{z-index:10000;position:fixed;inset:auto 16px max(80px,env(safe-area-inset-bottom)) auto;max-width:min(340px,calc(100vw - 32px));padding:14px 18px;border:1px solid var(--season-a);border-radius:16px;background:#111923;color:#fff;box-shadow:0 8px 32px #0006;display:flex;gap:12px;align-items:center;font:inherit}
-#seasonal-greeting strong{color:var(--season-a);font-size:16px}#seasonal-greeting button{margin-left:auto;border:0;background:transparent;color:#fff;font-size:22px;cursor:pointer;min-width:30px;min-height:32px}
-@media(prefers-reduced-motion:reduce){#seasonal-ambient span{display:none}}
+html[data-seasonal]{--fv-gilt:linear-gradient(110deg,#a9783d,var(--fv-metal) 25%,#fff7d8 46%,#be8740 80%,var(--fv-metal));--fv-hair:color-mix(in srgb,var(--fv-metal) 70%,#936023);--fv-scene:url('/festival/nexus.webp')}
+html[data-seasonal-brand=scarab]{--fv-scene:url('/festival/scarab.webp')}
+.fv-stage{inset:0;position:fixed;pointer-events:none;overflow:hidden;background:var(--fv-scene) var(--fv-x) var(--fv-y)/303% 304% no-repeat;z-index:-1}
+.fv-stage i{position:absolute;width:3px;height:3px;border-radius:50%;background:var(--fv-metal);box-shadow:0 0 9px 2px var(--fv-metal);animation:fv-rise 8s ease-in-out infinite}
+[data-seasonal=christmas] .fv-stage i{background:white;animation-name:fv-snow}
+[data-seasonal=valentine] .fv-stage i,[data-seasonal=dragon-boat] .fv-stage i{width:6px;height:10px;border-radius:90% 0;background:var(--fv-paper);animation-name:fv-snow}
+@keyframes fv-rise{0%,100%{opacity:0}50%{opacity:.88;transform:translate(10px,-45px)}}
+@keyframes fv-snow{0%{opacity:0;transform:translateY(-90px)}40%{opacity:.85}100%{opacity:0;transform:translate(20px,90px) rotate(100deg)}}
+.fv-corner,.fv-jewel{display:block;position:absolute;pointer-events:none;z-index:3;aspect-ratio:1;background:url('/festival/trim.webp') var(--fv-x) var(--fv-y)/303% 303% no-repeat}
+html[data-seasonal-bg] body{isolation:isolate}
+html[data-seasonal-brand=nexus][data-seasonal-bg] body{background:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus] .fv-stage:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#070c1d29,#080b18a8),radial-gradient(ellipse at center,var(--fv-deep),transparent 80%)}
+html[data-seasonal-brand=nexus][data-seasonal-bg] #main :is(.program-panel,.stream-area)>.section-head h2{color:#fff8e7!important;text-shadow:0 1px 6px #0009}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.header,.mobile-nav){background:linear-gradient(110deg,#fffefa,var(--fv-paper),#fffdf6)!important;border-color:var(--fv-hair)!important;box-shadow:0 1px var(--fv-metal),0 4px 24px #10142533!important}
+html[data-seasonal-logo] :is(.header .brand,.hero-content,.v4-login-art){position:relative}
+.header .brand .fv-jewel{width:48px;left:130px;top:0;transform:scaleX(-1)}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.contact,.account-btn,.promo-copy button){background:var(--fv-deep)!important;color:white!important}
+html[data-seasonal-cards] #main :is(.program-panel .app-card,.mobile-game-card,.game-list-panel,.nexus-home-missions,.nxm,.member-overview),html[data-seasonal-cards] :is(.modalpad,.tz-modal){position:relative;border:1px solid var(--fv-hair)!important;box-shadow:0 0 0 1px #40251088,0 7px 19px #05071a38!important}
+html[data-seasonal-cards] #main :is(.nexus-home-missions,.game-list-panel,.nxm,.member-overview){background:linear-gradient(125deg,#fffefbf7,var(--fv-paper))!important;color:#262323}
+html[data-seasonal-cards] #main .game-row{background:transparent!important}
+html[data-seasonal-cards] #main .nexus-mission-card{border-color:color-mix(in srgb,var(--fv-hair) 45%,white)!important}
+html[data-seasonal-cards] #main .nexus-mission-card:nth-child(3){background:linear-gradient(125deg,var(--fv-deep),color-mix(in srgb,var(--fv-accent) 27%,var(--fv-deep)))!important}
+html[data-seasonal-cards] #main .nexus-mission-card:nth-child(3) :is(small,strong){color:var(--fv-paper)!important}
+html[data-seasonal-cards] #main #banner.activity-hero{background:linear-gradient(120deg,var(--fv-paper),#fffdf8)!important;border-color:var(--fv-metal)!important}
+.app-card>.fv-corner,.mobile-game-card>.fv-corner{width:26%;top:-2px;left:-2px}
+.nexus-home-missions>.fv-corner{width:50px;top:-3px;right:-3px;transform:scaleX(-1)}
+#banner>.fv-corner{right:-1px;top:-1px;width:26%;transform:scaleX(-1)}
+html[data-seasonal-cards] .nexus-home-missions .section-head{padding-right:36px}
+html[data-seasonal-cards] .desktop-nav button.active{color:var(--fv-deep)!important;border-color:var(--fv-hair)!important}
+html[data-seasonal-brand=scarab][data-seasonal-bg] :is(body,#loginView.login-page,.workspace,.hero,.login-side,.v4-space){background:transparent!important}
+html[data-seasonal-brand=scarab] .fv-stage{background-image:linear-gradient(90deg,#0004,#0001 45%,#050812ce 75%),var(--fv-scene);background-size:100% 100%,303% 304%;background-position:center,var(--fv-x) var(--fv-y)}
+html[data-seasonal-brand=scarab][data-seasonal-bg] .v4-space{opacity:.14}
+html[data-seasonal-brand=scarab][data-seasonal-bg] #loginView .hero:before{background:radial-gradient(ellipse,#010518a8,transparent 70%)!important}
+html[data-seasonal-logo] .hero-content>.fv-jewel,html[data-seasonal-logo] .v4-login-art>.fv-jewel{width:clamp(110px,13vw,220px);top:-8%;left:-15%}
+html[data-seasonal-logo] :is(.mobile-login-brand,.topbrand,.v4-brand){border-bottom:1px solid var(--fv-hair)}
+html[data-seasonal-brand=scarab][data-seasonal-cards] #loginView .login-card{position:relative;background:linear-gradient(145deg,color-mix(in srgb,var(--fv-deep) 44%,#060d1df5),#030817f7 70%)!important;outline:1px solid var(--fv-hair);border-radius:22px;box-shadow:inset 0 0 0 5px #070a1544,inset 0 0 0 6px #ffe0a222,0 20px 60px #0008!important}
+html[data-seasonal-brand=scarab][data-seasonal-cards] :is(.content-card,.topbar,.v4-panel,.room-side){border-color:var(--fv-hair)!important;background-color:#070e1aeb!important}
+html[data-seasonal-cards] #loginView #loginBtn{background:var(--fv-gilt)!important;color:#231609!important;box-shadow:0 4px 14px #0005!important}
+html[data-seasonal-cards] #loginView :is(.hero-title,.hero-kicker,.login-eyebrow,.login-title,.hero-copy){color:var(--fv-metal)!important;text-shadow:0 2px 10px #000}
+@media(min-width:921px){html[data-seasonal-cards] #loginView:not(.v4-login) .login-card{padding:clamp(12px,2.3vh,28px);box-sizing:content-box!important;max-height:calc(100dvh - 80px)!important}}
+@media(max-width:920px){html[data-seasonal-brand=scarab] .fv-stage{background-image:linear-gradient(#01051555,#01041a88),var(--fv-scene);background-size:100% 100%,303% 304%}
+html[data-seasonal-brand=scarab][data-seasonal-cards] #loginView .login-card{background:linear-gradient(170deg,#050b19b5,#050915ed)!important;padding:12px!important;border-radius:14px}
+html[data-seasonal-logo] .header .brand .fv-jewel{display:none}
+html[data-seasonal-logo] .header .nexus-wordmark small{color:var(--fv-accent)!important}
+}
+@media(max-width:767px){html[data-seasonal-cards] #main .nexus-home-missions .section-head{padding-right:28px}
+.nexus-home-missions>.fv-corner{width:37px}
+html[data-seasonal-brand=nexus][data-seasonal-cards] .account-btn{background:none!important;color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus] .fv-stage{background-size:303% 303%;background-position:var(--fv-x) var(--fv-y)}
+}
+.fv-greeting{display:flex;position:fixed;z-index:20;left:50%;transform:translateX(-50%);bottom:calc(76px + env(safe-area-inset-bottom));background:var(--fv-deep);color:var(--fv-paper);padding:3px 4px 3px 22px;border:1px solid var(--fv-metal);border-radius:40px;align-items:center;gap:12px;box-shadow:0 8px 20px #0004;pointer-events:none;white-space:nowrap}
+.fv-greeting button{color:inherit;background:none;border:none;cursor:pointer;font-size:22px;width:44px;height:44px;pointer-events:auto}
+body:has(#gameView:not(.hide)) :is(.fv-stage,.fv-greeting){display:none}
+@media(prefers-reduced-motion:reduce){.fv-stage i{display:none}}
+html[data-seasonal-brand=nexus][data-seasonal-bg] #main :is(.stream-head h2,.stream-head small,.nx-note,.nx-quiet,.stream-head time,.program-panel>.section-head h2){color:#fffaf0!important;text-shadow:0 1px 4px #000,0 0 12px #060918!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main :is(.app-card,.mobile-game-card){outline:1px solid color-mix(in srgb,var(--fv-metal) 67%,transparent);outline-offset:-5px}
+html[data-seasonal-cards] #main :is(.app-card,.mobile-game-card):before{content:"";position:absolute;z-index:2;inset:4px;border-radius:11px;pointer-events:none;background:var(--fv-gilt);clip-path:polygon(0 0,28% 0,28% 1px,16px 1px,1px 16px,1px 27%,0 27%,0 0,100% 0,100% 27%,calc(100% - 1px) 27%,calc(100% - 1px) 16px,calc(100% - 16px) 1px,72% 1px,72% 0)}
+html[data-seasonal-brand=nexus][data-seasonal-bg] #main .stream-head{background:linear-gradient(90deg,#0d15235e,transparent 55%);border-radius:5px}
+html[data-seasonal-brand=scarab][data-seasonal-logo] #loginView .hero-content>.fv-jewel{position:fixed;top:0;left:0;width:min(16vw,240px)}
+html[data-seasonal-brand=scarab][data-seasonal-bg] .hero-content{background:radial-gradient(ellipse,#070a17c4 0%,#070a1760 52%,transparent 72%)}
+html[data-seasonal-brand=scarab][data-seasonal-bg] #loginView .hero-copy{color:#fffaec!important;text-shadow:0 1px 3px #000,0 2px 6px #000}
+@media(max-width:960px){
+html[data-seasonal-brand=nexus][data-seasonal-cards] .header .top-actions .account-btn{background:transparent!important;color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] .header .account-btn *{color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] .header .account-btn svg{stroke:var(--fv-deep)!important}
+html[data-seasonal-logo] .header .brand .fv-jewel{display:none}
+}
+@media(max-aspect-ratio:1/1){html[data-seasonal] .fv-stage{width:142vh;left:50%;right:auto;transform:translateX(-50%);height:100%;max-width:none!important}
+html[data-seasonal-brand=scarab][data-seasonal-cards] #loginView .login-card{background:linear-gradient(170deg,#050b1988,#050915ef 65%)!important}}
+@media(max-height:760px){html[data-seasonal-brand=scarab][data-seasonal-cards] #loginView .login-card{overflow-y:auto!important;justify-content:safe center!important;padding-block:8px!important;max-height:calc(100dvh - 36px)!important}}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.dialog,.nap-shell,.reel-wrap,.nexus-checkin-hero,.nxm-total,.member-wallet){border-color:var(--fv-hair)!important;box-shadow:0 0 0 1px var(--fv-hair),0 10px 32px #040b181f!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.nexus-checkin-hero,.nap-footer,.modalpad){background:linear-gradient(115deg,var(--fv-paper),#fffefa 68%,var(--fv-paper))!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.modalhead h2,.nxm-head h2,.nexus-checkin-hero strong,.nexus-checkin-day.is-next strong){color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] :is(.nexus-checkin-day.is-next,.nxm-tabs [aria-pressed=true]){border-color:var(--fv-deep)!important;box-shadow:inset 0 -3px var(--fv-hair)}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main .mobile-game-card{box-shadow:0 0 0 1px #46270c90,0 6px 15px #0004,inset 0 12px 36px var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main .mobile-game-card:after{background:linear-gradient(transparent 54%,color-mix(in srgb,var(--fv-deep) 67%,#040812) 98%)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] .mobile-nav button.active{color:var(--fv-deep)!important;border-top:2px solid var(--fv-hair)}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main #banner .promo-copy button{background:var(--fv-deep)!important;color:#fff!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main #banner .promo-copy h3{color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main .nexus-home-missions .section-head h2{color:var(--fv-deep)!important}
+html[data-seasonal-brand=nexus][data-seasonal-bg] body:has(#main>.dashboard) .fv-stage{background-color:var(--fv-deep)}
+html[data-seasonal-brand=scarab][data-seasonal-bg] body:has(#gameView:not(.hide)){isolation:auto}
+@media(max-width:767px){html[data-seasonal-logo] .header .nexus-wordmark small{border-bottom:1px solid var(--fv-hair)}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main #banner>.fv-corner{width:19%}
+html[data-seasonal-brand=nexus][data-seasonal-cards] #main .mobile-game-card .mobile-game-copy{color:#fff!important;text-shadow:0 2px 6px #020615}
+}
