@@ -162,28 +162,61 @@
     } catch (_) {}
   }
 
+  function inspectDecodedText(decoded, source) {
+    if (!decoded || sent) return;
+    var text = String(decoded).replace(/^\\uFEFF/, '').trim();
+    var candidates = [text];
+    // Some Socket.IO service payloads wrap JSON in a short binary/text prefix.
+    var objectAt = text.indexOf('{');
+    var arrayAt = text.indexOf('[');
+    var start = objectAt < 0 ? arrayAt : (arrayAt < 0 ? objectAt : Math.min(objectAt, arrayAt));
+    if (start > 0) candidates.push(text.slice(start));
+    for (var i = 0; i < candidates.length && !sent; i++) {
+      try {
+        var value = JSON.parse(candidates[i]);
+        if (typeof value === 'string') {
+          try { value = JSON.parse(value); } catch (_) {}
+        }
+        inspectObject(value, source);
+      } catch (_) {}
+    }
+  }
+
   async function inspectBinary(data) {
-    if (sent || typeof DecompressionStream === 'undefined') return;
+    if (sent) return;
     try {
       var buffer;
       if (data instanceof ArrayBuffer) buffer = data;
+      else if (ArrayBuffer.isView(data)) buffer = data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
       else if (data && typeof data.arrayBuffer === 'function') buffer = await data.arrayBuffer();
       else return;
       var bytes = new Uint8Array(buffer);
-      // Binary Socket.IO attachments can prepend a short packet header.
-      // Search a bounded prefix instead of assuming zlib starts in bytes 0-15.
-      var offsets = [];
+      // Socket.IO binary attachments may have an Engine.IO prefix (e.g. 0x04)
+      // before a zlib stream. Search the bounded prefix for known compression headers.
+      var attempts = [];
       for (var i = 0; i < Math.min(64, bytes.length - 1); i++) {
-        if (bytes[i] === 0x78 && (bytes[i+1] === 0x01 || bytes[i+1] === 0x5e || bytes[i+1] === 0x9c || bytes[i+1] === 0xda)) offsets.push(i);
+        if (bytes[i] === 0x78 && (bytes[i+1] === 0x01 || bytes[i+1] === 0x5e || bytes[i+1] === 0x9c || bytes[i+1] === 0xda)) {
+          attempts.push({ offset: i, format: 'deflate' });
+        }
+        if (bytes[i] === 0x1f && bytes[i+1] === 0x8b) attempts.push({ offset: i, format: 'gzip' });
       }
-      for (var j = 0; j < offsets.length && !sent; j++) {
+      for (var j = 0; j < attempts.length && !sent; j++) {
+        var attempt = attempts[j];
         try {
-          var sliced = bytes.subarray(offsets[j]);
-          var stream = new Blob([sliced]).stream().pipeThrough(new DecompressionStream('deflate'));
+          var sliced = bytes.subarray(attempt.offset);
+          var stream = new Blob([sliced]).stream().pipeThrough(new DecompressionStream(attempt.format));
           var decoded = await new Response(stream).text();
-          if (decoded.indexOf('roomId') < 0 ||
-              !/(?:number|machineNum|machineNo|tableNumber|roomNumber)/.test(decoded)) continue;
-          inspectObject(JSON.parse(decoded), 'atg-websocket-deflate');
+          inspectDecodedText(decoded, 'atg-websocket-' + attempt.format);
+        } catch (_) {}
+      }
+      // If the attachment is already UTF-8 JSON (or has a text envelope),
+      // inspect it without attempting decompression.
+      if (!sent) {
+        try {
+          var plain = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+          if (plain.indexOf('{') >= 0 || plain.indexOf('[') >= 0) {
+            inspectDecodedText(plain, 'atg-websocket-plain');
+          }
         } catch (_) {}
       }
     } catch (_) {}
