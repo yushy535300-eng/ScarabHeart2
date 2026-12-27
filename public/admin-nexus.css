@@ -137,3 +137,35 @@
 .nexus-admin .case-actions>details:only-child{flex:0 1 auto;margin-left:auto}
 .nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings) input:not([type=checkbox]){width:100%;box-sizing:border-box;min-width:0}
 }
+
+/* Reference layout: light sage canvas, white cards, forest green controls */
+.nexus-admin{--nx-dark:#233b30;--nx-paper:#fff;--nx-line:#e0e6dd}
+.nexus-admin #content,.nexus-admin #nexusWorkspace{background:#f2f4f0;border-radius:18px;padding:clamp(12px,2vw,24px);box-sizing:border-box}
+.nexus-admin #adminPages button:not([hidden]){border:0;border-radius:12px;white-space:nowrap;min-height:54px;font-weight:600}
+.nexus-admin #adminPages button[aria-current=page]{background:#233b30;color:#fff}
+.nexus-admin #lineSearch{background:white;border:0;border-radius:14px;padding:12px;gap:8px!important}
+.nexus-admin #lineSearch input,.nexus-admin #lineSearch select{border:1px solid #d5dad5;border-radius:18px;min-height:36px;background:white}
+.nexus-admin #nexusClaimsBody .stat-card{background:white;border:0;box-shadow:none;border-radius:12px;padding:14px}
+.nexus-admin #nexusClaimsBody .stats-grid .stat-card:first-child{background:#233b30;color:white}
+.nexus-admin #nexusClaimsBody .stats-grid .stat-card:first-child :is(strong,small,span,h2,p){color:inherit}
+.nexus-admin .prize-desk{background:transparent;border:0;box-shadow:none}
+.nexus-admin .prize-list{display:grid;gap:12px}
+.nexus-admin .case-row{border:0;border-radius:14px;background:white;padding:14px}
+.nexus-admin .case-actions>button{background:#233b30;border-color:#233b30}
+.nexus-admin .case-actions summary{border-radius:20px;background:white}
+.nexus-admin .s-claimed,.nexus-admin .s-pending{background:transparent;color:#987638}
+.nexus-admin .s-fulfilled{background:transparent;color:#42734e}
+.nexus-admin .chips{background:transparent}
+.nexus-admin .chips [aria-pressed=true]{background:#e6ebe4;color:#233b30}
+.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings){background:white;border-radius:14px;padding:14px}
+.nexus-admin #nexusWorkspace :is(button[type=submit],#saveProfile,[data-save]){background:#233b30;border-color:#233b30}
+@media(max-width:880px){
+.nexus-admin #adminPages button:not([hidden]){font-size:clamp(10px,3vw,14px);padding:8px 2px}
+.nexus-admin #lineSearch{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto!important}
+.nexus-admin #lineSearch label:has(select){grid-column:auto}
+.nexus-admin #lineSearch label:has(input){grid-column:1/2}
+.nexus-admin .case-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.nexus-admin .case-actions> :only-child{grid-column:1/-1;width:100%}
+.nexus-admin .case-actions>details{width:100%}
+.nexus-admin .case-actions summary{min-height:44px}
+}
