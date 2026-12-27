@@ -42,7 +42,7 @@ function close(id){$(id).close();errorIn(id,'');}
 async function run(fn,button,dialog){if(busy)return false;busy=true;const text=button?.textContent;if(button){button.disabled=true;button.textContent='處理中…';}if(dialog)errorIn(dialog,'');try{await fn();data=await api('data');const y=window.scrollY;render();window.scrollTo({top:y,behavior:'instant'});toast('已儲存變更');return true;}catch(err){if(dialog)errorIn(dialog,err.name==='TimeoutError'?'連線逾時，請重新整理確認結果後再操作':err.message);else toast(err.message,true);return false;}finally{busy=false;if(button){button.disabled=false;button.textContent=text;}}}
 const subPages=[...document.querySelectorAll('#adminPages [data-page]')];
 for(const b of subPages){
- titles[b.dataset.page]=b.textContent;
+ titles[b.dataset.page]=b.dataset.title||b.textContent;
  b.onclick=()=>setTab(b.dataset.page);
 }
 function setTab(next){
@@ -140,7 +140,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   const active=()=>host.isConnected&&requestVersion===version;
   const params=()=>new URLSearchParams({...scope,...filter,q:nexusQuery,queue:mode,offset:lineOffset});
   const query=()=>api('nexus-claims?'+params());
-  host.innerHTML='<section class="prize-desk"><div class="prize-bar"><div class="chips"></div><div class="prize-dates"><input aria-label="起始日期" type="date" data-key="from"> 至 <input aria-label="結束日期" type="date" data-key="until"></div></div><div class="prize-tally" aria-live="polite"></div><div class="prize-list"></div><div class="prize-pages"></div></section>';
+  host.innerHTML='<section class="prize-desk"><div class="prize-bar"><div class="chips"></div></div><div class="prize-tally" aria-live="polite"></div><div class="prize-list"></div><div class="prize-pages"></div></section>';
   const list=host.querySelector('.prize-list'),chips=host.querySelector('.chips'),tally=host.querySelector('.prize-tally'),pages=host.querySelector('.prize-pages');
   let sequence=0,items=new Map(),editing=null;
   function button(label,action){return '<button type="button" data-act="'+action+'">'+label+'</button>'}
@@ -162,7 +162,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    }
    if(!items.size)list.innerHTML='<div class="queue-empty">'+(mode==='open'?'目前沒有符合條件的待處理獎金':'目前沒有符合條件的歷史紀錄')+'</div>';
    chips.innerHTML=['',...types].map(s=>'<button type="button" data-status="'+s+'" aria-pressed="'+(filter.status===s)+'">'+(names[s]||'全部')+' <b>'+num(s?data.counts[s]:types.reduce((sum,k)=>sum+Number(data.counts[k]||0),0))+'</b></button>').join('');
-   tally.textContent=(mode==='open'?'待處理':'歷史紀錄')+'　'+num(data.total)+' 筆　 ·　NT$ '+num(data.amount);
+   tally.innerHTML='<article><small>獎金合計</small><strong>NT$ '+num(data.amount)+'</strong></article><article><small>案件數量</small><strong>'+num(data.total)+'</strong></article>';
    pages.innerHTML=Number(data.total)>50?button('上一頁','prev')+'<span>第 '+(1+lineOffset/50)+' 頁</span>'+button('下一頁','next'):'';
    if(pages.firstChild){pages.firstChild.disabled=!lineOffset;pages.lastChild.disabled=lineOffset+50>=Number(data.total)}
   }
@@ -328,7 +328,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
      history:[['會員','編號','時間','操作人','動作','內容'],x=>[e(x.username),e(x.id),dt(x.created_at),e(x.actor),e(x.action),e(x.note||'—')]]
     };
     const [heads,fields]=formats[report];
-    body.innerHTML=section(titles[tab],table(['辦公室 ／ 代理',...heads],result.rows.map(x=>'<tr>'+path(x)+fields(x).map(v=>'<td>'+v+'</td>').join('')+'</tr>'),'此範圍沒有紀錄')+
+    body.innerHTML=section(titles[tab],'<div class="nx-record-list">'+(result.rows.map(x=>'<article class="nx-record"><header>'+e(x.office_name||'未分配')+' ／ '+e(x.agent_name||'直屬')+'</header><dl>'+fields(x).map((v,i)=>'<div><dt>'+heads[i]+'</dt><dd>'+v+'</dd></div>').join('')+'</dl></article>').join('')||'<p>此範圍沒有紀錄</p>')+'</div>'+
      '<button class="text-button" id="lineBack" '+(lineOffset?'':'disabled')+'>上一頁</button> 第 '+(lineOffset/50+1)+' 頁 <button class="text-button" id="lineMore" '+(result.more?'':'disabled')+'>下一頁</button>');
     $('lineBack').onclick=()=>{lineOffset=Math.max(0,lineOffset-50);renderNexusClaims();};
     $('lineMore').onclick=()=>{lineOffset+=50;renderNexusClaims();};
@@ -336,10 +336,11 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    }
    const owners=new Map(data.whitelist.filter(w=>String(w.platform).toUpperCase()==='TZ').map(w=>[String(w.username).toLowerCase(),w]));
    const ownerCell=x=>path(owners.get(String(x.username).toLowerCase())||{});
-   const directory=table(['辦公室 ／ 代理','會員','暱稱','VIP','NC 餘額','連續簽到','操作'],(line.directory||[]).map(x=>'<tr>'+path(x)+'<td>'+e(x.username)+'</td><td>'+e(x.nickname||'—')+'</td><td>'+e(x.tz_vip_level??'—')+'</td><td>'+num(x.points)+'</td><td>'+num(x.streak||0)+' 天</td><td><button type="button" class="text-button" data-account="'+e(x.username)+'">管理</button></td></tr>'),'此範圍沒有會員');
+   const directory='<div class="nx-member-list">'+(line.directory||[]).map(x=>'<article class="nx-member"><header><div><strong>'+e(x.username)+'</strong><small>'+e(x.office_name||'未分配')+' ／ '+e(x.agent_name||'直屬')+'</small></div><div><small>NC 餘額</small><strong data-field="NC 餘額">'+num(x.points)+'</strong></div></header><div class="nx-member-meta"><span>暱稱 <b>'+e(x.nickname||'—')+'</b></span><span>VIP <b>'+e(x.tz_vip_level??'—')+'</b></span><span>連續簽到 <b>'+num(x.streak||0)+' 天</b></span></div><footer><button type="button" class="primary" data-credit-account="'+e(x.username)+'">發放 NC 幣</button><button type="button" class="text-button" data-account="'+e(x.username)+'">會員管理</button></footer></article>').join('')+'</div>';
+
    const pages='<div style="display:flex;justify-content:space-between;align-items:center"><button class="text-button" id="nxPrev" '+(lineOffset?'':'disabled')+'>上一頁</button><span>第 '+(lineOffset/25+1)+' 頁</span><button class="text-button" id="nxNext" '+(lineOffset+25>=line.total?'disabled':'')+'>下一頁</button></div>';
    $('nexusClaimsBody').innerHTML=
-    section('代理線總覽','<p>TZ 白名單 '+num(line.total)+' 人　天眼會員 '+num(line.registered)+' 人　餘額合計 '+num(line.balance)+' NC</p><details '+(!nexusQuery?'open':'')+'><summary>旗下會員</summary>'+directory+pages+'</details>')+
+    section('旗下會員','<div class="nx-overview">'+[['TZ 白名單',line.total],['天眼會員',line.registered],['NC 總餘額',line.balance]].map(([k,v],i)=>'<article class="nx-metric"><small>'+k+'</small><strong '+(i===2?'id="nxTotalBalance"':'')+'>'+num(v)+'</strong></article>').join('')+'</div>'+directory+pages)+
     section('NC 幣發放',!target?'<p class="helper">'+(nexusQuery?'查無唯一有效會員，請確認帳號及權限。':'請先搜尋會員帳號。')+'</p>':'<form id="nexusCredit" style="display:flex;gap:12px;flex-wrap:wrap;align-items:end"><div style="flex:2;min-width:150px;overflow-wrap:anywhere"><input type="hidden" name="id" value="'+e(target.id)+'"><strong>'+e(target.username)+'</strong><br>目前餘額 <b id="ncBalance">'+num(target.points)+' NC</b></div><label class="field" style="flex:1;min-width:100px"><span>數量</span><input name="points" type="number" min="1" max="100000" step="1" required></label><label class="field" style="flex:2;min-width:150px"><span>發放原因</span><input name="reason" maxlength="80" required></label><button class="primary" type="submit">發放 NC 幣</button></form><p class="helper">派發後立即更新餘額。</p>')+
     section('NC 幣手動發放紀錄',table(['辦公室 ／ 代理','會員','發放數量','發放後餘額','原因','處理人','發放時間'],result.credits.map(c=>'<tr>'+ownerCell(c)+'<td>'+e(c.username)+'</td><td>+'+num(c.delta)+'</td><td>'+num(c.balance)+'</td><td>'+e(c.kind)+'</td><td>'+e(c.actor||'—')+'</td><td>'+dt(c.created_at)+'</td></tr>'),'目前沒有發放紀錄'));
    $('nexusClaimsBody').insertAdjacentHTML('beforeend',
@@ -350,6 +351,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    Array.from(sections).forEach((panel,i)=>{panel.hidden=views[i]!==tab;});
    $('nxPrev').onclick=()=>{lineOffset=Math.max(0,lineOffset-25);renderNexusClaims();};
    $('nxNext').onclick=()=>{lineOffset+=25;renderNexusClaims();};
+   document.querySelectorAll('#nexusClaimsBody [data-credit-account]').forEach(b=>b.onclick=async()=>{nexusQuery=b.dataset.creditAccount;lineOffset=0;await renderNexusClaims();$('nexusCredit')?.scrollIntoView({block:'center'});$('nexusCredit')?.elements.points.focus();});
    document.querySelectorAll('#nexusClaimsBody [data-account]').forEach(b=>b.onclick=()=>{nexusQuery=b.dataset.account;lineOffset=0;renderNexusClaims();});
    if(target&&tab==='nexus-claims')$('nexusCredit').onsubmit=async ev=>{
     ev.preventDefault();if(busy)return;const form=ev.target,b=Object.fromEntries(new FormData(form)),member=result.members.find(m=>String(m.id)===b.id),points=Number(b.points),reason=b.reason.trim();
@@ -363,10 +365,10 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
      const response=await api('nexus-credit',{...lineFilter,id:b.id,username:member.username,points,reason,requestId:nexusCreditRequest.id});
      nexusCreditRequest=null;form.reset();$('ncBalance').textContent=num(response.balance)+' NC';
      const memberButton=Array.from(document.querySelectorAll('[data-account]')).find(btn=>btn.dataset.account===member.username);
-     const cell=memberButton?.closest('tr')?.querySelector('[data-field="NC 餘額"]');
+     const cell=memberButton?.closest('.nx-member')?.querySelector('[data-field="NC 餘額"]');
      if(cell)cell.textContent=num(response.balance);
-     const summary=$('nexusClaimsBody').querySelector('section p');
-     if(summary){line.balance=Number(line.balance)+Number(response.balance)-Number(member.points);summary.textContent='TZ 白名單 '+num(line.total)+' 人　天眼會員 '+num(line.registered)+' 人　餘額合計 '+num(line.balance)+' NC'}
+     const summary=$('nxTotalBalance');
+     if(summary){line.balance=Number(line.balance)+Number(response.balance)-Number(member.points);summary.textContent=num(line.balance)}
      member.points=response.balance;toast('已派發 '+num(points)+' NC 幣');
     }catch(err){toast(err.message,true)}finally{busy=false;submit.disabled=false}
    };
