@@ -830,6 +830,37 @@ app.all('/__game/:sid/__remote', express.raw({ type: '*/*', limit: '16mb' }), as
   }
 });
 
+// Only immutable, versioned public resources can be shared between probe sessions.
+const probeGzip = require('node:util').promisify(require('node:zlib').gzip);
+const probeFiles = new Map();
+let probeBytes = 0;
+function fastProbe(session, url) {
+  return session.provider === 'atg' && session.payload?.probe === true &&
+    ['wuxia-caishen','son-go-ku','new-jinlian'].includes(session.payload.gameCode) &&
+    url.origin === 'https://play.godeebxp.com' && /^\/egames\/[a-f0-9]{40}\/game\//i.test(url.pathname);
+}
+function probePreload(session, url) {
+  if (!fastProbe(session,url)) return '';
+  return ['app.js','src/polyfills.bundle.js','src/system.bundle.js','index.js','application.js','cocos-js/cc.js']
+    .map(name => '<link rel="preload" as="script" href="' + name + '">').join('');
+}
+function rememberProbeFile(key, item) {
+  if (probeFiles.has(key)) return;
+  while (probeFiles.size >= 512 || probeBytes + item.data.length > 32 * 1024 * 1024) {
+    const first = probeFiles.keys().next().value;
+    probeBytes -= probeFiles.get(first).data.length;
+    probeFiles.delete(first);
+  }
+  probeFiles.set(key,item);
+  probeBytes += item.data.length;
+}
+function sendProbeFile(res, item) {
+  res.set('Content-Type', item.type);
+  res.set('Cache-Control','private, max-age=' + Math.max(0,Math.floor((item.until-Date.now())/1000)));
+  res.vary('Accept-Encoding');
+  if (item.gzip) res.set('Content-Encoding','gzip');
+  return res.send(item.data);
+}
 app.use('/__game/:sid/*', express.raw({ type: '*/*', limit: '16mb' }), async (req, res) => {
   const sid = req.params.sid;
   const session = sessions.get(sid);
@@ -848,6 +879,16 @@ app.use('/__game/:sid/*', express.raw({ type: '*/*', limit: '16mb' }), async (re
     const directStatic =
       /^\/egames\/[a-f0-9]{40}\/game\/(?:assets|src|public|images|cocos-js)\//i.test(url.pathname) ||
       /^\/egames\/[a-f0-9]{40}\/game\/(?:style\.css|game\.css|app\.js|index\.js|application\.js)$/i.test(url.pathname);
+    const probeKey = fastProbe(session,url) && directStatic && !isDocumentRequest &&
+      req.method === 'GET' && !url.search && !req.headers.range && !req.headers.authorization &&
+      /\.(js|css|json|png|jpe?g|webp|wasm|woff2?)$/i.test(url.pathname) &&
+      req.acceptsEncodings('gzip') === 'gzip' ? url.href : '';
+    if (probeKey && probeFiles.has(probeKey)) {
+      const file = probeFiles.get(probeKey);
+      if (file.until > Date.now()) return sendProbeFile(res,file);
+      probeBytes -= file.data.length;
+      probeFiles.delete(probeKey);
+    }
     if (session.provider !== 'atg' && (req.method === 'GET' || req.method === 'HEAD') &&
         (directStatic || dest === 'image' || dest === 'audio' || dest === 'video' || dest === 'font' || mediaExt)) {
       return res.redirect(302, url.href);
@@ -900,6 +941,24 @@ app.use('/__game/:sid/*', express.raw({ type: '*/*', limit: '16mb' }), async (re
     const finalUrl = new URL(upstream.url || url.href);
     let bytes = Buffer.from(await upstream.arrayBuffer());
     const type = String(upstream.headers.get('content-type') || 'application/octet-stream');
+    if (probeKey && upstream.status === 200 && bytes.length <= 6 * 1024 * 1024 &&
+        !upstream.headers.has('set-cookie') && !upstream.headers.has('content-range') &&
+        /^(?:image\/(?:png|jpeg|webp)|(?:application|text)\/(?:javascript|x-javascript|json|css|wasm)|font\/woff2?)(?:;|$)/i.test(type)) {
+      const policy = upstream.headers.get('cache-control') || '';
+      const age = Number(upstream.headers.get('age') || 0);
+      const ttl = Math.min(1800,Number(policy.match(/\bmax-age=(\d+)/i)?.[1] || 0) - age);
+      const vary = upstream.headers.get('vary') || '';
+      if (ttl > 0 && /\bpublic\b/i.test(policy) && !/no-store|private|no-cache/i.test(policy) &&
+          vary.split(',').every(v => !v.trim() || /^accept-encoding$/i.test(v.trim()))) {
+        const gzip = bytes.length > 1024 && /\.(js|json|css|wasm)$/i.test(url.pathname);
+        const data = gzip ? await probeGzip(bytes,{level:1}).catch(() => null) : bytes;
+        if (data) {
+          const file = {data,type,gzip,until:Date.now()+ttl*1000};
+          rememberProbeFile(probeKey,file);
+          return sendProbeFile(res,file);
+        }
+      }
+    }
     if (isDocumentRequest && upstream.status >= 200 && upstream.status < 400 &&
         /text\/html/i.test(type)) {
       session.documentReady = true;
@@ -930,7 +989,7 @@ app.use('/__game/:sid/*', express.raw({ type: '*/*', limit: '16mb' }), async (re
         (session.provider === 'rsg' && /\/Lobby2?\//i.test(finalUrl.pathname)
           ? 'height:100%!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch!important;touch-action:pan-y!important'
           : 'height:100%!important;overflow:hidden!important;overscroll-behavior:none!important') +
-        '}</style>' +
+        '}</style>' + probePreload(session, finalUrl) +
         boot;
       if (/<head(?:\s[^>]*)?>/i.test(body)) body = body.replace(/<head(?:\s[^>]*)?>/i, head);
       else body = head + body;
