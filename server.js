@@ -229,6 +229,22 @@ app.post('/api/nexus/sso/session',accessJson,async(req,res)=>{
  if(!['https://scarabheart2.onrender.com','https://app.scarabheart.com'].includes(req.get('origin')||'')||!ticket||!process.env.NEXUS_SSO_SECRET_SCARAB)return res.status(403).json({error:'天眼授權無效或已過期'});
  try{const r=await fetch('https://verification-service-200w.onrender.com/api/nexus/sso/redeem',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.NEXUS_SSO_SECRET_SCARAB},body:JSON.stringify({app:'scarab',ticket}),signal:AbortSignal.timeout(12000)});if(!r.ok)return res.status(403).json({error:'天眼授權已失效'});const x=await r.json();if(x.platform!=='TZ'||!x.username||!x.token)return res.status(403).json({error:'會員驗證失敗'});const access=await authorizeWhitelist(x.username,'TZ');if(!access.allowed)return res.status(403).json({error:'會員未授權'});const sessionId=crypto.randomUUID(),entry={username:x.username,platform:'TZ',createdAt:Date.now(),entrySource:'nexus'};accessSessions.set(sessionId,entry);await persistAccessSession(sessionId,entry);res.json({feedKey:x.feedKey,account:x.username,token:x.token,platform:'TZ',sessionId});}catch(_){res.status(503).json({error:'天眼連線暫時失敗'});}
 });
+require('./server/manual-boards.cjs')(app, {express, async resolveSession(id) {
+  if (!id || !/^[a-f0-9-]{36}$/i.test(id)) return null;
+  let current = accessSessions.get(id);
+  if (!current) {
+    const loaded = await loadPersistedAccessSession(id);
+    if (loaded.status === 'error') throw Error('access unavailable');
+    if (loaded.status !== 'found' || !loaded.session) return null;
+    current = accessSessions.get(id) || loaded.session;
+    accessSessions.set(id,current);
+  }
+  if (!(current.createdAt > Date.now() - ACCESS_SESSION_TTL_MS)) return null;
+  const access = await authorizeWhitelist(current.username,current.platform);
+  if (access.reason === 'database_unavailable') throw Error('access unavailable');
+  return access.allowed && accessSessions.get(id) === current ? current : null;
+}});
+
 app.get('/api/access/check', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const id = String(req.query.sessionId || '');
@@ -591,7 +607,9 @@ function gameBoot(sid, originalHref, session, withRuntime) {
       '<script src="/__runtime/atg-recommendation-probe.js?v=275"><\/script>';
   }
   if (payload.scarabAssistant === false) return proxyBoot;
+  const manualSync = payload.manualBoardSync === true && ['wuxia-caishen','son-go-ku','new-jinlian'].includes(payload.gameCode);
   const runtimeBoot = commonRuntimeBoot +
+    (manualSync ? '<script src="/__runtime/atg-recommendation-probe.js?v=manual1"></script>' : '') +
     '<script>try{parent.postMessage({__scarabStatus:true,state:"engine-wait"},location.origin)}catch(e){}<\/script>' +
     '<script>(function(){var s=document.createElement("script");s.src=location.origin+"/__runtime/bootstrap-runtime.js";s.defer=true;(document.head||document.documentElement).appendChild(s)})()<\/script>';
   return proxyBoot + runtimeBoot;
