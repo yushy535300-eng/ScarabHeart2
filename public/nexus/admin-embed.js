@@ -1,14 +1,251 @@
-(()=>{'use strict';
-const root=document.getElementById('nexusWorkspace'),original=document.getElementById('content');if(!root||!original)return;
-const markup="<h1>NC幣與獎金管理</h1><div id=\"status\">正在驗證總管理權限…</div><div id=\"body\" hidden>\n<section><h2>活動設定</h2><form id=\"settings\"><div class=\"nx-switches\"><label class=\"check\"><input type=\"checkbox\" id=\"checkin\">啟用每日簽到</label><label class=\"check\"><input type=\"checkbox\" id=\"raffle\">啟用抽獎</label></div><div class=\"nx-settings-pair\"><label>每次活動扣除 NC幣<input type=\"number\" id=\"cost\" min=\"1\" max=\"100000\" required></label><label>領取期限（天）<input type=\"number\" id=\"claimDays\" min=\"1\" max=\"365\" required></label></div><h3>連續簽到獎勵</h3><div class=\"week\" id=\"week\"></div><p id=\"nxRewardTotal\"></p><label>正式活動辦法<textarea id=\"rules\" maxlength=\"8000\" placeholder=\"活動參加資格、NC幣取得方式、獎金發放與領取條件\"></textarea></label><p class=\"notice\">獎金發放需由客服人工處理。本系統只記錄領取申請與已發放狀態，不會自動匯款。正式活動確認後才開啟。</p><button>儲存活動設定</button></form></section>\n<section><h2>流水任務</h2><form id=\"turnoverSettings\"><div class=\"row\"><label class=\"check\"><input id=\"dailyEnabled\" type=\"checkbox\">開啟每日流水任務</label><label class=\"check\"><input id=\"weeklyEnabled\" type=\"checkbox\">開啟每週流水任務</label></div><h3>每日任務</h3><div class=\"scroll\"><table><thead><tr><th>有效流水門檻</th><th>NC幣獎勵</th><th></th></tr></thead><tbody id=\"dailyTiers\"></tbody></table></div><button type=\"button\" data-add-tier=\"daily\">新增每日門檻</button><h3>每週任務</h3><div class=\"scroll\"><table><thead><tr><th>有效流水門檻</th><th>NC幣獎勵</th><th></th></tr></thead><tbody id=\"weeklyTiers\"></tbody></table></div><button type=\"button\" data-add-tier=\"weekly\">新增每週門檻</button><p class=\"notice\">每日台灣時間 00:00 重置；每週星期一 00:00 重置。每個門檻每週期獨立領取一次。週級距未設定前不可開放週任務。</p><button type=\"submit\">儲存流水任務</button></form></section><section><h2>抽獎機率方案</h2><div class=\"row\"><label>編輯方案<select id=\"editProfile\"><option>V1</option><option>V3</option><option>V5</option><option>V8</option></select></label><label>正式使用方案<select id=\"activeProfile\"><option>V1</option><option>V3</option><option>V5</option><option>V8</option></select></label></div><div class=\"scroll\"><table><thead><tr><th>獎級</th><th>權重</th><th>設定機率</th></tr></thead><tbody id=\"profileRows\"></tbody><tfoot><tr><td>合計</td><td id=\"profileWeight\">—</td><td id=\"profileSum\">—</td></tr></tfoot></table></div><p class=\"notice\">正式活動必須先暫停才能修改權重與名額。任何已設定獎項名額不足時，抽獎暫停，不會自動改變其餘獎項機率。</p><button id=\"saveProfile\">儲存機率方案</button></section><section><h2>獎級與名額</h2><div class=\"scroll\"><table><thead><tr><th>獎級名稱</th><th>獎金金額</th><th>剩餘名額</th><th>開放</th><th></th></tr></thead><tbody id=\"catalog\"></tbody></table></div><small>名額耗盡時活動暫停，直到管理員確認名額及活動規則。</small></section>\n<section><h2>會員 NC幣</h2><form class=\"row\" id=\"credit\"><label>會員帳號<input id=\"account\" required maxlength=\"128\"></label><label>調整 NC幣<input id=\"points\" type=\"number\" min=\"-100000\" max=\"100000\" step=\"1\" placeholder=\"正數增加，負數扣除\" required></label><label>調整原因<input id=\"reason\" required maxlength=\"80\"></label><button>確認調整</button></form><div class=\"scroll\"><table><thead><tr><th>帳號</th><th>暱稱</th><th>TZ VIP</th><th>NC幣</th><th>連續簽到</th></tr></thead><tbody id=\"members\"></tbody></table></div></section>\n<section><h2>獎金領取紀錄</h2><div class=\"row\" id=\"claimFilters\"><button data-claim-filter=\"pending\">待發放</button><button data-claim-filter=\"expired\">已過期</button><button data-claim-filter=\"fulfilled\">已發放</button><button data-claim-filter=\"cancelled\">已取消</button><button data-claim-filter=\"all\">全部</button></div><div class=\"scroll\"><table><thead><tr><th>會員</th><th>獎級</th><th>獎金</th><th>來源</th><th>取得時間</th><th>兌換期限</th><th>狀態</th><th>操作</th></tr></thead><tbody id=\"claims\"></tbody></table></div></section>\n</div>";
-const keys=['overview','activity','turnover','weights','catalog','members','claims'];
-let initialized=false,activeKey='overview';
-const buttons=[...document.querySelectorAll('[data-nexus-tab]')];
-function open(b){activeKey=b.dataset.nexusTab;original.hidden=true;root.hidden=false;root.dataset.active=activeKey;buttons.forEach(x=>x.classList.toggle('active',x===b));document.getElementById('crumb').textContent='天眼 Nexus / '+b.textContent.trim();const mobile=document.getElementById('mobileTitle');if(mobile)mobile.textContent=b.textContent.trim();document.body.classList.remove('menu-open');document.getElementById('menuToggle').setAttribute('aria-expanded','false');
-if(!initialized){initialized=true;root.innerHTML=markup;const script=document.createElement('script');script.src='/nexus/admin-v1.js?v=10';script.onload=()=>select(activeKey);script.onerror=()=>{root.textContent='天眼管理模組載入失敗，請重新整理';initialized=false};document.head.appendChild(script);}
-select(b.dataset.nexusTab);}
-function select(key){const heading=root.querySelector('h1');if(heading)heading.textContent=buttons.find(b=>b.dataset.nexusTab===key)?.textContent||'天眼 Nexus';const body=root.querySelector('#body');if(!body)return;[...body.children].filter(x=>x.tagName==='SECTION').forEach(section=>{const title=section.querySelector('h2')?.textContent||'';const k=title.includes('流水任務')?'turnover':title.includes('活動設定')?'activity':title.includes('抽獎機率')?'weights':title.includes('獎級與名額')?'catalog':title.includes('會員 NC')?'members':title.includes('獎金領取')?'claims':'overview';section.hidden=k!==key;section.classList.add('panel');});}
-document.addEventListener('admin:global',ev=>{const b=buttons.find(x=>x.dataset.nexusTab===ev.detail);if(b)open(b);});
-const style=document.createElement('style');style.textContent='#nexusWorkspace[hidden],#nexusWorkspace [hidden],#content[hidden]{display:none!important}#nexusWorkspace h1{font-size:24px;margin:0 0 18px}#nexusWorkspace section{padding:20px;margin:14px 0}#nexusWorkspace .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end}#nexusWorkspace label{display:grid;gap:6px}#nexusWorkspace .check{display:flex;align-items:center}#nexusWorkspace .scroll{overflow:auto}#nexusWorkspace table{width:100%;min-width:600px}#nexusWorkspace .week{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:8px}#nexusWorkspace input:not([type=checkbox]),#nexusWorkspace textarea,#nexusWorkspace select{max-width:100%;min-width:70px}#nexusWorkspace .pct{display:flex;gap:8px;align-items:center}#nexusWorkspace .pct-bar{height:7px;background:#d7dbe0;flex:1;border-radius:8px;overflow:hidden}#nexusWorkspace .pct-bar i{display:block;height:100%;background:#b39350}#nexusWorkspace #status{padding:12px;margin-bottom:12px}#nexusWorkspace{min-width:0;max-width:100%}#nexusWorkspace .panel{min-width:0;overflow:hidden}#nexusWorkspace .scroll{max-width:100%;overscroll-behavior-x:contain}#nexusWorkspace #nexusStats>div{flex:1 1 130px;border:1px solid #dedbd2;border-radius:10px;padding:14px}#nexusWorkspace .row>label{flex:1 1 140px;min-width:0}#nexusWorkspace input:not([type=checkbox]),#nexusWorkspace textarea,#nexusWorkspace select{box-sizing:border-box;width:100%}@media(max-width:700px){#nexusWorkspace section{padding:12px}#nexusWorkspace .row{gap:10px}#nexusWorkspace button{min-height:44px}#nexusWorkspace h1{font-size:20px}#nexusWorkspace #nexusStats>div{flex-basis:110px}}';document.head.appendChild(style);
+(()=>{
+'use strict';
+const root=document.getElementById('nexusWorkspace');
+if(!root)return;
+let version=0;
+const views=new Map();
+const messages={
+ insufficient_points:'餘額不足',points_overflow:'餘額超過上限',member_not_found:'找不到此會員',
+ close_raffle_before_edit:'請先到活動設定暫停抽獎，再修改機率或名額。',
+ invalid_weight_profile:'請確認每組方案至少有一項獎金權重大於零。',
+ invalid_turnover_tiers:'請確認門檻沒有重複且不超過 20 組。',rules_required:'請先填寫活動辦法。',
+ policy_version_exists:'版本編號已存在',invalid_policy:'請確認版本及條款內容。',fulfill_unavailable:'狀態已變更，請刷新紀錄。'
+};
+async function api(path,body){
+ const res=await fetch('/api/nexus/admin/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(20000)});
+ const data=await res.json();
+ if(!res.ok)throw Error([401,403].includes(res.status)?'僅限最高管理員，請確認登入狀態。':messages[data.error]||data.error||'讀取失敗');
+ return data;
+}
+document.addEventListener('admin:global',async event=>{
+ const {key,ui}=event.detail;
+ const {svg,e,num,nxTime,titleRow,empty,statsRow,metrics,facts,cardHead,cards,timeline,finder,modal,creditModal,toast}=ui;
+ const current=++version,refresh=document.getElementById('nxRefresh');
+ const isCurrent=()=>current===version&&!root.hidden;
+ let panel=views.get(key);
+ if(!panel){
+  panel=document.createElement('div');panel.dataset.view=key;views.set(key,panel);root.append(panel);
+  panel.oninput=ev=>{if(ev.target.closest('[data-config]'))ev.target.closest('[data-config]').dataset.dirty='1'};
+ }
+ for(const view of views.values())view.hidden=view!==panel;
+ const $=s=>panel.querySelector(s);
+ const val=s=>$(s).value;
+ const on=b=>b?'checked':'';
+ const field=(id,label,v,max,min=1)=>`<label>${label}<input name="${id}" type="number" inputmode="numeric" min="${min}" max="${max}" required value="${e(v)}"></label>`;
+ const toggle=(name,label,checked)=>`<label class="nx-toggle">${label}<input type="checkbox" role="switch" name="${name}" ${on(checked)}></label>`;
+ const save=label=>`<button class="nx-primary nx-save" type="submit">${label}</button>`;
+ const form=(name,content,label)=>`<form data-config="${name}" class="nx-paper nx-form">${content}${save(label)}</form>`;
+ function bind(selector,fn,after){
+  panel.querySelectorAll(selector).forEach(f=>f.onsubmit=async ev=>{
+   ev.preventDefault();if(f.matches('[aria-busy=true]'))return;
+   const button=f.querySelector('[type=submit]');
+   f.setAttribute('aria-busy','true');button.disabled=true;
+   try{
+    const inputs=f.querySelectorAll('input,select,button,textarea');
+    const enabled=Array.from(inputs).filter(i=>!i.disabled);
+    const req=fn(f);enabled.forEach(i=>i.disabled=true);
+    try{await req}finally{enabled.forEach(i=>i.disabled=false)}
+    delete f.dataset.dirty;toast('已儲存');after?.();
+   }catch(ex){toast(ex.message,true)}
+   finally{button.disabled=false;f.removeAttribute('aria-busy')}
+  });
+ }
+ async function load(){
+  if(!isCurrent()||$('[aria-busy=true]'))return;
+  const read=()=>isCurrent()&&panel.dataset.fetch===id;
+  const id=String(Number(panel.dataset.fetch||0)+1);
+  panel.dataset.fetch=id;refresh.disabled=true;
+  if(!panel.children.length)panel.innerHTML='<div class="nx-empty">資料讀取中…</div>';
+  if(panel.dataset.ready&&['activity','turnover','weights','catalog'].includes(key)){
+   panel.inert=true;
+  }
+  try{
+   if(key==='overview'){await overview(read);return}
+   const x=await api('state');if(!read())return;
+   if(key==='activity')activity(x.config);
+   if(key==='turnover')turnover(x.turnover);
+   if(key==='weights')weights(x);
+   if(key==='catalog')catalog(x);
+   if(key==='members')members(x.members);
+   if(key==='claims')claims(x.claims);
+   panel.dataset.ready='1';
+  }catch(err){if(read()){panel.innerHTML=empty(err.message);delete panel.dataset.ready}}
+  finally{if(panel.dataset.fetch===id)panel.inert=false;if(read())refresh.disabled=false}
+ }
+ refresh.disabled=false;
+ refresh.onclick=()=>{
+  if($('[data-dirty]'))modal('重新載入設定','<p>目前分頁尚未儲存的修改將會清除。</p>','重新載入',load,'refresh');
+  else load();
+ };
+ async function overview(read){
+  const q=panel.dataset.query||'';
+  const {stats:s,ledger,turnover}=await api('overview?username='+encodeURIComponent(q));
+  if(!read())return;
+  panel.innerHTML=titleRow('全站營運數據','全部會員','world')+
+   statsRow([['people','天眼會員',num(s.members)],['clock','待處理獎項',num(s.pending)],['coin','NC 總餘額',num(s.points)]])+
+   metrics('任務領取','task',[['check','今日任務',num(s.daily_claims)],['task','本週任務',num(s.weekly_claims)]])+
+   titleRow('全站異動明細','各取最近 200 筆','arrows')+`<form class="nx-paper">${finder('nxActivityClear',q)}</form><div class="chips"></div><div class="nx-entries"></div>`;
+  $('form').onsubmit=ev=>{ev.preventDefault();panel.dataset.query=val('[name=q]').trim();load()};
+  $('#nxActivityClear').onclick=()=>{panel.dataset.query='';load()};
+  function change(task){
+   panel.dataset.task=task?'1':'';
+   $('.chips').innerHTML=`<button aria-pressed="${!task}">NC 幣異動</button><button aria-pressed="${task}">任務紀錄</button>`;
+   $('.chips').onclick=ev=>{if(ev.target.matches('button'))change(ev.target=== $('.chips').lastChild)};
+   $('.nx-entries').innerHTML=cards(task?turnover:ledger,x=>timeline(x,task));
+  }
+  change(!!panel.dataset.task);
+ }
+ function members(list){
+  // Keep exact-account adjustments available beyond the 300 most recent accounts.
+  function adjustByName(username){
+   creditModal({username,id:'manual',points:null},async payload=>{
+    await api('credit',payload);toast('已調整 NC 幣');load();
+   },true);
+  }
+  panel.innerHTML=`<form class="nx-paper">${finder('nxAllClear',panel.dataset.query||'')}</form><div class="nx-results"></div>`;
+  function adjust(x){
+   creditModal(x,async payload=>{
+    await api('credit',payload);toast('已調整 NC 幣');load();
+   },true);
+  }
+  function show(){
+   const query=panel.dataset.query=val('[name=q]').trim().toLowerCase();
+   const matches=list.filter(x=>x.username.toLowerCase().includes(query));
+   $('.nx-results').innerHTML=titleRow('全站會員','最近 300 筆中符合 '+matches.length+' 人','world')+
+    cards(matches,(x,i)=>cardHead(x.username,x.nickname||'未設定暱稱',num(x.points)+' NC','目前餘額')+
+     facts([['TZ VIP',x.tz_vip_level??'未同步'],['連續簽到',num(x.streak)+' 天'],['VIP 同步時間',nxTime(x.tz_vip_synced_at)]])+
+     `<footer><button class="nx-primary" data-adjust="${i}">${svg('coin')}調整 NC 幣</button></footer>`);
+   if(query&&!list.some(x=>x.username.toLowerCase()===query)){
+    const manual=document.createElement('button');
+    manual.type='button';manual.className='nx-save';
+    manual.textContent='以完整帳號調整 NC 幣';
+    manual.onclick=()=>adjustByName(query);
+    $('.nx-results').append(manual);
+   }
+   panel.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>adjust(matches[b.dataset.adjust]));
+  }
+  $('form').onsubmit=ev=>{ev.preventDefault();show()};
+  $('#nxAllClear').onclick=()=>{$('[name=q]').value='';show()};show();
+ }
+ function claims(list){
+  const names={pending:'待領取',claimed:'待發放',cancelled:'已取消',expired:'已過期',fulfilled:'已發放',not_won:'未中獎'};
+  const live=x=>['claimed','pending'].includes(x.status);
+  const amount=f=>'$'+num(list.filter(f).reduce((n,x)=>n+Number(x.face_value),0));
+  panel.innerHTML=`<form class="nx-paper">${finder('nxClaimsClear',panel.dataset.query||'')}</form><div class="nx-results"></div>`;
+  function show(filter='all'){
+   const q=panel.dataset.query=val('[name=q]').trim().toLowerCase();
+   panel.dataset.filter=filter;
+   const rows=list.filter(x=>x.username.toLowerCase().includes(q)&&(filter==='all'||x.status===filter));
+   $('.nx-results').innerHTML=titleRow('全站紀錄','最近 '+list.length+' 筆合計','world')+
+    statsRow([['ok','已發放',amount(x=>x.status==='fulfilled')],['clock','待發放',amount(x=>x.status==='claimed')]],0)+
+    '<div class="chips">'+Object.entries({all:'全部',...names}).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${k===filter}">${v}</button>`).join('')+'</div>'+
+    cards(rows,(x,i)=>cardHead(x.username,nxTime(x.created_at),'$'+num(x.face_value),names[x.status]||x.status,'','gift')+
+     facts([['獎項',x.prize_name],['消耗',num(x.cost)+' NC'],['領取期限',nxTime(x.expires_at)],...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
+     `<footer data-item="${i}"><button data-action="label">${svg('edit')}${e(x.admin_status_text||'編輯標記')}</button>${live(x)?'<button data-action="cancel">取消獎項</button><button class="nx-primary" data-action="fulfill">確認發放</button>':''}</footer>`);
+   $('.nx-results').onclick=ev=>{
+    const b=ev.target.closest('button');if(!b)return;
+    if(b.dataset.filter)return show(b.dataset.filter);
+    const action=b.dataset.action,x=rows[b.closest('footer').dataset.item],label=action==='label',cancel=action==='cancel';
+    modal(label?'編輯標記':cancel?'取消獎項':'確認獎金發放',cardHead(x.username,x.prize_name,'$'+num(x.face_value),'','','')+
+     (label?`<label>標記文字<input maxlength="200" name="text" placeholder="留白清除" value="${e(x.admin_status_text)}"></label>`:cancel?'<label>取消原因<input name="reason" required maxlength="200"></label><small>取消不會自動退還 NC 幣。</small>':'<p>請確認已實際發放這筆獎金。</p>'),
+     label?'儲存':cancel?'確認取消':'確認已發放',async values=>{
+      if(cancel&&!values.reason.trim())throw Error('請填寫原因');
+      const res=await api((label?'claim-status-text':action)+'/'+encodeURIComponent(x.id),values);
+      if(label)x.admin_status_text=res.admin_status_text;
+      else{x.status=cancel?'cancelled':'fulfilled';x.cancel_reason=values.reason}
+      show(filter);toast('已更新紀錄');
+     },'gift');
+   };
+  }
+  $('form').onsubmit=ev=>{ev.preventDefault();show()};
+  $('#nxClaimsClear').onclick=()=>{$('[name=q]').value='';show()};show(panel.dataset.filter);
+ }
+ function activity(c){
+  panel.innerHTML=form('activity',titleRow('活動設定','','tune')+
+   toggle('checkin','每日簽到',c.checkinEnabled)+toggle('raffle','幸運抽獎',c.raffleEnabled)+
+   `<div class="nx-pair">${field('cost','每次扣除（NC）',c.raffleCost,100000)}${field('days','領取期限（天）',c.claimDays,365)}</div>
+    ${titleRow('簽到獎勵','單位 NC 幣','check')}<div class="nx-week">${c.rewards.map((v,i)=>field('day'+i,'DAY '+(i+1),v,10000)).join('')}<label>合計<output></output></label></div>
+    <label>正式活動辦法<textarea rows="5" name="rules" maxlength="8000">${e(c.rules)}</textarea></label>
+    <small>獎金由客服人工處理，系統不會自動匯款。</small>`,'儲存活動設定')+
+    '<details class="nx-paper nx-policy"><summary>使用條款與隱私政策</summary><div></div></details>';
+  const rewards=()=>Array.from($('.nx-week').querySelectorAll('input'),i=>Number(i.value));
+  const sum=()=>$('output').textContent=num(rewards().reduce((a,n)=>a+n,0));
+  $('.nx-week').oninput=sum;sum();
+  bind('form',f=>api('settings',{checkinEnabled:f.elements.checkin.checked,raffleEnabled:f.elements.raffle.checked,
+   raffleCost:Number(f.elements.cost.value),claimDays:Number(f.elements.days.value),rules:f.elements.rules.value,rewards:rewards()}));
+  const details=$('.nx-policy');
+  details.ontoggle=()=>{if(details.open&&!details.querySelector('form'))policies(details)};
+ }
+ async function policies(details){
+  const slot=details.querySelector('div');slot.textContent='資料讀取中…';
+  try{
+   const x=await api('policies');
+   if(!slot.isConnected)return;
+   slot.innerHTML=form('policy',`<small>目前版本 ${e(x.current.version)}${x.current.draft?'（草稿）':''}</small>
+    <label>新版本編號<input name="version" required maxlength="40" pattern="[A-Za-z0-9._\\-]+"></label>
+    <label>服務條款<textarea rows="8" name="terms" required minlength="100" maxlength="30000">${e(x.current.terms)}</textarea></label>
+    <label>隱私權政策<textarea rows="8" name="privacy" required minlength="100" maxlength="30000">${e(x.current.privacy)}</textarea></label>
+    <label class="nx-toggle">已確認營運主體、個資告知及正式內容<input type="checkbox" required name="confirm"></label>`,'發布並要求重新登入同意')+
+    titleRow('歷史版本')+facts(x.versions.map(v=>[v.version,nxTime(v.created_at)]))+
+    titleRow('會員同意紀錄','最近 200 筆')+facts(x.consents.map(v=>[v.username,v.version+' · '+nxTime(v.accepted_at)]));
+   slot.querySelector('form').onsubmit=ev=>{
+    ev.preventDefault();const payload=Object.fromEntries(new FormData(ev.target));
+    modal('發布新版本','<p>現有會員將全部登出，須重新登入並同意新條款。</p>','確認發布',async()=>{
+     await api('policies',{...payload,confirm:true});toast('已發布新版本');policies(details);
+    },'shield');
+   };
+  }catch(ex){slot.textContent=ex.message}
+ }
+ function turnover(t){
+  const row=({threshold='',nc=''}={})=>`<div class="nx-tier">${field('threshold','有效流水',threshold,1000000000)}${field('nc','獎勵 NC',nc,100000)}<button type="button" data-remove aria-label="移除門檻">${svg('close')}</button></div>`;
+  const block=(key,label)=>`<section class="nx-paper">${toggle(key,label,t[key+'Enabled'])}<div data-tiers="${key}">${t[key].map(row).join('')}</div><button type="button" data-add>＋ 新增門檻</button></section>`;
+  panel.innerHTML=`<form data-config="tiers"><div class="nx-split">${block('daily','每日任務')}${block('weekly','每週任務')}</div>${save('儲存流水任務')}</form>`;
+  $('form').onclick=ev=>{
+   const b=ev.target.closest('[data-add],[data-remove]');if(!b)return;
+   if(b.hasAttribute('data-add')){
+    if(b.previousElementSibling.children.length>=20)return toast('最多 20 組門檻',true);
+    b.previousElementSibling.insertAdjacentHTML('beforeend',row());
+   }else b.closest('.nx-tier').remove();
+   $('form').dataset.dirty='1';
+  };
+  const tiers=k=>Array.from($('[data-tiers="'+k+'"]').children,r=>({threshold:Number(r.querySelector('[name=threshold]').value),nc:Number(r.querySelector('[name=nc]').value)})).sort((a,b)=>a.threshold-b.threshold);
+  bind('form',f=>api('turnover',{dailyEnabled:f.elements.daily.checked,weeklyEnabled:f.elements.weekly.checked,daily:tiers('daily'),weekly:tiers('weekly')}));
+ }
+ const warning='<p class="nx-note">修改機率或名額前，請先暫停抽獎。獎項名額不足時活動會暫停。</p>';
+ function weights(x){
+  const w=x.weights,ids=['seth1','seth2','seth3','seth4','seth5','none'];
+  const opts=Object.keys(w.profiles).map(k=>`<option ${k===w.active?'selected':''}>${e(k)}</option>`).join('');
+  panel.innerHTML=form('weights',titleRow('抽獎機率方案','','pie')+
+   `<div class="nx-pair"><label>編輯方案<select name="edit">${opts}</select></label><label>正式使用方案<select name="active">${opts}</select></label></div>
+    <div id="nxWeights"></div><div class="nx-between"><small>權重合計</small><strong id="nxSum"></strong></div>${warning}`,'儲存機率方案');
+  const render=()=>{
+   const profile=w.profiles[val('[name=edit]')];
+   const box=$('#nxWeights');
+   box.innerHTML=profile.map((n,i)=>`<div class="nx-weight"><div><strong>${e(x.catalog.find(a=>a.id===ids[i])?.name||ids[i])}</strong><progress max="100"></progress></div>${field('weight','權重',n,1000000,0)}<b></b></div>`).join('');
+   box.oninput=()=>{
+    const parts=Array.from(box.children);
+    parts.forEach((r,i)=>profile[i]=Number(r.querySelector('input').value));
+    const total=profile.reduce((a,b)=>a+b,0);
+    parts.forEach((r,i)=>{
+     const pct=total?profile[i]/total*100:0;
+     r.querySelector('progress').value=pct;r.querySelector('b').textContent=pct.toFixed(2)+'%';
+    });
+    $('#nxSum').textContent=num(total);
+   };box.oninput();
+  };
+  $('[name=edit]').onchange=render;render();
+  bind('form',()=>api('weights',{active:val('[name=active]'),profiles:w.profiles}));
+ }
+ function catalog(x){
+  panel.innerHTML=warning+'<div class="nx-list">'+x.catalog.map((p,i)=>form(i,
+   titleRow('$'+num(p.face_value),p.id==='none'?'未中獎':'獎項 '+(i+1),'gift')+
+   `<label>獎品名稱<input name="title" value="${e(p.name)}" maxlength="80" required></label>`+
+   (p.id==='none'?'':field('stock','剩餘名額',p.stock,100000,0))+toggle('enabled','開放獎項',p.enabled),'儲存獎項')).join('')+'</div>';
+  bind('form',f=>{
+   const p=x.catalog[f.dataset.config];
+   return api('prize/'+encodeURIComponent(p.id),{name:f.elements.title.value,art:p.id,stock:Number(f.elements.stock?.value??p.stock),weight:0,enabled:f.elements.enabled.checked});
+  });
+ }
+ if(!$('[aria-busy=true]')&&(!panel.dataset.ready||!$('[data-dirty]')))await load();
+});
 })();
-

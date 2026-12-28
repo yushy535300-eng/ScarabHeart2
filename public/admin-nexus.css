@@ -1,202 +1,188 @@
-.nexus-admin{--nx-ink:#21372f;--nx-line:#dadfd8;--nx-dark:#214c3e;--nx-gold:#b58c4c;--nx-paper:#fffefa;color:var(--nx-ink)}
-.nexus-admin #mainContent{font-variant-numeric:tabular-nums}
-.nexus-admin #adminPages{gap:4px;border-bottom:1px solid var(--nx-line);padding-bottom:8px}
-.nexus-admin #adminPages button{border-color:transparent;border-radius:7px;font-size:14px}
-.nexus-admin #adminPages button[aria-current=page]{background:#233f34;color:white;border-color:#233f34}
-.nexus-admin :is(#content,#nexusWorkspace) h1{font-size:clamp(23px,2.4vw,32px);letter-spacing:-.04em;color:#20392e}
-.nexus-admin #content .page-heading .eyebrow{color:#896a3c;font-size:10px;letter-spacing:.19em}
-.nexus-admin #lineSearch label span,.nexus-admin #nexusWorkspace label{font-size:13px;font-weight:650;color:#43564b}
-.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) :is(.panel,.stat-card){border:1px solid var(--nx-line);border-radius:13px;background:#fffefa;box-shadow:0 2px 7px #25342908}
-.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) h2{font-size:18px;letter-spacing:.01em;color:#213a30}
-.nexus-admin #nexusClaimsBody .stat-card strong{color:var(--nx-dark);font-weight:750}
-.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) :is(td,th){font-size:14px;color:#33463d}
-.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) th{background:#f1f4ee;color:#415447}
-#nexusWorkspace{position:relative}
-#nexusWorkspace h1{padding-right:90px}
-.nexus-refresh{position:absolute;top:0;right:0}
-.nexus-refresh,.nexus-admin #refreshData,.prize-desk button,.prize-detail button{font:inherit;border:1px solid #ced9cf;background:white;color:#284537;border-radius:7px;padding:6px 12px;cursor:pointer}
-.prize-desk{margin-top:14px;background:#fffefa;border:1px solid var(--nx-line);border-top:3px solid #b49662;border-radius:14px;box-shadow:0 4px 18px #27392b09}
-.prize-bar,.prize-pages,.chips,.prize-dates,.case-actions,.case-editor{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.prize-bar{padding:16px 20px 8px;justify-content:space-between}
-.chips{gap:3px;background:#eff2ec;border-radius:9px;padding:3px}
-.chips button{border:0;background:transparent;font-size:13px}
-.chips b{font-size:12px;margin-left:3px}
-.chips [aria-pressed=true]{background:#203d31;color:white}
-.prize-dates{font-size:12px;color:#506054}
-.prize-dates input{min-width:0;border:1px solid #d8ded4;padding:6px 7px;color:#344b3c;border-radius:6px;background:#fff}
-.prize-tally{font-size:13px;color:#566459;padding:5px 20px 13px;border-bottom:1px solid var(--nx-line)}
-.case-row{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(100px,.85fr) minmax(90px,.85fr) minmax(95px,1fr) auto;align-items:center;gap:12px;padding:11px 20px;border-bottom:1px solid #e5e9e2;min-height:63px;overflow-wrap:anywhere}
-.case-row:hover,.case-row:focus-within{background:#f7f8f2}
-.case-row small,.prize-detail small{display:block;color:#59695f;font-size:12px;margin-top:3px}
-.case-row .who{border:0;padding:0;background:none;font-weight:700;font-size:15px}
-.case-row .who:hover{text-decoration:underline}
-.prize-value strong{color:#263b2d;font-size:17px}
-.case-state{display:inline-block;border-radius:20px;padding:2px 9px;font-size:12px;font-weight:700}
-.s-pending{background:#ece6f9;color:#67408a}.s-claimed{background:#fff0d7;color:#7a4b0e}.s-fulfilled{background:#dff1e5;color:#205e41}.s-cancelled{background:#fae5e0;color:#843527}.s-expired{background:#e8ebe8;color:#516056}
-.case-mark button{border-style:dashed;font-size:13px;max-width:100%;overflow-wrap:anywhere}
-.case-actions{justify-content:flex-end}
-.case-actions>button,.case-editor [data-act=save]{background:#244c3a;color:white;border-color:#244c3a}
-.case-actions details{position:relative}
-.case-actions summary{cursor:pointer;list-style:none;border:1px solid #ced9cf;border-radius:7px;padding:5px 10px;background:white}
-.case-actions summary::-webkit-details-marker{display:none}
-.case-actions details[open]>div{position:absolute;right:0;top:100%;min-width:128px;z-index:6;padding:4px;background:white;border:1px solid var(--nx-line);border-radius:9px;box-shadow:0 8px 20px #17261a24}
-.case-actions details button{width:100%;border:0;text-align:left}
-.case-actions [data-act=cancel]{color:#953d30}
-.case-editor{grid-column:1/-1;background:#eef3ec;padding:10px;border-radius:8px}
-.case-editor label{font-size:13px;font-weight:650;flex:1;min-width:130px}
-.case-editor input{display:block;margin-top:5px;width:100%;padding:8px;border-radius:5px;border:1px solid #abbaac}
-.prize-pages{justify-content:center}.prize-pages:has(button){padding:12px}
-.prize-desk button:disabled{opacity:.5;cursor:default}
-.queue-empty{padding:26px;text-align:center;color:#546758}
-.prize-detail{margin:0 0 0 auto;height:100dvh;max-height:100dvh;width:min(440px,96vw);max-width:100vw;padding:26px;border:0;border-left:3px solid #b99559;color:#243f32;background:#fffefa;box-shadow:-12px 0 42px #172b3026}
-.prize-detail::backdrop{background:#18272260}.prize-detail form{float:right}.prize-detail h2{margin:14px 0 3px}.prize-detail>strong{font-size:29px}.prize-detail dl{display:grid;grid-template-columns:auto 1fr;gap:8px;margin:20px 0;border-block:1px solid #d6dfd4;padding:16px 0}.prize-detail dd{margin:0;overflow-wrap:anywhere}
-@media(max-width:800px){.prize-bar{padding:12px}.case-row{grid-template-columns:1fr auto;gap:7px 12px;padding:13px}.case-actions{grid-column:1/-1;justify-content:flex-start}.case-actions details[open]>div{right:auto;left:0}.prize-value,.case-mark{text-align:right}.case-row button,.case-actions summary,.case-editor button{min-height:40px}.prize-tally{padding-inline:12px}.prize-dates{max-width:100%}.prize-dates input{max-width:43%}}
-.nexus-admin #nexusWorkspace #nexusStats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:9px}
-.nexus-admin #nexusWorkspace #nexusStats>div{background:#edf2ec;border:1px solid #d5e0d5;border-radius:10px;padding:12px 14px}
-.nexus-admin #nexusWorkspace #nexusStats h2{margin:4px 0 0;font-size:24px}
-.nexus-admin #nexusWorkspace .policy-fold{margin-top:20px;border-top:1px solid #d7ded4;padding:14px 0 2px}
-.policy-fold summary{font-weight:700;cursor:pointer}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings,#credit){display:grid;gap:12px}
-.nexus-admin #nexusWorkspace input:not([type=checkbox]),.nexus-admin #nexusWorkspace select,.nexus-admin #nexusWorkspace textarea{border:1px solid #bfcdbf;border-radius:7px;padding:8px;color:#263b2c;background:#fff}
-.nexus-admin #nexusWorkspace button{cursor:pointer;border-radius:7px}
-.nexus-admin #nexusWorkspace :is(button[type=submit],#saveProfile,[data-save]){justify-self:start;border:1px solid #284b3c;background:#284b3c;color:white;font-weight:650;padding:8px 14px}
-.nexus-admin #nexusWorkspace #status:empty{display:none}
-.nexus-admin #nexusWorkspace .pct-bar{height:5px;background:#e7eade}.nexus-admin #nexusWorkspace .pct-bar i{background:#aa8750}
-.nexus-admin #nexusClaimsBody .stats-grid{gap:10px}.nexus-admin #nexusClaimsBody .stat-card{background:linear-gradient(135deg,#fffefa,#f5f5ed);border-bottom:2px solid #c2a571}
-.prize-desk :focus-visible,.prize-detail :focus-visible{outline:2px solid #678b76;outline-offset:2px}
+/* Nexus workspace */
+.nexus-admin #mainContent,.nx-dialog {
+ --forest:#213e34;--ink:#203b31;--muted:#627168;--edge:#e2e7df;--fog:#eef2eb;
+ --green:#297456;--amber:#a2691b;--gap:14px;
+
+}
+.nexus-admin #mainContent [hidden],.nx[hidden],.nx [hidden],#nxHeading[hidden]{display:none!important}
+.nx,.nexus-admin #adminPages{font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Noto Sans CJK TC",sans-serif;color:var(--ink);font-variant-numeric:tabular-nums}
+.nx *{box-sizing:border-box;min-width:0;overflow-wrap:anywhere}
+.nx :is(h1,h2,h3,p,dl,dt,dd,section,article,form,header,footer,label){margin:0;padding:0;letter-spacing:normal}
+.nx .nx-icon,#adminPages .nx-icon{display:inline-block;width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.nx h1{font-size:25px;line-height:1.35;letter-spacing:.01em;font-weight:750;color:var(--forest)}
+.nx h2{font-size:17px;line-height:1.4;display:flex;align-items:center;gap:8px;color:var(--ink);font-weight:700}
+.nx small,.nx dt{display:block;color:var(--muted);font-size:13px;line-height:1.55;font-weight:500}
+.nx .nx-amber{color:var(--amber)}.nx .nx-positive{color:var(--green)}
+.nx button,.nx summary,.nexus-admin #adminPages button{
+ display:inline-flex;align-items:center;justify-content:center;gap:6px;
+ cursor:pointer;font:inherit;font-size:14px;line-height:1.35;font-weight:600;
+ border-radius:10px;padding:9px 14px;min-height:40px;color:var(--forest);
+ box-shadow:none;background:white;border:1px solid #dce4dc;transition:background .15s,box-shadow .15s;
+}
+.nx summary{list-style:none}.nx summary::-webkit-details-marker{display:none}
+.nx button .nx-icon,.nx summary .nx-icon{width:16px;height:16px}
+.nx :is(button,summary):hover,.nexus-admin #adminPages button:hover{background:var(--fog)}
+.nx button:disabled{opacity:.45;cursor:default}
+.nx button:focus-visible,.nx summary:focus-visible,.nexus-admin #adminPages button:focus-visible{outline:3px solid #79ad93;outline-offset:2px}
+.nx button:is(.nx-primary,[data-act=fulfill],[data-act=claim],[data-confirm],[data-act=save]),.nexus-admin #adminPages button[aria-current=page]{background:var(--forest);color:white;border-color:var(--forest)}
+.nx button.nx-primary:not(:disabled):hover{background:#2f5748}
+.nx button.nx-plain,.nx button.nx-tag{border:none;padding:5px;background:transparent}
+.nx .nx-heading,.nx-heading,.nx .nx-title,.nx .nx-between{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nx .nx-title{margin:20px 0 10px}
+.nx .nx-title small{text-align:right}
+#nxRefresh{width:38px;height:38px;min-height:0;padding:0;border-color:#e6eae4;border-radius:12px}
+#nxRefresh .nx-icon{width:18px;height:18px}
+.nexus-admin #adminPages{display:grid;grid-template-columns:repeat(var(--tabs),minmax(0,1fr));gap:10px;margin:16px 0 20px}
+.nexus-admin #adminPages button{padding:12px 4px;border:1px solid #e7ebe4;min-height:54px;gap:9px;font-size:15px;border-radius:13px}
+.nx .nx-paper,.nx .nx-stats article{padding:18px;border:1px solid #e7ebe4;border-radius:16px;background:white;box-shadow:0 2px 4px #1b362904}
+.nx .nx-paper>.nx-title:first-child{margin-top:0}
+.nx .nx-stats{display:grid;grid-auto-columns:minmax(0,1fr);grid-auto-flow:column;gap:var(--gap);margin:var(--gap) 0}
+.nx .nx-stats article{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:6px 10px}
+.nx .nx-stats article>div{grid-column:1/-1;font-size:12px;font-weight:500}
+.nx .nx-stats article strong{font-size:clamp(24px,2.4vw,33px);font-weight:650;line-height:1.2;letter-spacing:-.025em}
+.nx .nx-stats .nx-dark{background:var(--forest);color:white;border-color:var(--forest)}
+.nx .nx-dark small,.nx .nx-dark svg{color:#dae6da}
+.nx .nx-metrics,.nx .nx-pair,.nx .nx-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+.nx .nx-metrics{gap:0;padding:6px 10px}
+.nx .nx-metrics>div,.nx .nx-id{display:flex;align-items:center;gap:11px}
+.nx .nx-metrics>div{padding:14px 12px}
+.nx .nx-metrics>div:nth-child(n+3){border-top:1px solid var(--edge)}
+.nx .nx-metrics strong,.nx .nx-id strong{display:block;font-size:21px;line-height:1.4;font-weight:650}
+.nx .nx-metrics i,.nx .nx-id i{border-radius:11px;color:#476554;background:var(--fog);width:38px;height:38px;flex:none;display:grid;place-items:center}
+.nx .nx-id i{border-radius:50%}
+.nx .nx-id div:first-of-type{flex:1}
+.nx .nx-id div:first-of-type strong{font-size:17px}
+.nx .nx-id div:last-child{text-align:right;max-width:48%}
+.nx .nx-id small{font-size:12px;margin-top:2px}
+.nx .nx-list{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
+.nx .nx-list>article:only-child{grid-column:1/-1}
+.nx .nx-facts{margin-top:14px;padding-top:10px;border-top:1px solid var(--edge);display:grid;gap:6px}
+.nx .nx-facts>div,.nx .confirm-info{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.nx .nx-facts dt{flex-shrink:0;max-width:45%}
+.nx .nx-facts dd{font-weight:550;color:#25372e;text-align:right}
+.nx .nx-columns{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.nx .nx-columns>div{display:block}.nx .nx-columns dd{text-align:left;margin-top:3px}.nx .nx-columns dt{max-width:100%}
+.nx footer,.nx .confirm-actions,.nx .nx-pages{display:flex;gap:9px;margin-top:14px}
+.nx footer>*,.nx .confirm-actions button{flex:1}
+.nx .nx-pages{justify-content:center;align-items:center}
+.nx footer summary,.nx .nx-more summary{width:100%}
+.nx .nx-more{margin-top:14px}
+.nx .case-row footer details{position:relative}
+.nx .case-row footer details>div{position:absolute;z-index:3;right:0;bottom:calc(100% + 6px);border:1px solid var(--edge);padding:4px;box-shadow:0 6px 20px #1e382420;background:white;border-radius:12px;min-width:135px;display:grid}
+.nx .case-row footer details button{border:none}
+.nx button[data-act=cancel],.nx [role=alert]{color:#a93732}
+.nx .case-editor{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.nx .case-editor label{width:100%}
+.nx .chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.nx .chips button{padding:6px 12px;min-height:34px;background:transparent;border:none;border-radius:30px;color:var(--muted)}
+.nx .chips button[aria-pressed=true]{background:#e0e8de;color:#193d30;font-weight:700}
+.nx .nx-empty{grid-column:1/-1;background:white;border-radius:16px;text-align:center;display:flex;gap:12px;align-items:center;justify-content:center;padding:44px 12px;color:var(--muted);margin-top:12px}
+.nx label{display:grid;gap:6px;font-size:13px;color:#485f52;font-weight:600}
+.nx input:not([type=checkbox]),.nx select,.nx textarea{
+ display:block;max-width:100%;width:100%;border:1px solid #dce3dc;border-radius:10px;color:#24392f;background:#fff;
+ padding:8px 12px;box-shadow:none;min-height:42px;font:inherit;font-size:15px;font-weight:500;line-height:1.45
+}
+.nx textarea{resize:vertical;line-height:1.7}
+.nx input:focus,.nx select:focus,.nx textarea:focus{outline:2px solid #91b5a4;outline-offset:1px}
+.nx .nx-scope,.nx .nx-find{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(42%,160px),1fr));align-items:end;gap:10px}
+.nx .nx-find{grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.nx .nx-find label{position:relative;display:flex;align-items:center}
+.nx .nx-find svg{position:absolute;left:12px;color:var(--muted);width:16px}
+.nx .nx-find input[name=q]{padding-left:34px}
+.nx .nx-filters{display:grid;grid-template-columns:1fr 1fr;align-items:end;gap:var(--gap);scroll-margin-top:84px}
+.nx .nx-filters .nx-id i{border-radius:10px}
+.nx .nx-form,.nx-dialog form{display:grid;gap:16px}
+.nx .nx-form .nx-title{margin:0}
+.nx .nx-form .nx-title:not(:first-child){padding-top:18px;border-top:1px solid var(--edge)}
+.nx .nx-toggle{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--ink)}
+.nx .nx-toggle input{appearance:none;width:42px;flex:none;height:24px;min-height:0;padding:3px;margin:0;border-radius:20px;background:#c5cfc9;border:0;cursor:pointer}
+.nx .nx-toggle input:checked{background:#34604b}
+.nx .nx-toggle input:before{content:"";display:block;width:18px;height:18px;border-radius:50%;background:white;transition:transform .15s}
+.nx .nx-toggle input:checked:before{transform:translateX(18px)}
+.nx .nx-week{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px}
+.nx .nx-week label{text-align:center;letter-spacing:.04em;font-size:12px;font-weight:500}
+.nx .nx-week input[type=number],.nx .nx-week output{text-align:center;padding:6px 2px;min-height:38px}
+.nx .nx-week output{background:#e4ebe2;font-weight:700;border-radius:10px;font-size:16px}
+.nx input::-webkit-inner-spin-button{appearance:none}
+.nx .nx-save{width:100%;min-height:46px}
+.nx .nx-policy,.nx .nx-split+.nx-save{margin-top:14px}
+.nx .nx-policy summary{border:none;width:100%;justify-content:space-between;font-size:16px;padding:0}
+.nx .nx-policy summary:after{content:'展開';font-size:13px}
+.nx .nx-policy[open] summary:after{content:'收合'}
+.nx .nx-policy form{border:none;padding:16px 0}
+.nx .nx-weight,.nx .nx-tier{display:grid;grid-template-columns:1.5fr 1fr auto;align-items:end;gap:10px;padding:12px 0;border-bottom:1px solid var(--edge)}
+.nx .nx-tier+div label,.nx .nx-weight+div label{font-size:0;gap:0}
+.nx .nx-tier button{padding:7px}
+.nx [data-add]{width:100%;margin-top:16px}
+.nx .nx-weight{align-items:center;grid-template-columns:minmax(0,1fr) minmax(78px,23%) 68px}
+.nx .nx-weight b{text-align:right}
+.nx .nx-weight progress{width:100%;height:6px;display:block;appearance:none;overflow:hidden;border-radius:8px;margin-top:6px;accent-color:#42765c}
+.nx progress::-webkit-progress-bar{background:var(--fog)}.nx progress::-webkit-progress-value{background:#42765c}
+.nx .nx-note,.nx .nx-inset{padding:12px;color:#41574b;background:var(--fog);border-radius:10px}
+.nx .nx-note{margin-bottom:12px;color:#795b29;background:#faf6eb;font-size:13px}
+dialog.nx-dialog{width:min(350px,calc(100vw - 28px));max-height:90dvh;overflow:auto;box-sizing:border-box;margin:auto;padding:19px;background:white;border-radius:20px;border:none;box-shadow:0 20px 65px #13271f24}
+dialog.nx-dialog::backdrop{background:rgba(23,44,34,.36);backdrop-filter:blur(3px)}
+dialog.nx-dialog :is(.nx-title,footer){margin:0}
+dialog.nx-dialog .nx-title button{min-height:28px}
+dialog.nx-dialog .nx-title h2{font-size:19px}
+dialog.nx-dialog .nx-inset strong{font-size:16px}
+dialog.nx-dialog .nx-between{border-top:1px solid var(--edge);padding-top:12px}
+.nx.prize-confirm p,.nx.prize-detail p{margin:12px 0}
+.nx.prize-confirm .confirm-info,.nx.prize-detail dl{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:12px;background:var(--fog);border-radius:10px;margin:12px 0}
+.nx.prize-confirm b,.nx.prize-detail dd{text-align:right}
+.nx.prize-confirm>strong,.nx.prize-detail>strong{font-size:25px}
+.nx.prize-detail form{float:right}
+@media(min-width:960px){
+ .nx .nx-dashboard{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--gap)}
+ .nx .nx-dashboard>section:nth-child(2){grid-column:1/-1;grid-row:2}
+ .nx [data-view=activity],.nx [data-view=weights]{max-width:820px;margin:auto}
+}
+@media(max-width:1000px){
+ .nx .nx-week{grid-template-columns:repeat(4,minmax(0,1fr))}
+ .nx .nx-filters{grid-template-columns:1fr}
+}
 @media(max-width:720px){
-.nexus-admin #nexusWorkspace .scroll table{width:100%;min-width:0}
-.nexus-admin #nexusWorkspace .scroll tr{display:flex;align-items:center;flex-wrap:wrap;gap:5px 12px;padding:10px;border-bottom:1px solid #d4ded3}
-.nexus-admin #nexusWorkspace .scroll :is(thead,tbody){display:block}
-.nexus-admin #nexusWorkspace .scroll td{display:block;max-width:100%;overflow-wrap:anywhere;padding:2px;border:0;font-size:14px}
-.nexus-admin #nexusWorkspace .scroll td:first-child{font-weight:700}
-.nexus-admin #nexusWorkspace #nexusStats{grid-template-columns:1fr 1fr}
-.nexus-admin #nexusWorkspace section{padding:12px}
-.case-row button,.case-actions summary{min-height:44px}
+ .nexus-admin #mainContent{--gap:10px}
+ 
+ .nx h1{font-size:22px}.nx h2{font-size:17px}
+ .nexus-admin #adminPages{gap:6px;margin:13px 0 14px}
+ .nexus-admin #adminPages button{flex-direction:column;gap:5px;min-height:65px;font-size:13px;padding:8px 1px;border-radius:12px}
+ .nexus-admin #adminPages button .nx-icon{width:20px;height:20px}
+ .nx .nx-split{grid-template-columns:1fr}
+ .nx .nx-paper{padding:14px}
+ .nx .nx-stats{gap:7px;margin:12px 0}
+ .nx .nx-stats article{padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:6px;border-radius:13px}
+ .nx .nx-stats small{font-size:12px}
+ .nx .nx-stats article strong{font-size:clamp(20px,6.2vw,27px)}
+ .nx .nx-stats article>div{font-size:11px}
+ .nx .nx-metrics{padding:5px 9px}
+ .nx .nx-metrics>div{padding:12px 5px;gap:8px}
+ .nx .nx-metrics i{width:33px;height:33px}
+ .nx .nx-metrics small{font-size:12px}
+ .nx .nx-metrics strong{font-size:19px}
+ .nx .nx-scope{gap:9px}
+ .nx .nx-scope select,.nx input:not([type=checkbox]),.nx textarea{font-size:16px;padding:8px 10px}
+ .nx .nx-find{gap:6px}
+ .nx .nx-find .nx-primary{padding:10px 13px}
+ .nx .nx-find input[name=q]{padding-left:33px}
+ .nx .nx-title{margin:18px 0 9px}
+ .nx .nx-week{gap:8px}
+ .nx .nx-week input[type=number]{padding:6px 1px}
+ .nx .nx-form{gap:15px}
+ .nx .chips button{font-size:13px;padding:7px 10px}
+ .nx footer button,.nx footer summary{padding:9px 5px;min-height:42px}
+ .nx .nx-list{grid-template-columns:1fr}
+ .nx .nx-id{gap:9px}
+ .nx .nx-id strong{font-size:19px}
+ .nx .nx-id div:first-of-type strong{font-size:16px}
 }
-@media(max-width:880px){
-.nexus-admin #nexusWorkspace section table{width:100%;min-width:0;table-layout:auto;display:block}
-.nexus-admin #nexusWorkspace section thead{display:none}
-.nexus-admin #nexusWorkspace section tbody{display:grid;gap:10px;min-width:0}
-.nexus-admin #nexusWorkspace section tbody tr{display:grid;grid-template-columns:1fr;gap:6px;min-width:0;background:#fafbf7;border:1px solid #d7dfd5;border-radius:10px;padding:12px}
-.nexus-admin #nexusWorkspace section tbody td{display:grid;grid-template-columns:minmax(65px,33%) minmax(0,1fr);align-items:center;gap:8px;min-width:0;width:100%;box-sizing:border-box;text-align:left;white-space:normal;border:none;padding:3px 0;overflow-wrap:anywhere}
-.nexus-admin #nexusWorkspace section td:before{content:attr(data-caption);color:#627064;font-size:12px;font-weight:600}
-.nexus-admin #nexusWorkspace section td>*{max-width:100%;min-width:0}
-.nexus-admin #nexusWorkspace section td input:not([type=checkbox]){min-width:0}
-.nexus-admin #nexusWorkspace section td:has(input):before{align-self:center}
-.nexus-admin #nexusWorkspace section td small,.nexus-admin #nexusWorkspace section td button:not(:first-child){grid-column:2}
-.nexus-admin #nexusWorkspace .scroll,.nexus-admin #nexusClaimsBody .table-wrap{overflow-x:visible!important}
-.nexus-admin #nexusClaimsBody .member-table{min-width:0!important}
-.nexus-admin #nexusClaimsBody .member-table td{white-space:normal!important;overflow-wrap:anywhere}
-.nexus-admin #mainContent,.nexus-admin #content,.nexus-admin #nexusWorkspace,.nexus-admin #nexusClaimsBody{min-width:0;max-width:100%}
-.nexus-admin #lineSearch{gap:10px!important}.nexus-admin #lineSearch label{min-width:min(100%,130px)!important}
-.nexus-admin #lineSearch select,.nexus-admin #lineSearch input{width:100%;min-width:0;font-size:16px}
-.prize-desk{background:transparent;border:0;box-shadow:none}
-.prize-bar,.prize-tally{background:#fffefa}.prize-bar{border-radius:12px 12px 0 0}
-.prize-tally{border-radius:0 0 12px 12px}.prize-list{display:grid;gap:10px;margin-top:12px}
-.case-row{border:1px solid #d3dcd0;border-radius:12px;background:#fffefa;padding:14px;grid-template-columns:minmax(0,1fr) minmax(85px,auto);gap:8px 14px}
-.case-row .who{font-size:16px;line-height:1.25;min-height:30px}.prize-value strong{font-size:19px}
-.case-actions{border-top:1px solid #e5eae1;padding-top:10px;display:flex;justify-content:space-between}
-.case-actions details{margin-left:auto}.case-actions details[open]>div{right:0;left:auto}
-.case-mark{min-width:0}.case-editor{align-items:stretch}.case-editor label{flex-basis:100%}
-.prize-dates{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);width:100%}.prize-dates input{width:100%;max-width:none;box-sizing:border-box;font-size:14px}
-.chips{max-width:100%;flex-wrap:wrap}.chips button{min-height:40px}
+@media(max-width:375px){
+ 
+ .nx .nx-paper{padding:11px}
+ .nx .nx-stats article{padding:9px}
+ .nx .nx-metrics i{width:25px;height:28px}
+ .nx .nx-metrics>div{padding:10px 1px;gap:5px}
+ .nx .nx-metrics small{font-size:11px}
+ .nx .nx-pair{gap:5px}.nx .nx-pair label{font-size:12px}
+ .nexus-admin #adminPages button{font-size:12px}
 }
-
-.prize-confirm{box-sizing:border-box;width:min(420px,calc(100vw - 32px));max-height:90vh;overflow:auto;margin:auto;padding:24px;border:1px solid #d6dfd4;border-radius:18px;background:#fffefa;color:#243f32;box-shadow:0 18px 70px #172b3040;text-align:center}.prize-confirm::backdrop{background:#18272280}.prize-confirm h2{margin:0 0 8px;font-size:22px}.prize-confirm p{margin:8px 0;color:#59695f}.prize-confirm .confirm-info{display:grid;grid-template-columns:auto 1fr;gap:12px;text-align:left;padding:18px 0;border-top:1px solid #d6dfd4;margin-top:18px}.prize-confirm .confirm-info b{text-align:right;overflow-wrap:anywhere}.prize-confirm>strong{display:block;font-size:32px;margin:8px 0 24px}.prize-confirm .confirm-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}.prize-confirm button{font:inherit;min-height:48px;border:1px solid #ced9cf;border-radius:9px;background:white;color:#244c3a;cursor:pointer}.prize-confirm [data-confirm]{background:#244c3a;color:white;border-color:#244c3a}.prize-confirm button:disabled{opacity:.55;cursor:wait}.prize-confirm .confirm-error{color:#953d30}.case-actions summary{display:flex;align-items:center;white-space:nowrap;box-sizing:border-box;width:auto;padding-inline:12px}
-
-/* Shared Nexus administration visual system */
-.nexus-admin{--nx-paper:#fff;--nx-line:#e5ebe3;--nx-dark:#203d31}
-.nexus-admin #adminPages:not([hidden]){display:flex;gap:6px;border:0;padding:0;margin-bottom:14px}
-.nexus-admin #adminPages button:not([hidden]){flex:1 1 0;min-width:0;white-space:normal;line-height:1.3;background:#fff;border:1px solid #e5ebe3;border-radius:10px;padding:10px 4px;font-weight:650;color:#426052}
-.nexus-admin #adminPages button[aria-current=page]{background:#203d31;color:#fff;border-color:#203d31}
-.nexus-admin :is(#nexusClaimsBody,#nexusWorkspace) :is(.panel,.stat-card){background:#fff;border:1px solid #e5ebe3;box-shadow:none;border-radius:14px}
-.nexus-admin #content .page-heading .eyebrow{display:none}
-.nexus-admin #content .page-heading p{font-size:13px;color:#627469}
-.nexus-admin #lineSearch{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr)) auto auto;align-items:end!important}
-.nexus-admin #lineSearch label{min-width:0!important}
-.nexus-admin #lineSearch input,.nexus-admin #lineSearch select{width:100%;box-sizing:border-box;min-width:0}
-.nexus-admin :is(#content,#nexusWorkspace) button.primary{background:#203d31;color:white;border-color:#203d31;border-radius:9px}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings){grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings)>*{min-width:0;max-width:100%}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings)>:is(textarea,button,h2,h3,p,fieldset){grid-column:1/-1}
-.nexus-admin #nexusWorkspace textarea{width:100%;box-sizing:border-box}
-.nexus-admin .prize-desk{border-top:1px solid #e5ebe3;box-shadow:none;background:#fff}
-.nexus-admin .case-row{background:#fff;border-color:#e5ebe3}
-.nexus-admin .prize-bar,.nexus-admin .prize-tally{background:#fff}
-.nexus-admin .case-actions>button,.nexus-admin .case-actions summary{min-height:40px;border-radius:9px}
-.nexus-admin .prize-confirm{width:min(340px,calc(100vw - 28px));background:#fff;padding:20px}
-.nexus-admin #nexusWorkspace .scroll{max-width:100%}
-@media(max-width:880px){
-.nexus-admin #lineSearch{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-.nexus-admin #lineSearch label:has(input){grid-column:1/-1}
-.nexus-admin #lineSearch>button{min-height:42px}
-.nexus-admin #adminPages button:not([hidden]){font-size:12px;padding:9px 2px}
-.nexus-admin .case-actions>button,.nexus-admin .case-actions>details{flex:1;min-width:0;margin:0}
-.nexus-admin .case-actions summary{justify-content:center;width:100%}
-.nexus-admin .case-actions>details:only-child{flex:0 1 auto;margin-left:auto}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings) input:not([type=checkbox]){width:100%;box-sizing:border-box;min-width:0}
-}
-
-/* Reference layout: light sage canvas, white cards, forest green controls */
-.nexus-admin{--nx-dark:#233b30;--nx-paper:#fff;--nx-line:#e0e6dd}
-.nexus-admin #content,.nexus-admin #nexusWorkspace{background:#f2f4f0;border-radius:18px;padding:clamp(12px,2vw,24px);box-sizing:border-box}
-.nexus-admin #adminPages button:not([hidden]){border:0;border-radius:12px;white-space:nowrap;min-height:54px;font-weight:600}
-.nexus-admin #adminPages button[aria-current=page]{background:#233b30;color:#fff}
-.nexus-admin #lineSearch{background:white;border:0;border-radius:14px;padding:12px;gap:8px!important}
-.nexus-admin #lineSearch input,.nexus-admin #lineSearch select{border:1px solid #d5dad5;border-radius:18px;min-height:36px;background:white}
-.nexus-admin #nexusClaimsBody .stat-card{background:white;border:0;box-shadow:none;border-radius:12px;padding:14px}
-.nexus-admin #nexusClaimsBody .stats-grid .stat-card:first-child{background:#233b30;color:white}
-.nexus-admin #nexusClaimsBody .stats-grid .stat-card:first-child :is(strong,small,span,h2,p){color:inherit}
-.nexus-admin .prize-desk{background:transparent;border:0;box-shadow:none}
-.nexus-admin .prize-list{display:grid;gap:12px}
-.nexus-admin .case-row{border:0;border-radius:14px;background:white;padding:14px}
-.nexus-admin .case-actions>button{background:#233b30;border-color:#233b30}
-.nexus-admin .case-actions summary{border-radius:20px;background:white}
-.nexus-admin .s-claimed,.nexus-admin .s-pending{background:transparent;color:#987638}
-.nexus-admin .s-fulfilled{background:transparent;color:#42734e}
-.nexus-admin .chips{background:transparent}
-.nexus-admin .chips [aria-pressed=true]{background:#e6ebe4;color:#233b30}
-.nexus-admin #nexusWorkspace :is(#settings,#turnoverSettings){background:white;border-radius:14px;padding:14px}
-.nexus-admin #nexusWorkspace :is(button[type=submit],#saveProfile,[data-save]){background:#233b30;border-color:#233b30}
-@media(max-width:880px){
-.nexus-admin #adminPages button:not([hidden]){font-size:clamp(10px,3vw,14px);padding:8px 2px}
-.nexus-admin #lineSearch{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto!important}
-.nexus-admin #lineSearch label:has(select){grid-column:auto}
-.nexus-admin #lineSearch label:has(input){grid-column:1/2}
-.nexus-admin .case-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.nexus-admin .case-actions> :only-child{grid-column:1/-1;width:100%}
-.nexus-admin .case-actions>details{width:100%}
-.nexus-admin .case-actions summary{min-height:44px}
-}
-
-/* Compact reference layout corrections */
-.nexus-admin #content .page-heading{display:flex!important;justify-content:space-between;align-items:center;margin:0 0 12px;padding:0;min-height:0}
-.nexus-admin #content .page-heading .heading-brand{display:flex!important;min-width:0}
-.nexus-admin #content .page-heading h1{display:block!important;font-size:22px;margin:0;color:#233b30}
-.nexus-admin #content .page-heading :is(img,p,.eyebrow){display:none!important}
-.nexus-admin #content .page-heading .heading-actions{margin:0!important;width:auto!important}
-.nexus-admin #content .page-heading #refreshData{padding:8px!important;min-width:36px;min-height:36px}
-.nexus-admin #content section.panel:has(>#lineSearch){padding:12px!important;border:0!important;border-radius:14px;background:#fff;box-shadow:none!important}
-.nexus-admin #lineSearch{padding:0!important;grid-template-columns:repeat(2,minmax(0,1fr))  auto auto!important;gap:8px!important;align-items:end!important}
-.nexus-admin #lineSearch label:has(select){grid-column:span 2!important}
-.nexus-admin #lineSearch label:has(input){grid-column:1/3!important}
-.nexus-admin #lineSearch label:has(input)>span{display:none}
-.nexus-admin #lineSearch label{margin:0!important;padding:0!important;gap:4px!important}
-.nexus-admin #lineSearch :is(input,select,button){height:40px!important;min-height:40px!important;margin:0!important;font-size:14px!important}
-.nexus-admin #lineSearch button{padding:0 10px!important;width:auto!important}
-.nexus-admin #lineSearch #nexusClear{color:#626b64!important;padding:0 2px!important}
-.nexus-admin .prize-dates{display:none!important}
-.nexus-admin #nexusWorkspace #settings{display:flex!important;flex-direction:column;align-items:stretch;gap:12px!important;padding:0!important}
-.nexus-admin #nexusWorkspace #settings>*{width:100%;box-sizing:border-box;margin:0!important}
-.nexus-admin #nexusWorkspace #settings label:has(input[type=checkbox]){display:flex;align-items:center;gap:10px;min-height:44px}
-.nexus-admin #nexusWorkspace #settings textarea{min-height:120px}
-.nexus-admin #nexusWorkspace #settings button[type=submit]{width:100%;min-height:44px}
-.nexus-admin #nexusClaimsBody .nx-metric-group{border:0!important;border-radius:16px!important;padding:12px!important}
-.nexus-admin #nexusClaimsBody .nx-overview .nx-metric{border:0!important;border-radius:14px!important}
-.nexus-admin #nexusClaimsBody .nx-metric strong{font-size:clamp(18px,5vw,28px)!important}
-.nexus-admin #nexusClaimsBody .nx-overview .nx-metric strong{font-size:clamp(22px,6vw,32px)!important}
-.nexus-admin #nexusClaimsBody .nx-metric-group .nx-metric:nth-child(n+3){border-top:1px solid #e0e6dd;padding-top:12px}
-@media(max-width:880px){.nexus-admin #lineSearch{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto!important}.nexus-admin #lineSearch label:has(select){grid-column:span 2!important}.nexus-admin #lineSearch label:has(input){grid-column:1/3!important}}
-/* Rebuilt Nexus card components */
-.nexus-admin #adminPages button:not([hidden]){display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 0;white-space:nowrap;font-size:12px;padding:8px 2px}.nexus-admin #adminPages svg{width:19px;height:19px;flex:none}.nexus-admin #adminPages{flex-wrap:nowrap!important;overflow:visible!important}.nexus-admin #content .page-heading{display:flex!important;align-items:center;justify-content:space-between;padding:0;margin:0 0 12px}.nexus-admin #content .page-heading h1{display:block!important;font-size:21px}.nexus-admin #content .page-heading :is(img,p,.eyebrow){display:none!important}.nexus-admin #content .heading-actions{width:auto!important;margin:0!important}.nexus-admin #lineSearch{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto!important;padding:0!important;gap:8px!important}.nexus-admin #lineSearch label:has(select){grid-column:span 2!important}.nexus-admin #lineSearch label:has(input){grid-column:1/3!important}.nexus-admin #lineSearch label{min-width:0!important;margin:0!important}.nexus-admin #lineSearch button{width:auto!important;padding:8px!important}.nexus-admin #content section:has(>#lineSearch){padding:12px!important}.nx-member-list,.nx-record-list{display:grid;gap:10px}.nx-member,.nx-record{background:white;border:1px solid #e0e6dd;border-radius:14px;padding:14px;min-width:0;color:#203d31}.nx-member header,.nx-member footer{display:flex;justify-content:space-between;gap:10px;align-items:center}.nx-member header>div{min-width:0;overflow-wrap:anywhere}.nx-member header>div:last-child{text-align:right}.nx-member header small{display:block;color:#65776b;font-size:12px}.nx-member header strong{font-size:19px}.nx-member-meta,.nx-record dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px 0;margin:10px 0;border-block:1px solid #e0e6dd}.nx-member-meta span,.nx-record dt{font-size:12px;color:#65776b}.nx-member-meta b,.nx-record dd{display:block;color:#203d31;font-size:14px;margin:3px 0;overflow-wrap:anywhere}.nx-member footer button{flex:1;min-height:42px;border-radius:9px}.nx-record header{font-weight:700}.nexus-admin .prize-tally{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:transparent;padding:0;margin:10px 0;border:0}.prize-tally article{background:#fff;padding:14px;border-radius:14px}.prize-tally article:first-child{background:#203d31;color:white}.prize-tally small,.prize-tally strong{display:block}.prize-tally strong{font-size:22px;margin-top:6px}.nexus-admin #nexusWorkspace #settings{display:flex!important;flex-direction:column;gap:12px;padding:0!important}.nx-switches{display:grid;gap:8px}.nx-switches label{padding:10px;border-bottom:1px solid #e0e6dd}.nx-settings-pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.nexus-admin #nexusWorkspace #week{grid-template-columns:repeat(4,minmax(0,1fr))!important}.nexus-admin #nexusWorkspace #week input{min-width:0!important}.nexus-admin #nexusWorkspace #settings button{width:100%;min-height:44px}.nexus-admin #nexusClaimsBody .nx-metric-group .nx-metric:nth-child(n+3){border-top:1px solid #e0e6dd}.nexus-admin #nexusClaimsBody .nx-metric strong{font-size:clamp(18px,5vw,26px)!important}.nexus-admin #nexusWorkspace #status:empty{display:none!important}
