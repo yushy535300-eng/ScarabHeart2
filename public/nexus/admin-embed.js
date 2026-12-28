@@ -5,6 +5,11 @@ if(!root)return;
 let version=0;
 const views=new Map();
 const messages={
+ vvip_upcoming:'封測期間僅限指定的 TZ 帳號，無法對外開放。',
+ diamond_rules_changed:'其他管理員已更新鑽石任務，請重新整理後再編輯。',
+ diamond_rules_invalid:'請檢查鑽石門檻、獎勵及級距順序。',
+ diamond_invalid:'請刷新日期並確認報表數字，儲值金額不可為負。',diamond_claimed:'會員已領取，無法修改這一期的報表。',
+ vvip_conflict:'另一位管理員已更新設定，請刷新後再修改。',vvip_pause:'請先暫停鑽石抽獎。',
  insufficient_points:'餘額不足',points_overflow:'餘額超過上限',member_not_found:'找不到此會員',
  close_raffle_before_edit:'請先到活動設定暫停抽獎，再修改機率或名額。',
  invalid_weight_profile:'請確認每組方案至少有一項獎金權重大於零。',
@@ -130,7 +135,8 @@ document.addEventListener('admin:global',async event=>{
  function claims(list){
   const names={pending:'待領取',claimed:'待發放',cancelled:'已取消',expired:'已過期',fulfilled:'已發放',not_won:'未中獎'};
   const live=x=>['claimed','pending'].includes(x.status);
-  const amount=f=>'$'+num(list.filter(f).reduce((n,x)=>n+Number(x.face_value),0));
+  const displayValue=x=>x.art==='vvip'?({ship:'超商寄送',meet:'中部面交',win:num(x.face_value)+' 點',points:num(x.face_value)+' 點'}[x.method]||'VVIP'):('$'+num(x.face_value));
+  const amount=f=>'$'+num(list.filter(x=>x.art!=='vvip'&&f(x)).reduce((n,x)=>n+Number(x.face_value),0));
   panel.innerHTML=`<form class="nx-paper">${finder('nxClaimsClear',panel.dataset.query||'')}</form><div class="nx-results"></div>`;
   function show(filter='all'){
    const q=panel.dataset.query=val('[name=q]').trim().toLowerCase();
@@ -139,14 +145,14 @@ document.addEventListener('admin:global',async event=>{
    $('.nx-results').innerHTML=titleRow('全站紀錄','最近 '+list.length+' 筆合計','world')+
     statsRow([['ok','已發放',amount(x=>x.status==='fulfilled')],['clock','待發放',amount(x=>x.status==='claimed')]],0)+
     '<div class="chips">'+Object.entries({all:'全部',...names}).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${k===filter}">${v}</button>`).join('')+'</div>'+
-    cards(rows,(x,i)=>cardHead(x.username,nxTime(x.created_at),'$'+num(x.face_value),names[x.status]||x.status,'','gift')+
-     facts([['獎項',x.prize_name],['消耗',num(x.cost)+' NC'],['領取期限',nxTime(x.expires_at)],...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
-     `<footer data-item="${i}"><button data-action="label">${svg('edit')}${e(x.admin_status_text||'編輯標記')}</button>${live(x)?'<button data-action="cancel">取消獎項</button><button class="nx-primary" data-action="fulfill">確認發放</button>':''}</footer>`);
+    cards(rows,(x,i)=>cardHead(x.username,nxTime(x.created_at),displayValue(x),names[x.status]||x.status,'','gift')+
+     facts([['獎項',x.prize_name],['消耗',num(x.cost)+(x.art==='vvip'?' 鑽石':' NC')],['領取期限',nxTime(x.expires_at)],...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
+     `<footer data-item="${i}"><button data-action="label">${svg('edit')}${e(x.admin_status_text||'編輯標記')}</button>${live(x)&&x.art!=='vvip'?'<button data-action="cancel">取消獎項</button><button class="nx-primary" data-action="fulfill">確認發放</button>':''}</footer>`);
    $('.nx-results').onclick=ev=>{
     const b=ev.target.closest('button');if(!b)return;
     if(b.dataset.filter)return show(b.dataset.filter);
     const action=b.dataset.action,x=rows[b.closest('footer').dataset.item],label=action==='label',cancel=action==='cancel';
-    modal(label?'編輯標記':cancel?'取消獎項':'確認獎金發放',cardHead(x.username,x.prize_name,'$'+num(x.face_value),'','','')+
+    modal(label?'編輯標記':cancel?'取消獎項':'確認獎金發放',cardHead(x.username,x.prize_name,displayValue(x),'','','')+
      (label?`<label>標記文字<input maxlength="200" name="text" placeholder="留白清除" value="${e(x.admin_status_text)}"></label>`:cancel?'<label>取消原因<input name="reason" required maxlength="200"></label><small>取消不會自動退還 NC 幣。</small>':'<p>請確認已實際發放這筆獎金。</p>'),
      label?'儲存':cancel?'確認取消':'確認已發放',async values=>{
       if(cancel&&!values.reason.trim())throw Error('請填寫原因');
@@ -210,6 +216,88 @@ document.addEventListener('admin:global',async event=>{
   };
   const tiers=k=>Array.from($('[data-tiers="'+k+'"]').children,r=>({threshold:Number(r.querySelector('[name=threshold]').value),nc:Number(r.querySelector('[name=nc]').value)})).sort((a,b)=>a.threshold-b.threshold);
   bind('form',f=>api('turnover',{dailyEnabled:f.elements.daily.checked,weeklyEnabled:f.elements.weekly.checked,daily:tiers('daily'),weekly:tiers('weekly')}));
+  const nc=$('[data-config="tiers"]'),bar=document.createElement('div'),dm=document.createElement('div');
+  bar.className='vvip-switch';bar.innerHTML='<button type="button" aria-pressed="true">NC 幣任務</button><button type="button" aria-pressed="false">鑽石任務</button>';
+  nc.before(bar);nc.after(dm);dm.hidden=true;
+  const [basic,diamond]=bar.children;
+  function choose(flag){
+   panel.dataset.diamond=flag?'1':'0';nc.hidden=flag;dm.hidden=!flag;
+   basic.setAttribute('aria-pressed',String(!flag));diamond.setAttribute('aria-pressed',String(flag));
+  }
+  basic.onclick=()=>choose(false);
+  diamond.onclick=async()=>{
+   choose(true);if(dm.children.length)return;
+   dm.innerHTML='<p>讀取中…</p>';
+   try{
+    const data=await api('diamond-missions');
+    const labels={first:'本週首筆達標儲值',day:'當日盈利',lastWeek:'上週累積儲值',week:'本週累積儲值'};
+    const opts=Object.entries(labels).map(([period,label])=>'<option value="'+period+'">'+label+' · '+e(data.periods[period].start)+'</option>').join('');
+    const columns={day:['有效流水','當日盈利','獎勵鑽石'],week:['累積儲值','有效流水','獎勵鑽石']};
+    const row=(k,values=[])=>`<div class="nx-tier dm-row">${columns[k].map((label,i)=>field(k+i,label,values[i]??'',i===2?100000:1000000000)).join('')}<button type="button" data-remove aria-label="移除${k==='day'?'每日':'每週'}門檻">${svg('close')}</button></div>`;
+    const block=(k,label,sub)=>`<section class="nx-paper">${toggle(k,label,data.rules[k+'Enabled'])}<small>${sub}</small><div data-dm-rows="${k}">${data.rules[k].map(v=>row(k,v)).join('')}</div><button type="button" data-add="${k}">＋ 新增門檻</button></section>`;
+    const render=()=>{
+     const r=data.rules;
+     return `<form data-config="diamond" class="dm-editor">
+      <div class="nx-split">
+       <div class="dm-column">
+        <section class="nx-paper">${toggle('first','每週首筆達標',r.firstEnabled)}
+         <small>每週首次單筆達標可領一次，與每週任務分開計算。</small>
+         <div class="nx-pair">${field('deposit','單筆儲值',r.first[0],1000000000)}${field('gems','獎勵鑽石',r.first[1],100000)}</div>
+        </section>
+        ${block('day','每日任務','流水或盈利擇一達標，每天限領一次。')}
+       </div>
+       ${block('week','每週任務','儲值與流水須同時達標，每週一結算上週。')}
+      </div>
+      <small class="dm-help">封測僅限指定 TZ 帳號，儲存後不會對外開放。每日與每週各領最高級距一次。</small>
+      ${save('儲存鑽石任務')}
+     </form>`;
+    };
+    dm.innerHTML=render()+
+      '<details class="nx-policy nx-paper"><summary>核對會員報表</summary>'+
+      form('verified','<small>有效流水由 TZ 查詢。首筆請填本週首次達標的單筆金額。本週累積儲值只顯示進度，週一後請填上週完整儲值總額。</small>'+
+       '<label>會員帳號<input name="username" required readonly value="'+e(data.testAccount)+'"></label><label>報表期間<select name="period">'+opts+'</select></label>'+
+       '<label>核對金額<input name="amount" type="number" step="0.0001" required placeholder="請依已核實的報表填寫"></label><small>送出不會直接發鑽。會員領取後該期資料鎖定。</small>','核對並儲存')+'</details>';
+    const editor=dm.querySelector('.dm-editor');
+    editor.onclick=ev=>{
+     const b=ev.target.closest('[data-remove],[data-add]');if(!b)return;
+     const k=b.dataset.add;
+     if(k){
+      const list=b.previousElementSibling;
+      if(list.children.length>=20)return toast('每種任務最多 20 組門檻',true);
+      list.insertAdjacentHTML('beforeend',row(k));
+      list.lastElementChild.querySelector('input').focus();
+     }else b.closest('.dm-row').remove();
+     editor.dataset.dirty='1';
+    };
+    bind('[data-config=diamond]',async f=>{
+     const rules={firstEnabled:f.elements.first.checked,first:[Number(f.elements.deposit.value),Number(f.elements.gems.value)]};
+     for(const k of ['day','week']){
+      const label=k==='day'?'每日':'每週';
+      rules[k+'Enabled']=f.elements[k].checked;
+      const list=f.querySelector('[data-dm-rows="'+k+'"]');
+      const rows=Array.from(list.children,el=>Array.from(el.querySelectorAll('input'),i=>Number(i.value))).sort((a,b)=>a[0]-b[0]);
+      if(!rows.length&&rules[k+'Enabled'])throw Error(label+'任務請新增門檻，或關閉開關。');
+      for(let i=1;i<rows.length;i++){
+       if(rows[i][0]<=rows[i-1][0]||rows[i][1]<=rows[i-1][1])throw Error(label+'任務的兩項門檻都要逐級提高，不可重複。');
+       if(rows[i][2]<rows[i-1][2])throw Error(label+'任務的獎勵不可低於前一級。');
+      }
+      rules[k]=rows;
+     }
+     const saved=await api('diamond-rules',{rules,revision:data.revision});
+     Object.assign(data,saved);
+     for(const k of ['day','week'])f.querySelector('[data-dm-rows="'+k+'"]').innerHTML=data.rules[k].map(v=>row(k,v)).join('');
+    });
+    const f=dm.querySelector('form[data-config=verified]');
+    f.elements.period.onchange=()=>{f.elements.amount.value='';f.elements.amount.min=f.elements.period.value==='day'?'':'0'};
+    bind('[data-config=verified]',async f=>{
+     const {username,period,amount}=Object.fromEntries(new FormData(f));
+     if(period==='first'&&Number(amount)!==0&&Number(amount)<data.rules.first[0])throw Error('請填首筆滿 '+num(data.rules.first[0])+' 元的單筆金額，尚未達標請填 0。');
+     if(!confirm('確認更新 '+username+' 的'+labels[period]+'為 '+amount+'？'))throw Error('已取消更新');
+     await api('diamond-missions',{username,period,start:data.periods[period].start,amount});f.reset();f.elements.amount.removeAttribute('min');
+    });
+   }catch(err){dm.textContent=err.message}
+  };
+  if(panel.dataset.diamond==='1')diamond.click();
  }
  const warning='<p class="nx-note">修改機率或名額前，請先暫停抽獎。獎項名額不足時活動會暫停。</p>';
  function weights(x){
@@ -235,6 +323,67 @@ document.addEventListener('admin:global',async event=>{
   };
   $('[name=edit]').onchange=render;render();
   bind('form',()=>api('weights',{active:val('[name=active]'),profiles:w.profiles}));
+  const nc=panel.querySelector('[data-config=weights]');
+  const nav=document.createElement('div'),vv=document.createElement('div');
+  nav.className='vvip-switch';nav.innerHTML='<button type="button" aria-pressed="true">NC 幣抽獎</button><button type="button" aria-pressed="false">VVIP鑽石轉盤</button>';
+  nc.before(nav);nc.after(vv);vv.hidden=true;
+  const [normal,diamond]=nav.children;
+  function tabVvip(show){
+   panel.dataset.vvip=show?'1':'0';nc.hidden=show;vv.hidden=!show;
+   normal.setAttribute('aria-pressed',String(!show));diamond.setAttribute('aria-pressed',String(show));
+  }
+  normal.onclick=()=>tabVvip(false);
+  diamond.onclick=async()=>{
+   tabVvip(true);
+   if(vv.children.length)return;
+   vv.innerHTML='<p>讀取中…</p>';
+   try{draw(await api('vvip'))}catch(ex){vv.textContent=ex.message;toast(ex.message,true)}
+  };
+  function draw(model,edit=model.active){
+   const opts=id=>Object.keys(model.profiles).map(k=>`<option ${k===id?'selected':''}>${e(k)}</option>`).join('');
+   vv.innerHTML=`<form class="nx-paper nx-form" data-config="vvip">
+    ${titleRow('鑽石抽獎機率方案','','pie')}
+    <div class="nx-between"><small>2027 年 1 月活動 · TZ 封測</small><strong>會員尚未開放</strong></div>
+    <div class="nx-pair"><label>編輯方案<select name="edit">${opts(edit)}</select></label><label>正式使用方案<select name="active">${opts(model.active)}</select></label></div>
+    <section class="vvip-rows"></section><div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
+    <p class="nx-note">僅限指定 TZ 帳號試轉。尚未設定權重時採等機率試轉。儲存權重不會開放會員使用。</p>
+    <div class="vvip-submit"><button type="submit" class="nx-primary" value="save">儲存機率方案</button><button type="button" hidden disabled value="toggle">${model.enabled?'暫停抽獎':'開放抽獎'}</button></div>
+    <small role="status"></small></form>`;
+   const f=vv.querySelector('form'),box=f.querySelector('section'),fields=f.elements;
+   const saveBtn=f.querySelector('[value=save]'),toggleBtn=f.querySelector('[value=toggle]');
+   const msg=f.querySelector('[role=status]');
+   fields.active.disabled=saveBtn.disabled=model.enabled;
+   function renderWeights(){
+    const a=model.profiles[fields.edit.value];
+    box.innerHTML=model.prizes.map((p,i)=>`<div class="nx-weight"><div><strong>${e(p.name)}</strong><progress max="100"></progress></div>${field('weight','權重',a[i],1000000,0)}<b></b></div>`).join('');
+    const rows=Array.from(box.children);
+    rows.forEach((r,i)=>{const input=r.querySelector('input');input.disabled=model.enabled;input.setAttribute('aria-label',model.prizes[i].name+' 權重')});
+    function recalc(){
+     const sum=a.reduce((n,x)=>n+x,0);
+     rows.forEach((r,i)=>{const pct=sum?a[i]*100/sum:0;r.querySelector('b').textContent=pct.toFixed(2)+'%';r.querySelector('progress').value=pct});
+     f.querySelector('[data-total]').textContent=num(sum);
+    }
+    box.oninput=()=>{rows.forEach((r,i)=>a[i]=Number(r.querySelector('input').value));recalc()};
+    recalc()
+   }
+   fields.edit.onchange=renderWeights;renderWeights();
+   f.oninput=ev=>{if(ev.target!==fields.edit){toggleBtn.disabled=true;msg.textContent='儲存後套用至封測。'}};
+   f.onsubmit=async ev=>{
+    ev.preventDefault();if(f.hasAttribute('aria-busy'))return;
+    const toggle=ev.submitter===toggleBtn;
+    if((!toggle&&model.enabled)||(toggle&&toggleBtn.disabled))return;
+    const active=fields.active.value;
+    if(!model.profiles[active].some(Boolean)&&!model.enabled){msg.textContent='正式使用方案至少需要一個正權重。';return}
+    if(toggle&&!model.enabled&&!confirm('確認開放 VVIP鑽石轉盤？每次抽獎將扣除 20 顆鑽石，所有會員使用 '+active+'。'))return;
+    f.inert=true;f.setAttribute('aria-busy','true');
+    try{
+     const result=await api('vvip',{revision:model.revision,enabled:toggle?!model.enabled:false,profiles:model.profiles,active});
+     draw({...model,...result},fields.edit.value);toast(toggle?(result.enabled?'已開放鑽石轉盤':'已暫停鑽石轉盤'):'已儲存鑽石權重');
+    }catch(err){msg.textContent=err.message}finally{f.inert=false;f.removeAttribute('aria-busy')}
+   }
+  }
+  if(panel.dataset.vvip==='1')diamond.click();
+
  }
  function catalog(x){
   panel.innerHTML=warning+'<div class="nx-list">'+x.catalog.map((p,i)=>form(i,

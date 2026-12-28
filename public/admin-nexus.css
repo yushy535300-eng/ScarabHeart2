@@ -200,3 +200,46 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
 .nx-note-dialog textarea{font-size:16px;line-height:1.45;padding:9px 11px;resize:vertical}
 .nx-note-dialog .nx-note-tools{margin-top:-8px}
 .nx-note-dialog button[data-erase]{min-height:30px;padding:0 5px;border:none;box-shadow:none;background:transparent;font-size:13px;font-weight:500;color:#576d62}
+
+.nx .case-row.is-vvip .nx-facts dd,.nx .case-row.is-vvip .nx-id strong,.nx .case-row.is-vvip .nx-id small{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.nx .case-row.is-vvip .nx-id>div{min-width:0}
+.nx .prize-detail dd,dialog.prize-detail dd{overflow-wrap:anywhere}
+.nx .vvip-switch{display:flex;gap:6px;margin-bottom:12px}
+.nx .vvip-switch button{flex:1}
+.nx .vvip-switch [aria-pressed=true]{background:#203f34;color:white}
+.nx .vvip-switch+div[hidden],.nx form[hidden]{display:none!important}
+.nx .vvip-submit{display:flex;gap:10px;align-items:center}
+.nx .vvip-submit button{flex:1}
+.nx .nx-weight strong{overflow-wrap:anywhere}
+
+/* 鑽石任務沿用 NC 幣的欄位、開關及分欄 */
+.nx .dm-editor{container-type:inline-size}
+.nx .dm-column{display:grid;grid-template-rows:auto 1fr;gap:var(--gap)}
+.nx .dm-editor .nx-toggle+small{font-size:12px;margin-top:5px}
+.nx .dm-editor .nx-pair{margin-top:12px;grid-template-columns:1.5fr 1fr}
+.nx .dm-editor .dm-help{font-size:12px;margin:12px 0 9px}
+.nx .dm-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,.72fr) 34px;gap:8px}
+.nx .dm-row input:not([type=checkbox]){padding-inline:8px;font-variant-numeric:tabular-nums}
+.nx .dm-row+.dm-row label{font-size:0;gap:0}
+.nx .dm-row [data-remove]{padding:5px}
+.nx .dm-editor section:has(.nx-toggle input:not(:checked)){background:#fafbf9}
+.nx .dm-editor section:has(.nx-toggle input:not(:checked)) .nx-toggle:after{content:'已關閉';font-size:12px;color:var(--muted);margin-left:auto;margin-right:10px;order:1}
+.nx .dm-editor .nx-toggle input{order:2}
+@container (max-width:780px){.nx .dm-editor .nx-split{grid-template-columns:1fr}}
+@container (max-width:420px){
+ .nx .dm-row{gap:5px;grid-template-columns:1.1fr 1fr .72fr 32px}
+ .nx .dm-row label{font-size:12px;white-space:nowrap}
+ .nx .dm-row input:not([type=checkbox]){padding-inline:4px;letter-spacing:-.35px}
+ .nx .dm-editor .nx-paper{padding:13px}
+}
+@container (max-width:340px){
+ .nx .dm-row{grid-template-columns:1fr 1fr 32px}
+ .nx .dm-row label:nth-child(3){grid-column:1/3;display:flex;align-items:center;gap:8px;font-size:12px}
+ .nx .dm-row label:nth-child(3) input{flex:1}
+ .nx .dm-row button{grid-column:3;grid-row:1}
+}
+.nx .nx-test-grant{margin:12px 0;background:linear-gradient(115deg,#fff,#fdf9ef);border-color:#e5dac5}
+.nx .nx-test-grant strong{font-size:16px}
+.nx .nx-test-grant small{margin-top:4px}
+.nx .nx-test-grant .nx-more{margin:12px 0 0}
+.nx .nx-test-grant .nx-facts{border-top:1px solid var(--edge);padding:10px 0}
