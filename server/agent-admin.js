@@ -214,10 +214,12 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
   // Balance checks before granting NC must always resolve the exact active account.
   const exactMembers=async()=>(await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p)).rows;
   if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:await exactMembers()});
+  // This route can be the first Nexus request after a release.
+  await require('./nexus-portal.cjs').ensureSchema(pool);
   const offset=Math.min(10000000,Math.max(0,parseInt(req.query.offset,10)||0));
   const scopeSql=`WITH scoped AS (
     SELECT w.id,w.username,w.office_id,w.agent_id,o.name office_name,g.name agent_name,
-      m.id mid,m.nickname,m.tz_vip_level,COALESCE(m.points,0) points,m.last_checkin,m.streak,(${nexusActive}) active
+      m.id mid,m.nickname,m.tz_vip_level,COALESCE(m.points,0) points,m.last_checkin,m.streak,m.last_login_at,(${nexusActive}) active
     FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username)
     LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
     WHERE UPPER(w.platform)='TZ' AND ${sql} AND ${matchesUser('w')}
@@ -245,13 +247,15 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const rows=(await pool.query(scopeSql+' '+reports[report]+' LIMIT 51 OFFSET $'+(p.length+1),[...p,offset])).rows;
    return res.set('Cache-Control','no-store').json({rows:rows.slice(0,50),more:rows.length>50});
   }
-  const order=(q?`CASE WHEN lower(username)=lower(${search}) THEN 0 WHEN strpos(lower(username),lower(${search}))=1 THEN 1 ELSE 2 END,`:'')+'office_id,agent_id,username,id';
+  // Apply the same order before pagination and during JSON aggregation.
+  const rank=q?`CASE WHEN lower(username)=lower(${search}) THEN 0 WHEN strpos(lower(username),lower(${search}))=1 THEN 1 ELSE 2 END,`:'';
+  const order=`active DESC NULLS LAST,last_login_at DESC NULLS LAST,${rank}office_id,agent_id,username,id`;
   const wallet=a.role==='root'?", COALESCE((SELECT balance FROM nexus_jan27_wallet WHERE username=lower(scoped.username)),0) AS diamond_balance":'';
   const directory=`directory AS (
     SELECT scoped.*${wallet} FROM scoped ORDER BY ${order} LIMIT 25 OFFSET $${p.length+1}
   )`;
   const totals=`SELECT count(*) total,count(mid) registered,COALESCE(sum(points),0) balance,
-    (SELECT json_agg(directory ORDER BY ${order}) FROM directory) directory`;
+    (SELECT json_agg(to_jsonb(directory)-'last_login_at' ORDER BY ${order}) FROM directory) directory`;
   // The member list does not need draw, task or ledger history on each keystroke.
   if(req.query.view==='directory'){
    const line=await pool.query(`${scopeSql}, ${directory} ${totals} FROM scoped`,[...p,offset]);

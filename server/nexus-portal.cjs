@@ -37,6 +37,17 @@ CREATE TABLE IF NOT EXISTS nexus_sessions (
  encrypted_platform_token TEXT, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS nexus_sessions_member ON nexus_sessions(member_id);
+-- Login history must outlive logout and session cleanup. Both events below
+-- were written by the login transaction. A pre-credited member may have neither.
+ALTER TABLE nexus_members ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+UPDATE nexus_members AS m SET last_login_at=known.login_at
+FROM (
+ SELECT member_id,MAX(login_at) AS login_at FROM (
+   SELECT member_id,created_at AS login_at FROM nexus_sessions
+   UNION ALL
+   SELECT member_id,accepted_at FROM nexus_policy_consents
+ ) AS events GROUP BY member_id
+) AS known WHERE m.id=known.member_id AND (m.last_login_at IS NULL OR m.last_login_at<known.login_at);
 CREATE TABLE IF NOT EXISTS nexus_ledger (
  id BIGSERIAL PRIMARY KEY, member_id BIGINT NOT NULL REFERENCES nexus_members(id),
  kind TEXT NOT NULL, delta INTEGER NOT NULL, balance INTEGER NOT NULL CHECK(balance>=0),
@@ -205,7 +216,7 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  app.get(BASE+'/public',route(async(_req,res)=>{const db=await dbReady();res.json({authReady:authReady(env),...await publicActivity(db),policy:await currentPolicy(db)})}));
  app.post(BASE+'/auth/challenge',guardOrigin,json,(req,res,next)=>{if(!authReady(env))return res.status(503).json({error:'identity_unconfigured'});next()},challenge);
  app.post(BASE+'/auth/login',guardOrigin,json,route(async(req,res)=>{const account=cleanAccount(req.body?.account);if(!account)throw fail(400,'invalid_account');limits('auth:'+hash(account));limits('auth:global',80);if(!authReady(env))throw fail(503,'identity_unconfigured');await ensureWhitelist();const db=await dbReady();await authorized(db,account);const identity=await verifyPlatformIdentity(req.body.token,account,{env,fetchImpl,returnDetails:true});const t=random(),k=encKey(env),sealed=k?sealToken(req.body.token,k):null;
-  await withTx(db,async c=>{const policy=await currentPolicy(c,true);if(req.body?.policyAccepted!==true||req.body?.policyVersion!==policy.version)throw fail(409,'policy_consent_required');const m=(await c.query('INSERT INTO nexus_members(username,tz_vip_level,tz_vip_synced_at) VALUES($1,$2,CASE WHEN $2::integer IS NOT NULL THEN NOW() ELSE NULL END) ON CONFLICT(username) DO UPDATE SET tz_vip_level=COALESCE(EXCLUDED.tz_vip_level,nexus_members.tz_vip_level),tz_vip_synced_at=COALESCE(EXCLUDED.tz_vip_synced_at,nexus_members.tz_vip_synced_at) RETURNING id',[account,identity.vip])).rows[0];await c.query('INSERT INTO nexus_policy_consents(member_id,version) VALUES($1,$2) ON CONFLICT DO NOTHING',[m.id,policy.version]);await c.query('DELETE FROM nexus_sessions WHERE token_hash=$1 OR expires_at<=NOW()',[hash(readCookie(req))]);await c.query("INSERT INTO nexus_sessions(token_hash,member_id,encrypted_platform_token,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '6 hours')",[hash(t),m.id,sealed])});setSessionCookie(res,t);res.json({ok:true})}));
+  await withTx(db,async c=>{const policy=await currentPolicy(c,true);if(req.body?.policyAccepted!==true||req.body?.policyVersion!==policy.version)throw fail(409,'policy_consent_required');const m=(await c.query('INSERT INTO nexus_members(username,tz_vip_level,tz_vip_synced_at,last_login_at) VALUES($1,$2,CASE WHEN $2::integer IS NOT NULL THEN NOW() ELSE NULL END,NOW()) ON CONFLICT(username) DO UPDATE SET last_login_at=GREATEST(nexus_members.last_login_at,EXCLUDED.last_login_at),tz_vip_level=COALESCE(EXCLUDED.tz_vip_level,nexus_members.tz_vip_level),tz_vip_synced_at=COALESCE(EXCLUDED.tz_vip_synced_at,nexus_members.tz_vip_synced_at) RETURNING id',[account,identity.vip])).rows[0];await c.query('INSERT INTO nexus_policy_consents(member_id,version) VALUES($1,$2) ON CONFLICT DO NOTHING',[m.id,policy.version]);await c.query('DELETE FROM nexus_sessions WHERE token_hash=$1 OR expires_at<=NOW()',[hash(readCookie(req))]);await c.query("INSERT INTO nexus_sessions(token_hash,member_id,encrypted_platform_token,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '6 hours')",[hash(t),m.id,sealed])});setSessionCookie(res,t);res.json({ok:true})}));
  app.get(BASE+'/me',route(async(req,res)=>{const m=await member(req,false);if(!m)return res.json({authenticated:false});res.json(await view(m))}));
  app.post(BASE+'/auth/logout',guardOrigin,json,route(async(req,res)=>{const t=readCookie(req);if(t){const db=await dbReady();await db.query('DELETE FROM nexus_sessions WHERE token_hash=$1',[hash(t)])}clearSessionCookie(res);res.json({ok:true})}));
  app.post(BASE+'/profile',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const name=str(req.body?.nickname,20);if(!name||/[<>\x00-\x1f]/.test(name))throw fail(400,'invalid_nickname');await m.db.query('UPDATE nexus_members SET nickname=$1 WHERE id=$2',[name,m.id]);res.json({ok:true})}));
@@ -277,7 +288,7 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
     AND upper(tz.platform)='TZ' AND tz.enabled=TRUE AND (tz.expires_at IS NULL OR tz.expires_at>NOW()))`;
   const members=async()=>(await db.query(`SELECT m.id,m.username,m.nickname,m.points,m.streak,m.last_checkin,m.tz_vip_level,m.tz_vip_synced_at,
     COALESCE(w.balance,0) AS diamond_balance,${activeTZ} AS active
-   FROM nexus_members m LEFT JOIN nexus_jan27_wallet w ON w.username=lower(m.username) WHERE ${accountMatch} ORDER BY ${rank} m.id DESC LIMIT 300`,[q])).rows;
+   FROM nexus_members m LEFT JOIN nexus_jan27_wallet w ON w.username=lower(m.username) WHERE ${accountMatch} ORDER BY active DESC NULLS LAST,m.last_login_at DESC NULLS LAST,${rank} m.id DESC LIMIT 300`,[q])).rows;
   const drawStatus="CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END";
   const claimSource=`FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE ${accountMatch}`;
   const claims=async(status='')=>(await db.query(`SELECT d.id,m.username,d.prize_id,d.prize_name,d.face_value,d.art,d.cost,
