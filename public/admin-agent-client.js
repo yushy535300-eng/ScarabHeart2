@@ -258,7 +258,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    const primary=c.status==='pending'?button('確認領取','claim'):c.status==='claimed'?button('確認發放','fulfill'):'';
 
    return cardHead(c.username,branch(c),'$'+num(c.face_value),names[c.status],mode==='open'?'nx-amber':'','')+
-    `<div class="nx-claim-note"><small>備註</small><span class="${c.admin_note?'':'nx-no-note'}">${e(c.admin_note||'尚無備註')}</span><button type="button" data-act="note" aria-label="編輯備註" title="編輯備註">${svg('edit')}</button></div>`+
+    `<button type="button" class="nx-claim-note" data-act="note" aria-haspopup="dialog" aria-label="編輯備註" title="編輯備註"><small>備註</small><span>${e(c.admin_note||'—')}</span>${svg('edit')}</button>`+
     facts([['獎品名稱',c.prize_name],['中獎時間',nxTime(c.created_at)]])+
     `<footer>${primary||button('查看詳情','detail')}<details><summary>更多操作 ${svg('tune')}</summary><div>
     ${primary?button('查看詳情','detail'):''}${button('編輯標記','label')}${primary?button('取消獎項','cancel'):''}</div></details></footer>
@@ -307,20 +307,46 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    const id=el.dataset.id,c=items.get(id),action=b.dataset.act;if(!c)return;
    if(action==='detail'){try{await detail(id)}catch(err){toast(err.message,true)}return}
    if(editing&&(editing!==id||!['save','dismiss'].includes(action))){toast('請先儲存或關閉目前的編輯');return}
+   if(action==='note'){
+    editing=id;el.querySelector('details')?.removeAttribute('open');
+    const form=modal('編輯備註',`
+     <div class="nx-between"><strong>${e(c.username)}</strong><small>NT$ ${num(c.face_value)}</small></div>
+     <textarea name="note" rows="3" maxlength="200" autofocus aria-label="備註內容" placeholder="輸入備註"></textarea>
+     <div class="nx-between nx-note-tools"><button type="button" data-erase>清除</button><small data-length></small></div>`,
+     '儲存',async values=>{
+      const reason=values.note.trim();
+      if(reason===(c.admin_note||''))return;
+      if(!active())throw Error('頁面已變更，請重新開啟備註');
+      busy=true;
+      try{
+       const out=await api('nexus-claim-action',{...scope,id,action:'note',reason,note_revision:c.note_revision??''});
+       if(!active())return;
+       c.admin_note=out.admin_note;c.note_revision=out.note_revision;
+       b.querySelector('span').textContent=c.admin_note||'—';
+       el.dataset.signature=JSON.stringify(c);
+       toast(c.admin_note?'備註已儲存':'備註已清除');
+      }finally{busy=false}
+     },'edit');
+    const dlg=form.closest('dialog'),input=form.elements.note,clear=form.querySelector('[data-erase]');
+    dlg.classList.add('nx-note-dialog');
+    dlg.addEventListener('close',()=>{editing=null},{once:true});
+    const update=()=>{
+     form.querySelector('[data-length]').textContent=input.value.length+' / 200';
+     clear.disabled=!input.value;
+    };
+    input.value=c.admin_note||'';input.oninput=update;update();
+    input.setSelectionRange(input.value.length,input.value.length);
+    clear.onclick=()=>{input.value='';update();input.focus()};
+    return;
+   }
    if(action==='dismiss'){editing=null;el.innerHTML=row(c);return}
    if(action==='save'){
     const form=el.querySelector('.case-editor'),kind=form.dataset.kind,input=form.querySelector('input'),reason=input.value.trim();
-    if(!['label','note'].includes(kind)&&!reason){input.focus();return}
+    if(kind!=='label'&&!reason){input.focus();return}
     busy=true;b.disabled=true;input.readOnly=true;
-    try{const out=await api('nexus-claim-action',{...scope,id,action:kind,reason,previous:c.admin_status_text||'',note_revision:c.note_revision??''});
+    try{const out=await api('nexus-claim-action',{...scope,id,action:kind,reason,previous:c.admin_status_text||''});
      if(!active())return;
      editing=null;
-     if(kind==='note'){
-      c.admin_note=out.admin_note;c.note_revision=out.note_revision;
-      el.innerHTML=row(c);el.dataset.signature=JSON.stringify(c);
-      el.querySelector('[data-act=note]').focus({preventScroll:true});
-      toast(c.admin_note?'備註已儲存':'備註已清除');return;
-     }
      c.status=out.status;if(kind==='label')c.admin_status_text=out.admin_status_text;
      if(!types.includes(c.status)||(filter.status&&filter.status!==c.status)){el.remove();items.delete(id)}else{el.innerHTML=row(c);el.dataset.signature=JSON.stringify(c)}
      toast('已儲存');if(['claim','fulfill','cancel'].includes(kind))await sync();
@@ -342,19 +368,13 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
      finally{busy=false;yes.disabled=no.disabled=false;yes.textContent='確認已發放'}
     };dlg.showModal();no.focus();return;
    }
-   const labels={claim:'確認會員已領取',fulfill:'確認獎金已實際發放',cancel:'確定取消這筆獎項？',note:'編輯備註',label:'編輯處理標記'};
+   const labels={claim:'確認會員已領取',fulfill:'確認獎金已實際發放',cancel:'確定取消這筆獎項？',label:'編輯處理標記'};
    if(!labels[action])return;
    editing=id;el.querySelector('details')?.removeAttribute('open');el.querySelector('.case-editor')?.remove();
    const editor=document.createElement('div');editor.className='case-editor';editor.dataset.kind=action;
    editor.innerHTML='<label>'+labels[action]+'<input maxlength="200" aria-label="'+labels[action]+'" placeholder="'+(action==='label'?'自由輸入，留白清除':'輸入處理原因')+'"></label>'+button(action==='fulfill'?'確認已發放':action==='cancel'?'確認取消獎項':'儲存','save')+button('關閉','dismiss');
    const input=editor.querySelector('input');
-   if(action==='note'){
-    input.placeholder='輸入備註，留白可清除';input.value=c.admin_note||'';
-    editor.querySelector('[data-act=dismiss]').textContent='取消';
-    el.querySelector('.nx-claim-note').replaceWith(editor);
-   }else{
-    el.append(editor);input.value=action==='label'?c.admin_status_text||'':'';
-   }
+   el.append(editor);input.value=action==='label'?c.admin_status_text||'':'';
    input.focus({preventScroll:true});
    input.onkeydown=event=>{if(!event.isComposing&&['Escape','Enter'].includes(event.key)){event.preventDefault();editor.querySelector('[data-act="'+(event.key==='Enter'?'save':'dismiss')+'"]').click()}};
   };
