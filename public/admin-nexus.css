@@ -186,3 +186,11 @@ dialog.nx-dialog .nx-between{border-top:1px solid var(--edge);padding-top:12px}
  .nx .nx-pair{gap:5px}.nx .nx-pair label{font-size:12px}
  .nexus-admin #adminPages button{font-size:12px}
 }
+.nx .nx-claim-note{display:grid;grid-template-columns:auto minmax(0,1fr) 38px;align-items:center;gap:10px;margin:10px 0 0;background:#f4f6f2;padding:1px 2px 1px 11px;border-radius:10px}
+.nx .nx-claim-note span{font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;padding:6px 0}
+.nx .nx-claim-note .nx-no-note{font-size:13px;color:#738175}
+.nx .nx-claim-note button{padding:0;width:38px;min-height:38px;background:transparent;box-shadow:none;border:0;color:#365945}
+.nx .nx-claim-note button:hover{background:#e3ebe1}
+.nx .nx-claim-note+.nx-facts{margin-top:10px}
+.nx .case-editor[data-kind=note]{justify-content:flex-end;gap:8px}
+.nx .case-editor[data-kind=note] input{font-size:16px}

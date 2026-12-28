@@ -150,6 +150,21 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const out=await fn(c,a,nexusLine(a,req.body));await c.query('COMMIT');res.json(out);
   }catch(err){await c.query('ROLLBACK');throw err;}finally{c.release();}
  }
+ // Resolve only the latest note for each already-authorized draw. Other actions
+ // (including a status label or cancellation reason) never replace the note.
+ async function attachClaimNotes(pool,rows){
+  if(!rows.length)return;
+  const key=row=>'nexus-draw:'+row.id;
+  const {rows:notes}=await pool.query(`SELECT DISTINCT ON (target) target,id::text AS revision,after_data->>'reason' AS note
+    FROM scarab_admin_audit WHERE action='天眼獎項處理備註' AND target=ANY($1::text[])
+    ORDER BY target,id DESC`,[rows.map(key)]);
+  const latest=new Map(notes.map(n=>[n.target,n]));
+  for(const row of rows){
+   const n=latest.get(key(row));
+   row.admin_note=n?.note??'';
+   row.note_revision=n?.revision??'';
+  }
+ }
  app.get('/api/admin/agent/nexus-claims',wrap(async(req,res)=>{
   const a=req.agentIdentity,pool=await db();
   if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
@@ -175,6 +190,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
       SELECT item.*,(SELECT json_agg(json_build_object('actor',l.actor,'action',l.action,'at',l.created_at,'note',coalesce(l.after_data->>'reason',l.after_data->>'text')) ORDER BY l.id DESC)
       FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||item.id) history FROM item`,args)).rows[0];
     if(!detail)return res.status(404).json({error:'找不到所屬中獎紀錄'});
+    await attachClaimNotes(pool,[detail]);
     return res.json(detail);
    }
    const dates=(from?' AND d.created_at>=('+bind(from)+"::date::timestamp AT TIME ZONE 'Asia/Taipei')":'')+(until?' AND d.created_at<(('+bind(until)+"::date+1)::timestamp AT TIME ZONE 'Asia/Taipei')":'');
@@ -185,6 +201,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches) amount,
       (SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM cases GROUP BY status) counts) counts,
       (SELECT json_agg(page ORDER BY created_at DESC,id::bigint DESC) FROM page) items`,args)).rows[0];
+   await attachClaimNotes(pool,data.items||[]);
    return res.json({...data,counts:data.counts||{},items:data.items||[]});
   }
   const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p);
@@ -262,7 +279,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
  }));
  app.post('/api/admin/agent/nexus-claim-action',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),action=String(req.body?.action||''),reason=String(req.body?.reason||'').trim();
-  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(action==='label'?typeof req.body.reason!=='string':action!=='fulfill'&&!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
+  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(['label','note'].includes(action)?typeof req.body.reason!=='string':action!=='fulfill'&&!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
   await nexusTransaction(req,res,async(c,a,{sql,params})=>{
    const d=(await c.query("SELECT d.id,d.admin_status_text,d.status,d.expires_at,m.username FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
    if(!d)throw Error('找不到所屬中獎紀錄');
@@ -273,14 +290,21 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     await audit(c,a,'編輯中獎狀態','nexus-draw:'+id,{text:d.admin_status_text},{text:value,username:d.username,actor_id:a.id});
     return {ok:true,status:d.status,admin_status_text:value};
    }
-   let next=d.status;
-   if(action!=='note'){
+   if(action==='note'){
+    await attachClaimNotes(c,[d]);
+    if(req.body.note_revision!==d.note_revision)throw Error('備註已更新，請先複製你的內容，取消編輯後刷新再修改。');
+    if(reason!==d.admin_note){
+     await audit(c,a,'天眼獎項處理備註','nexus-draw:'+id,{status:d.status,reason:d.admin_note},{status:d.status,username:d.username,reason,actor_id:a.id});
+     await attachClaimNotes(c,[d]);
+    }
+    return {ok:true,status:d.status,admin_note:d.admin_note,note_revision:d.note_revision};
+   }
     const updates={claim:"status='claimed',claimed_at=NOW()",fulfill:"status='fulfilled',fulfilled_at=NOW()",cancel:"status='cancelled',cancelled_at=NOW(),cancel_reason=$2"};
     const conditions={claim:"status='pending' AND expires_at>NOW()",fulfill:"status='claimed'",cancel:"(status='claimed' OR (status='pending' AND expires_at>NOW()))"};
     const changed=(await c.query("UPDATE nexus_draws SET "+updates[action]+" WHERE id=$1 AND "+conditions[action]+" RETURNING status",action==='cancel'?[id,reason]:[id])).rows[0];
-    if(!changed)throw Error('獎項狀態已更新或不可處理，請重新整理');next=changed.status;
-   }
-   await audit(c,a,({claim:'天眼確認領獎',fulfill:'天眼確認發放',cancel:'天眼取消獎項',note:'天眼獎項處理備註'})[action],'nexus-draw:'+id,{status:d.status},{status:next,username:d.username,reason,actor_id:a.id});
+    if(!changed)throw Error('獎項狀態已更新或不可處理，請重新整理');
+   const next=changed.status;
+   await audit(c,a,({claim:'天眼確認領獎',fulfill:'天眼確認發放',cancel:'天眼取消獎項'})[action],'nexus-draw:'+id,{status:d.status},{status:next,username:d.username,reason,actor_id:a.id});
    return {ok:true,status:next};
   });
  }));
