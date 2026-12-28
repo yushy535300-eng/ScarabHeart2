@@ -299,7 +299,8 @@
   }
 
   function showAccessRevoked(reason) {
-    const message = accessReasonText(reason) + '，已自動登出。請儲值後通知客服開通。';
+    const needsLogin = reason === 'session_invalid' || reason === 'platform_mismatch';
+    const message = needsLogin ? '請重新登入' : accessReasonText(reason) + '，已自動登出。請儲值後通知客服開通。';
     logout(true);
     $('p').value = '';
     $('err').style.color = '#ff7e89';
@@ -310,6 +311,10 @@
     backdrop.id = 'accessRevokedDialog';
     backdrop.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.76)';
     backdrop.innerHTML = '<section role="alertdialog" aria-modal="true" aria-labelledby="accessRevokedTitle" aria-describedby="accessRevokedMessage" style="width:100%;max-width:360px;padding:28px 24px;border:1px solid #c99b48;border-radius:20px;background:#111b20;color:#f6e5b4;text-align:center;box-shadow:0 16px 60px #0009"><h2 id="accessRevokedTitle" style="margin:0 0 14px;font-size:21px">使用權限已關閉</h2><p id="accessRevokedMessage" style="margin:0 0 24px;color:#ff9b9b;font-size:16px;line-height:1.8">已自動登出並返回登入畫面。<br>請儲值後通知客服開通。</p><button type="button" style="width:100%;min-height:46px;border:0;border-radius:12px;background:#c99b48;color:#171714;font-size:16px;font-weight:700;cursor:pointer">我知道了</button></section>';
+    if (needsLogin) {
+      backdrop.querySelector('#accessRevokedTitle').textContent = '請重新登入';
+      backdrop.querySelector('#accessRevokedMessage').textContent = '登入狀態已失效，請重新登入後再進入程式。';
+    }
     const button = backdrop.querySelector('button');
     button.onclick = () => { backdrop.remove(); $('p').focus(); };
     document.body.appendChild(backdrop);

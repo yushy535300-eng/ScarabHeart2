@@ -10,7 +10,7 @@ function harness(reply) {
   const elements = new Map();
   const events = new Map();
   const state = {view:'gameView',closed:0,probeStopped:0,presenceStopped:0,timers:[],requests:[]};
-  const element = () => ({style:{},value:'secret',textContent:'',focus(){},remove(){elements.delete(this.id);},querySelector(){return this.button ||= element();}});
+  const element = () => ({style:{},value:'secret',textContent:'',focus(){},remove(){elements.delete(this.id);},querySelector(selector){this.parts ||= new Map();if(!this.parts.has(selector))this.parts.set(selector,element());return this.parts.get(selector);}});
   for (const id of ['err','p']) elements.set(id,element());
   const context = {
     session:{account:'TEST',accessSessionId:'TEST_SESSION'},accessWatchTimer:null,accessWatchCheck:null,
@@ -20,7 +20,7 @@ function harness(reply) {
     addEventListener:(k,fn)=>events.set(k,fn),removeEventListener:k=>events.delete(k),
     setInterval:(fn,ms)=>{state.timers.push({fn,ms});return state.timers.length;},clearInterval:id=>{state.timers[id-1].cleared=true;},
     ScarabWebLauncher:{close(){state.closed++;}},stopRecommendationProbe(){state.probeStopped++;},stopPresence(){state.presenceStopped++;},
-    showOnly:view=>state.view=view,
+    updateNexusReturn(){},showOnly:view=>state.view=view,
     localAccess:async(url)=>{state.requests.push(url);return url.startsWith('/api/access/check')?await reply():{response:{status:200},data:{success:true}};}
   };
   context.window=context;
@@ -45,6 +45,16 @@ test('disabled whitelist closes the game, clears login, returns to login and dis
   assert.equal(h.events.size,0);
   h.elements.get('accessRevokedDialog').querySelector('button').onclick();
   assert.equal(h.elements.has('accessRevokedDialog'),false);
+});
+
+test('invalid session requests login without a recharge prompt',async()=>{
+  const h=harness(async()=>({response:{status:401},data:{valid:false,reason:'session_invalid'}}));
+  h.context.startAccessWatch();await tick();
+  assert.equal(h.state.view,'loginView');
+  assert.equal(h.elements.get('err').textContent,'請重新登入');
+  const dialog=h.elements.get('accessRevokedDialog');
+  assert.equal(dialog.querySelector('#accessRevokedTitle').textContent,'請重新登入');
+  assert.doesNotMatch(dialog.querySelector('#accessRevokedMessage').textContent,/儲值|開通/);
 });
 
 test('temporary outages and malformed replies never masquerade as disabled permissions',async()=>{
