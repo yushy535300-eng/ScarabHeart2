@@ -161,8 +161,10 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
   const latest=new Map(notes.map(n=>[n.target,n]));
   for(const row of rows){
    const n=latest.get(key(row));
-   row.admin_note=n?.note??'';
-   row.note_revision=n?.revision??'';
+   // Only use a legacy label before the first note. An explicit clear must stay blank.
+   const legacy=row.admin_status_text??'';
+   row.admin_note=n?(n.note??''):legacy;
+   row.note_revision=n?.revision??(legacy?'label:'+legacy:'');
   }
  }
  app.get('/api/admin/agent/nexus-claims',wrap(async(req,res)=>{

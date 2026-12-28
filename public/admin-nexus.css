@@ -26,7 +26,7 @@
 .nx button:focus-visible,.nx summary:focus-visible,.nexus-admin #adminPages button:focus-visible{outline:3px solid #79ad93;outline-offset:2px}
 .nx button:is(.nx-primary,[data-act=fulfill],[data-act=claim],[data-confirm],[data-act=save]),.nexus-admin #adminPages button[aria-current=page]{background:var(--forest);color:white;border-color:var(--forest)}
 .nx button.nx-primary:not(:disabled):hover{background:#2f5748}
-.nx button.nx-plain,.nx button.nx-tag{border:none;padding:5px;background:transparent}
+.nx button.nx-plain{border:none;padding:5px;background:transparent}
 .nx .nx-heading,.nx-heading,.nx .nx-title,.nx .nx-between{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .nx .nx-title{margin:20px 0 10px}
 .nx .nx-title small{text-align:right}
