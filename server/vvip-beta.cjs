@@ -29,17 +29,20 @@ async function post(c,key,kind,delta,actor,prize=null){
   return {balance:current,row:prev,already:true};
  }
  const next=current+delta;
+ if(next<0)throw fail('diamond_insufficient');
  if(next<0||next>2147483647)throw fail('points_overflow');
  const {rows:[row]}=await c.query('INSERT INTO nexus_jan27_ledger(username,request_id,kind,delta,balance,actor,prize_id) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[account,key,kind,delta,next,actor,prize]);
  await c.query('UPDATE nexus_jan27_wallet SET balance=$1 WHERE username=$2',[next,account]);
  return {balance:next,row,already:false};
 }
-async function grant(c,body,actor){
+async function grant(c,body,actor,recall=false){
  const {username,amount,requestId}=body||{};
  if(username!==account)throw fail('vvip_upcoming',403);
  if(!valid(requestId)||!Number.isSafeInteger(amount)||amount<1||amount>100000)throw fail('diamond_invalid_grant',400);
- const x=await post(c,'grant:'+requestId,'grant',amount,actor);
- if(!x.already)await c.query("INSERT INTO scarab_admin_audit(actor,action,target,before_data,after_data) VALUES($1,'發放封測鑽石',$2,$3,$4)",[actor,account,{balance:x.balance-amount},{amount,balance:x.balance,requestId}]);
+ const delta=recall?-amount:amount;
+ const x=await post(c,'grant:'+requestId,'grant',delta,actor);
+ if(recall&&!x.already&&x.balance-delta!==body.expectedBalance)throw fail('diamond_stale');
+ if(!x.already)await c.query("INSERT INTO scarab_admin_audit(actor,action,target,before_data,after_data) VALUES($1,$5,$2,$3,$4)",[actor,account,{balance:x.balance-delta},{delta,balance:x.balance,requestId},recall?'回收封測鑽石':'發放封測鑽石']);
  return {ok:true,already:x.already,balance:x.balance};
 }
 function mount({app,BASE,guardOrigin,json,route,member,limits,requireAdmin,dbReady,withTx,adminOnly},{prizes,settings,pick,delivery}){
@@ -49,6 +52,9 @@ function mount({app,BASE,guardOrigin,json,route,member,limits,requireAdmin,dbRea
    const db=await dbReady();
    const {rows}=await db.query('SELECT id,kind,delta,balance,actor,prize_id,method,created_at FROM nexus_jan27_ledger WHERE username=$1 ORDER BY id DESC LIMIT 50',[account]);
    res.json({username:account,balance:await balance(db),records:rows.map(r=>({...r,prize:prizes.find(p=>p.id===r.prize_id)?.name}))});
+  }));
+  app.post(BASE+'/admin/diamond-recall',guardOrigin,json,requireAdmin,route(async(req,res)=>{
+   res.json(await withTx(await dbReady(),c=>grant(c,req.body,String(req.nexusAdmin||'root'),true)));
   }));
   app.post(BASE+'/admin/diamond-test',guardOrigin,json,requireAdmin,route(async(req,res)=>{
    res.json(await withTx(await dbReady(),c=>grant(c,req.body,String(req.nexusAdmin||'root'))));

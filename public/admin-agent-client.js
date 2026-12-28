@@ -382,31 +382,35 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  const isLinePage=()=>tab==='nexus-claims'||tab.startsWith('nx-');
  async function testPanel(host){
   if(!root())return;
-  const call=async payload=>{
-   const r=await fetch('/api/nexus/admin/diamond-test',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
+  const call=async (payload,recall=false)=>{
+   const r=await fetch(recall?'/api/nexus/admin/diamond-recall':'/api/nexus/admin/diamond-test',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
    const x=await r.json();
-   if(!r.ok)throw Error(({diamond_invalid_grant:'請輸入 1 至 100,000 的整數。',grant_conflict:'請先核對上一次的派發紀錄。',vvip_upcoming:'此帳號不在封測名單。',root_required:'僅限最高管理員。'})[x.error]||'暫時無法完成，請重試或核對派發紀錄。');
+   if(!r.ok)throw Error(({diamond_stale:'餘額已變更，請重新整理。',diamond_insufficient:'測試鑽石不足，無法回收。',diamond_invalid_grant:'請輸入 1 至 100,000 的整數。',grant_conflict:'請先核對上一次的派發紀錄。',vvip_upcoming:'此帳號不在封測名單。',root_required:'僅限最高管理員。'})[x.error]||'暫時無法完成，請重試或核對派發紀錄。');
    return x;
   };
   try{
    const {username,balance,records}=await call();
    if(!host.isConnected||!root())return;
-   host.innerHTML=`<section class="nx-paper nx-test-grant"><div class="nx-between"><div><strong>💎 測試鑽石</strong><small>TZ · ${e(username)}　餘額 ${num(balance)} 顆</small></div><button class="nx-primary" type="button" data-grant>派發鑽石</button></div>
-    <details class="nx-more"><summary>封測紀錄</summary>${records.length?records.map(x=>facts([[nxTime(x.created_at),({spin:'試轉',grant:'派發',task:'任務'})[x.kind]+'　'+(x.delta>0?'+':'')+x.delta+' 顆'],['操作人員',x.actor],['剩餘鑽石',num(x.balance)+' 顆'],...(x.prize?[['試轉結果',x.prize],['測試選擇',({win:'領取點數',points:'兌換點數',ship:'超商寄送',meet:'中部面交'})[x.method]||'未選擇']]:[])])).join(''):'<small>目前沒有紀錄</small>'}</details></section>`;
-   host.querySelector('[data-grant]').onclick=()=>{
+   host.innerHTML=`<section class="nx-paper nx-test-grant"><div class="nx-between"><div><strong>💎 測試鑽石</strong><small>TZ · ${e(username)}　餘額 ${num(balance)} 顆</small></div></div><div class="nx-pair jan-actions"><button class="nx-primary" type="button" data-grant>派發鑽石</button><button type="button" data-recall>回收鑽石</button></div>
+    <details class="nx-more"><summary>封測紀錄</summary>${records.length?records.map(x=>facts([[nxTime(x.created_at),({spin:'試轉',grant:x.delta<0?'回收':'派發',task:'任務'})[x.kind]+'　'+(x.delta>0?'+':'')+x.delta+' 顆'],['操作人員',x.actor],['剩餘鑽石',num(x.balance)+' 顆'],...(x.prize?[['試轉結果',x.prize],['測試選擇',({win:'領取點數',points:'兌換點數',ship:'超商寄送',meet:'中部面交'})[x.method]||'未選擇']]:[])])).join(''):'<small>目前沒有紀錄</small>'}</details></section>`;
+   host.querySelector('[data-grant]').onclick=()=>adjust(false);
+   host.querySelector('[data-recall]').onclick=()=>adjust(true);
+   function adjust(recall){
+    const label=recall?'回收':'派發';
+    if(recall&&balance===0){toast('目前沒有可回收的測試鑽石',true);void testPanel(host);return}
     let requestId=crypto.randomUUID(),lockedAmount=null;
-    const f=modal('派發測試鑽石',`<small>僅限 TZ 封測帳號，不影響正式餘額。</small>
+    const f=modal(label+'測試鑽石',`<small>僅限 TZ 封測帳號，不影響正式餘額。</small>
      <label>會員帳號<input readonly value="${e(username)}"></label>
-     <label>派發數量<input name="amount" type="number" inputmode="numeric" min="1" max="100000" step="1" placeholder="輸入鑽石數量" required></label><small data-summary>目前餘額 ${num(balance)} 顆</small>`,
-     '確認派發',async({amount})=>{
+     <label>${label}數量<input name="amount" type="number" inputmode="numeric" min="1" max="${recall?Math.min(balance,100000):100000}" step="1" placeholder="輸入鑽石數量" required></label><small data-summary>目前餘額 ${num(balance)} 顆</small>`,
+     '確認'+label,async({amount})=>{
       const count=Number(amount);
       if(lockedAmount!==null&&lockedAmount!==count)throw Error('請先核對上次派發結果。');
       lockedAmount=count;f.elements.amount.readOnly=true;
-      const result=await call({username,amount:count,requestId});
-      toast((result.already?'已處理過這筆派發':'已派發 '+num(count)+' 顆測試鑽石')+'，餘額 '+num(result.balance)+' 顆');
+      const result=await call({username,amount:count,requestId,expectedBalance:balance},recall);
+      toast((result.already?'已處理過這筆異動':'已'+label+' '+num(count)+' 顆測試鑽石')+'，餘額 '+num(result.balance)+' 顆');
       void testPanel(host);
      },'gift');
-    f.elements.amount.oninput=()=>{f.querySelector('[data-summary]').textContent='派發後預計餘額 '+num(balance+Number(f.elements.amount.value))+' 顆'};
+    f.elements.amount.oninput=()=>{f.querySelector('[data-summary]').textContent=recall&&Number(f.elements.amount.value)>balance?'餘額不足':label+'後預計餘額 '+num(balance+(recall?-1:1)*Number(f.elements.amount.value))+' 顆'};
     f.elements.amount.focus();
    };
   }catch(err){if(host.isConnected)host.textContent=err.message}

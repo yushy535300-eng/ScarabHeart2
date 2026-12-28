@@ -243,3 +243,4 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
 .nx .nx-test-grant small{margin-top:4px}
 .nx .nx-test-grant .nx-more{margin:12px 0 0}
 .nx .nx-test-grant .nx-facts{border-top:1px solid var(--edge);padding:10px 0}
+.nx .jan-actions{margin-top:12px;gap:8px;grid-template-columns:1fr 1fr}
