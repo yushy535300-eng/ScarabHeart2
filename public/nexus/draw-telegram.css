@@ -2,7 +2,7 @@
 .role-root .sidebar nav{flex:none}
 #nxDrawNotice[hidden],#nxDrawTelegram [hidden]{display:none!important}
 #nxDrawNotice svg{color:#83c7dc}
-#nxDrawTelegram{box-sizing:border-box;width:min(428px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;margin:auto;padding:24px;border:none;border-radius:22px;box-shadow:0 18px 76px #0b251c38;background:white;color:#1b3933;font-size:14px;line-height:1.6;text-align:left;overflow-wrap:anywhere}
+#nxDrawTelegram{box-sizing:border-box;width:min(474px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;margin:auto;padding:22px;border:none;border-radius:22px;box-shadow:0 18px 76px #0b251c38;background:white;color:#1b3933;font-size:14px;line-height:1.6;text-align:left;overflow-wrap:anywhere}
 #nxDrawTelegram::backdrop{background:#11282166;backdrop-filter:blur(3px)}
 #nxDrawTelegram header{display:flex;align-items:center;gap:12px}
 #nxDrawTelegram header span{display:grid;place-items:center;width:50px;height:50px;flex:none;border-radius:16px;color:#116787;background:#e2f4f9}
@@ -11,26 +11,50 @@
 #nxDrawTelegram h2{margin:0;font-size:21px;color:#1b3933;line-height:1.35}
 #nxDrawTelegram p{font-size:14px;margin:15px 0;color:#51655f}
 #nxDrawTelegram a{color:#07658c;font-weight:650;text-decoration:underline;text-underline-offset:3px}
-#nxDrawTelegram .tg-status{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#f1f4f2;color:#566b63;padding:12px 14px;border-radius:12px}
+#nxDrawTelegram .tg-zone{padding:15px 16px;border:1px solid #dae5df;border-radius:15px;background:#fff;min-width:0}
+#nxDrawTelegram .tg-group{margin-top:13px;background:linear-gradient(145deg,#f4faf7,white 75%)}
+#nxDrawTelegram .tg-status{display:flex;align-items:center;gap:8px}
+#nxDrawTelegram .tg-status svg{width:20px;height:20px;stroke:#386f5f;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
+#nxDrawTelegram h3{font-size:16px;color:#1b3933;margin:0;line-height:1.5}
+#nxDrawTelegram .tg-zone p{font-size:13px;margin:9px 0 0}
+#nxDrawTelegram .tg-zone .tg-bot{margin:3px 0 0 28px;font-weight:600;color:#50685f}
+#nxDrawTelegram .tg-zone .tg-name{display:block;margin:9px 0 0;font-size:15px;line-height:1.45;color:#1d4d41;font-weight:700;unicode-bidi:plaintext}
+#nxDrawTelegram .tg-zone [data-preview-title]{background:#e9f5ee;border:1px solid #cce3d7;border-radius:10px;padding:11px 13px;font-size:17px}
+#nxDrawTelegram .tg-group p.tg-warning,#nxDrawTelegram p.tg-warning{padding:10px 12px;border-radius:10px;color:#754919;background:#fff5df}
+#nxDrawTelegram .tg-zone form label{margin-top:12px}
+#nxDrawTelegram .tg-command code{display:block;padding:10px;border:1px solid #dae5df;background:#f6f9f8;border-radius:9px;margin:8px 0;white-space:pre-wrap;word-break:break-all;user-select:all;-webkit-user-select:all;font:13px/1.55 ui-monospace,monospace;color:#163d33}
+#nxDrawTelegram [data-copy-feedback]:not(:empty){display:block;margin-top:5px}
+#nxDrawTelegram .tg-pending p{margin-bottom:10px}
+#nxDrawTelegram .tg-pending{padding-top:2px}
+#nxDrawTelegram .tg-status b{margin-left:auto;padding:4px 9px;background:#f1f4f2;color:#566b63;border-radius:20px;font-size:12px;line-height:1.45}
 #nxDrawTelegram .tg-status b{flex:none}
 #nxDrawTelegram .tg-status b:before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:currentColor;vertical-align:1px}
-#nxDrawTelegram .tg-status[data-mode=on]{color:#196346;background:#e8f5ee}
-#nxDrawTelegram .tg-status[data-mode=pending]{color:#85611e;background:#fcf6e8}
-#nxDrawTelegram .tg-status[data-mode=error],#nxDrawTelegram p.tg-error{color:#9c322f;background:#fff1ee}
+#nxDrawTelegram .tg-status[data-mode=on] b{color:#196346;background:#e8f5ee}
+#nxDrawTelegram .tg-status[data-mode=pending] b{color:#85611e;background:#fcf6e8}
+#nxDrawTelegram .tg-status[data-mode=error] b,#nxDrawTelegram p.tg-error{color:#9c322f;background:#fff1ee}
 #nxDrawTelegram p.tg-error{font-size:13px;padding:10px 12px;border-radius:10px}
 #nxDrawTelegram label{display:block;font-size:13px;font-weight:700}
 #nxDrawTelegram input{display:block;box-sizing:border-box;width:100%;margin:5px 0 14px;padding:10px 12px;border:1px solid #c5d4d2;border-radius:10px;background:#fafcfc;color:#213831;font-size:16px;line-height:1.4}
-#nxDrawTelegram button,#nxDrawTelegram [data-link]{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:44px;background:#18566e;color:white;border:0;border-radius:11px;padding:10px;font-size:14px;font-weight:650;line-height:1.45;text-decoration:none;box-shadow:none}
-#nxDrawTelegram button:hover,#nxDrawTelegram [data-link]:hover{filter:brightness(.93)}
+#nxDrawTelegram button,#nxDrawTelegram :is([data-link],[data-group-link]){display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:44px;background:#18566e;color:white;border:0;border-radius:11px;padding:10px;font-size:14px;font-weight:650;line-height:1.45;text-decoration:none;box-shadow:none}
+#nxDrawTelegram button:hover,#nxDrawTelegram :is([data-link],[data-group-link]):hover{filter:brightness(.93)}
 #nxDrawTelegram button:disabled{opacity:.6;cursor:wait}
 #nxDrawTelegram button[data-exit]{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;margin-left:auto;font-size:22px;color:#536d64;background:#f1f5f3}
 #nxDrawTelegram .tg-pending{margin-top:16px}
-#nxDrawTelegram [data-link]{margin-top:10px;background:#e3f3fa;color:#145f82}
-#nxDrawTelegram .tg-actions{display:flex;gap:10px;margin-top:16px}
+#nxDrawTelegram :is([data-link],[data-group-link]){margin-top:10px;background:#e3f3fa;color:#145f82}
+#nxDrawTelegram .tg-actions{display:flex;gap:9px;margin-top:12px}
 #nxDrawTelegram button.tg-secondary{color:#28463d;background:#edf3ef}
-#nxDrawTelegram button[data-stop]{background:#9f3531}
+#nxDrawTelegram button:is([data-stop],[data-group-stop]){background:#9f3531}
+#nxDrawTelegram .tg-actions [data-group-cancel],#nxDrawTelegram .tg-actions [data-cancel-change],#nxDrawTelegram .tg-actions [data-cancel]{width:32%;flex:none}
+#nxDrawTelegram .tg-actions button{min-width:0}
+#nxDrawTelegram button[data-disable],#nxDrawTelegram button[data-group-disable]{color:#93473f;background:#faf1ef}
+#nxDrawTelegram :is(button,a,input):focus-visible{outline:3px solid #42977f;outline-offset:2px}
 @media(max-width:480px){
- #nxDrawTelegram{padding:18px;border-radius:18px}
+ #nxDrawTelegram .tg-zone{padding:13px}
+ #nxDrawTelegram .tg-status{gap:6px}
+ #nxDrawTelegram .tg-status b{padding:4px 8px}
+ #nxDrawTelegram .tg-actions button{padding:9px 5px}
+ #nxDrawTelegram .tg-zone .tg-bot{margin-left:26px}
+ #nxDrawTelegram{padding:16px;border-radius:18px}
  #nxDrawTelegram header{gap:10px}
  #nxDrawTelegram h2{font-size:19px}
  #nxDrawTelegram p{font-size:13px}

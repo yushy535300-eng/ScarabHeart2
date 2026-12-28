@@ -281,7 +281,8 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
   const drawStatus="CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END";
   const claimSource=`FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE ${accountMatch}`;
   const claims=async(status='')=>(await db.query(`SELECT d.id,m.username,d.prize_id,d.prize_name,d.face_value,d.art,d.cost,
-   (SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method,${drawStatus} AS status,
+   (SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method,
+   COALESCE((SELECT v.xmin::text FROM nexus_vvip_delivery v WHERE v.draw_id=d.id),'') AS delivery_revision,${drawStatus} AS status,
    d.created_at,d.expires_at,d.weight_profile,d.cancel_reason,d.admin_status_text ${claimSource}
    ${status?'AND ('+drawStatus+')=$2':''} ORDER BY ${rank} d.id DESC LIMIT 300`,status?[q,status]:[q])).rows;
   // Typing should only load the visible list, without re-reading unrelated settings.
@@ -294,11 +295,13 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
   if(section==='members')return res.json({members:await members()});
   if(section==='claims'){
    const status=req.query.status==='all'?'':String(req.query.status||'');
-   const [rows,totals]=await Promise.all([
+   const [rows,totals,amounts]=await Promise.all([
     claims(status),
-    status?db.query(`SELECT d.art,d.face_value,d.status ${claimSource} ORDER BY ${rank} d.id DESC LIMIT 300`,[q]):null
+    status?db.query(`SELECT d.art,d.face_value,d.status ${claimSource} ORDER BY ${rank} d.id DESC LIMIT 300`,[q]):null,
+    db.query(`SELECT count(*) AS total,COALESCE(sum(d.face_value) FILTER(WHERE d.status='claimed'),0) AS claimed,
+     COALESCE(sum(d.face_value) FILTER(WHERE d.status='fulfilled'),0) AS fulfilled ${claimSource}`,[q])
    ]);
-   return res.json({claims:rows,summary:totals?.rows});
+   return res.json({claims:rows,summary:totals?.rows,amounts:amounts.rows[0]});
   }
   res.json({config:await settings(db),turnover:await turnoverSettings(db),weights:await weightSettings(db),catalog:await catalog(db),members:await members(),claims:await claims()});
  }));
@@ -320,8 +323,8 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
   });
   res.json({ok:true,admin_status_text:value});
  }));
- app.post(BASE+'/admin/fulfill/:id',guardOrigin,json,requireAdmin,route(async(req,res)=>{if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const db=await dbReady();const r=await db.query("UPDATE nexus_draws SET status='fulfilled',fulfilled_at=NOW() WHERE id=$1 AND (status='claimed' OR (status='pending' AND expires_at>NOW())) RETURNING id",[req.params.id]);if(!r.rowCount)throw fail(409,'fulfill_unavailable');res.json({ok:true})}));
- app.post(BASE+'/admin/cancel/:id',guardOrigin,json,requireAdmin,route(async(req,res)=>{if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const reason=str(req.body?.reason,200);if(!reason)throw fail(400,'cancel_reason_required');const db=await dbReady();const x=await db.query("UPDATE nexus_draws SET status='cancelled',cancelled_at=NOW(),cancel_reason=$2 WHERE id=$1 AND status IN ('pending','claimed') RETURNING id",[req.params.id,reason]);if(!x.rowCount)throw fail(409,'cancel_unavailable');res.json({ok:true})}));
+ app.post(BASE+'/admin/fulfill/:id',guardOrigin,json,requireAdmin,route(async(req,res)=>{if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const db=await dbReady();const r=await db.query("UPDATE nexus_draws SET status='fulfilled',fulfilled_at=NOW() WHERE id=$1 AND art<>'vvip' AND (status='claimed' OR (status='pending' AND expires_at>NOW())) RETURNING id",[req.params.id]);if(!r.rowCount)throw fail(409,'fulfill_unavailable');res.json({ok:true})}));
+ app.post(BASE+'/admin/cancel/:id',guardOrigin,json,requireAdmin,route(async(req,res)=>{if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const reason=str(req.body?.reason,200);if(!reason)throw fail(400,'cancel_reason_required');const db=await dbReady();const x=await db.query("UPDATE nexus_draws SET status='cancelled',cancelled_at=NOW(),cancel_reason=$2 WHERE id=$1 AND art<>'vvip' AND status IN ('pending','claimed') RETURNING id",[req.params.id,reason]);if(!x.rowCount)throw fail(409,'cancel_unavailable');res.json({ok:true})}));
 
 }
 module.exports={ensureSchema,registerNexusPortal,validIdentityUrl,safeIdentityPath,verifyPlatformIdentity,normalizeFeed,configValue,prizeValue,pickWeighted,sealToken,openToken,taipeiDay,sameSecret,SCHEMA,validateTurnoverSettings,validateWeights,weightedCatalog,profileReady,PROFILES};

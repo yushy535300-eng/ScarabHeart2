@@ -244,3 +244,13 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
 .nx .nx-test-grant .nx-more{margin:12px 0 0}
 .nx .nx-test-grant .nx-facts{border-top:1px solid var(--edge);padding:10px 0}
 .nx .jan-actions{margin-top:12px;gap:8px;grid-template-columns:1fr 1fr}
+
+/* Keep empty tracks for award lists, including searches returning a single prize. */
+.nx .nx-list.nx-global-awards{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));align-items:stretch}
+.nx .nx-list.nx-global-awards>article:only-child{grid-column:auto}
+.nx .nx-global-awards .nx-case-full{min-width:0;display:flex;flex-direction:column}
+.nx .nx-global-awards .nx-case-full .nx-id>div{min-width:0}
+.nx .nx-global-awards .nx-case-full .nx-id>div:last-child{max-width:58%}
+.nx .nx-global-awards .nx-case-full :is(.nx-facts dd,.nx-id strong,.nx-id small){white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
+.nx .nx-global-awards .nx-case-full .nx-claim-note{margin:8px 0;white-space:normal;overflow-wrap:anywhere;height:auto}
+.nx .nx-global-awards .nx-case-full footer{margin-top:auto}

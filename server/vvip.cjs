@@ -181,4 +181,4 @@ function mount(deps){
  }));
 
 }
-module.exports={mount,drawRequestId,schema,save,history,spin,claim,initial,prizes};
+module.exports={mount,delivery,drawRequestId,schema,save,history,spin,claim,initial,prizes};

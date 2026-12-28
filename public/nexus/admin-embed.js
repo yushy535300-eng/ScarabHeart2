@@ -112,7 +112,7 @@ document.addEventListener('admin:global',async event=>{
     if(!currentRequest())return;
     if(overview)showOverview(data);
     if(key==='members')showMembers(data.members);
-    if(key==='claims')showClaims(data.claims,data.summary);
+    if(key==='claims')showClaims(data.claims,data.summary,data.amounts);
    }catch(err){
     if(currentRequest())results.innerHTML=empty(controller.signal.aborted?'查詢逾時，請重試。':err.message);
    }finally{
@@ -164,33 +164,41 @@ document.addEventListener('admin:global',async event=>{
     },true);
    });
   }
-  function showClaims(rows,summary=rows){
+  function showClaims(rows,summary=rows,amounts){
    const filter=panel.dataset.filter||'all';
    const names={pending:'待領取',claimed:'待發放',cancelled:'已取消',expired:'已過期',fulfilled:'已發放',not_won:'未中獎'};
-   const live=x=>['claimed','pending'].includes(x.status);
-   function displayValue(x){
-    if(x.art!=='vvip')return '$'+num(x.face_value);
-    if(x.method==='ship')return '超商寄送';
-    if(x.method==='meet')return '中部面交';
-    if(['win','points'].includes(x.method)||/^vvip-[0-9]+$/.test(x.prize_id))return num(x.face_value)+' 點';
-    return '實體獎品';
+   const cash=n=>'NT$ '+num(n);
+   const amount=status=>cash(amounts?.[status]??summary.filter(x=>x.status===status).reduce((n,x)=>n+Number(x.face_value),0));
+   const method={win:'領取獎金',points:'兌換現金',ship:'超商寄送',meet:'中部面交'};
+   function award(x,i){
+    const diamond=x.art==='vvip',item=diamond&&!/^vvip-\d+$/.test(x.prize_id),won=x.status!=='not_won'&&Number(x.face_value)>0;
+    const price=cash(x.face_value),name=diamond&&!item?price:x.prize_name;
+    const primary=x.status==='claimed'?'fulfill':'detail';
+    const buttons=won?`<button type="button" data-act="${primary}" class="nx-primary">${primary==='fulfill'?'確認發放':'查看詳情'}</button><button type="button" data-act="more">更多操作 ${svg('tune')}</button>`:'';
+    return '<article class="nx-paper nx-case-full" data-item="'+i+'">'+
+     cardHead(x.username,nxTime(x.created_at),won?price:'未中獎',names[x.status]||x.status,'nx-amber','')+
+     facts([['獎品名稱',name],...(item?[['領取方式',method[x.method]||'待會員選擇']]:[]),['消耗',num(x.cost)+(diamond?' 顆鑽石':' NC 幣')],...(x.expires_at?[['領取期限',nxTime(x.expires_at)]]:[]),...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
+     `<button type="button" class="nx-claim-note" data-action="label">${svg('edit')}<span>${e(x.admin_status_text||'編輯標記')}</span></button>`+
+     (buttons?'<footer>'+buttons+'</footer>':'')+'</article>';
    }
-   const amount=status=>'$'+num(summary.filter(x=>x.art!=='vvip'&&x.status===status).reduce((n,x)=>n+Number(x.face_value),0));
-   results.innerHTML=titleRow('全站紀錄','符合帳號的 '+summary.length+' 筆合計，最多 300 筆','world')+
-    statsRow([['ok','已發放獎金',amount('fulfilled')],['clock','待發放獎金',amount('claimed')]],0)+
+   results.innerHTML=titleRow('全站紀錄','共 '+num(amounts?.total??summary.length)+' 筆，最多顯示 300 筆。實物按中獎時的台幣等值計入。','world')+
+    statsRow([['ok','已發放獎項總額',amount('fulfilled')],['clock','待發放獎項總額',amount('claimed')]],0)+
     '<div class="chips">'+Object.entries({all:'全部',...names}).map(([k,v])=>`<button data-filter="${k}" aria-pressed="${k===filter}">${v}</button>`).join('')+'</div>'+
-    cards(rows,(x,i)=>cardHead(x.username,nxTime(x.created_at),displayValue(x),names[x.status]||x.status,'','gift')+
-     facts([['獎項',x.prize_name],['消耗',num(x.cost)+(x.art==='vvip'?' 顆鑽石':' NC')],...(x.art==='vvip'&&!x.expires_at?[]:[['領取期限',nxTime(x.expires_at)]]),...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
-     `<footer data-item="${i}"><button data-action="label">${svg('edit')}${e(x.admin_status_text||'編輯標記')}</button>${live(x)&&x.art!=='vvip'?'<button data-action="cancel">取消獎項</button><button class="nx-primary" data-action="fulfill">確認發放</button>':''}</footer>`);
+    (rows.length?'<div class="nx-list nx-global-awards">'+rows.map(award).join('')+'</div>':empty());
    results.onclick=ev=>{
     const b=ev.target.closest('button');if(!b||results.inert)return;
     if(b.dataset.filter){panel.dataset.filter=b.dataset.filter;return search()}
-    const action=b.dataset.action,x=rows[b.closest('footer').dataset.item],label=action==='label',cancel=action==='cancel';
-    modal(label?'編輯標記':cancel?'取消獎項':'確認獎金發放',cardHead(x.username,x.prize_name,displayValue(x),'','','')+
-     (label?`<label>標記文字<input maxlength="200" name="text" placeholder="留白清除" value="${e(x.admin_status_text)}"></label>`:cancel?'<label>取消原因<input name="reason" required maxlength="200"></label><small>取消不會自動退還 NC 幣。</small>':'<p>請確認已實際發放這筆獎金。</p>'),
-     label?'儲存':cancel?'確認取消':'確認已發放',async values=>{
-      if(cancel&&!values.reason.trim())throw Error('請填寫原因');
-      await api((label?'claim-status-text':action)+'/'+encodeURIComponent(x.id),values);
+    const x=rows[b.closest('[data-item]')?.dataset.item];if(!x)return;
+    if(b.dataset.act){
+     document.dispatchEvent(new CustomEvent('nexus:prize',{detail:{id:String(x.id),action:b.dataset.act,
+      refresh:()=>search(),expectedStatus:x.status,expectedMethod:x.method||'',revision:x.delivery_revision}}));
+     return;
+    }
+    if(b.dataset.action!=='label')return;
+    modal('編輯標記',cardHead(x.username,x.prize_name,cash(x.face_value),'','','')+
+     `<label>標記文字<input maxlength="200" name="text" placeholder="留白清除" value="${e(x.admin_status_text)}"></label>`,
+     '儲存',async values=>{
+      await api('claim-status-text/'+encodeURIComponent(x.id),values);
       toast('已更新紀錄');search();
      },'gift');
    };

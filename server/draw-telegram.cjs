@@ -1,7 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 
-// One private recipient per site. No notification settings are exposed to member sessions.
+// Only the paired private account can select a group. Neither destination is exposed to members.
 const schema=`
 CREATE TABLE IF NOT EXISTS nexus_draw_telegram(
  singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
@@ -10,6 +10,15 @@ CREATE TABLE IF NOT EXISTS nexus_draw_telegram(
  destination text, bot text, pending text, pending_bot text, expires_at timestamptz,
  next_send_at timestamptz NOT NULL DEFAULT now(), failed boolean NOT NULL DEFAULT false
 );
+ALTER TABLE nexus_draw_telegram
+ ADD COLUMN IF NOT EXISTS group_generation bigint NOT NULL DEFAULT 1,
+ ADD COLUMN IF NOT EXISTS group_destination text,
+ ADD COLUMN IF NOT EXISTS group_pending text,
+ ADD COLUMN IF NOT EXISTS group_expires_at timestamptz,
+ ADD COLUMN IF NOT EXISTS group_active_since timestamptz,
+ ADD COLUMN IF NOT EXISTS group_first_id bigint NOT NULL DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS group_next_send_at timestamptz NOT NULL DEFAULT now(),
+ ADD COLUMN IF NOT EXISTS group_failed boolean NOT NULL DEFAULT false;
 INSERT INTO nexus_draw_telegram(singleton) VALUES(true) ON CONFLICT DO NOTHING;
 CREATE TABLE IF NOT EXISTS nexus_draw_telegram_queue(
  draw_id bigint PRIMARY KEY, generation bigint NOT NULL,
@@ -18,6 +27,13 @@ CREATE TABLE IF NOT EXISTS nexus_draw_telegram_queue(
 );
 CREATE INDEX IF NOT EXISTS nexus_draw_telegram_due
  ON nexus_draw_telegram_queue(generation,retry_at,draw_id) WHERE sent_at IS NULL;
+CREATE TABLE IF NOT EXISTS nexus_draw_telegram_group_queue(
+ draw_id bigint PRIMARY KEY, generation bigint NOT NULL,
+ sent_at timestamptz, retry_at timestamptz NOT NULL DEFAULT now(),
+ attempts integer NOT NULL DEFAULT 0, lease text
+);
+CREATE INDEX IF NOT EXISTS nexus_draw_telegram_group_due
+ ON nexus_draw_telegram_group_queue(generation,retry_at,draw_id) WHERE sent_at IS NULL;
 `;
 
 // Read committed draws only. A late claim can give an old prize a new draw id;
@@ -43,50 +59,82 @@ async function enqueue(db,full=true){
 
 const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const plain=value=>String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
+// HTML is limited to our own markup. Names and account strings are data.
+const html=value=>plain(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
 function message(d){
  const diamond=d.art==='vvip',loss=d.status==='not_won'||d.prize_id==='none';
  const type=diamond?'💎 鑽石轉盤':'🪙 NC 幣抽獎';
- const result=loss?'未中獎':diamond&&/^vvip-\d+$/.test(d.prize_id)?plain(d.prize_name)+' 點':
-   plain(d.prize_name)+(!diamond&&Number(d.face_value)>0?' · '+Number(d.face_value).toLocaleString('en-US')+' 元':'');
- return ['天眼 Nexus｜'+type,'會員　'+plain(d.username),
-  '消耗　'+d.cost+(diamond?' 顆鑽石':' NC 幣'),'結果　'+result,
-  '台灣時間　'+clock.format(new Date(d.created_at)),'抽獎編號　#'+d.draw_id].join('\n');
+ const amount='NT$ '+Number(d.face_value).toLocaleString('en-US');
+ const name=html(d.prize_name);
+ const result=loss?'本次未中獎':!diamond?'🎉 '+amount+'  ·  '+name:
+   /^vvip-\d+$/.test(d.prize_id)?'🎉 '+amount:'🎁 '+name+'\n等值 '+amount;
+ const branch=d.office_name?html(d.office_name)+' ／ '+html(d.agent_name||(d.agent_id?'未分配':'直屬')):'未分配';
+ const when=clock.format(new Date(d.created_at)).replaceAll('-','/');
+ return ['<b>'+type+'   |   天眼 Nexus</b>',
+  '<blockquote><b>'+result+'</b></blockquote>',
+  '會員　　<code>'+html(d.username)+'</code>',
+  '代理線　'+branch,
+  '消耗　　'+html(d.cost)+(diamond?' 顆鑽石':' NC 幣'),
+  '', '<i>'+when+' 台灣時間</i>  ·  <code>#'+html(d.draw_id)+'</code>'].join('\n');
+}
+
+// Both channels use the same committed draws. Separate leases, retries and
+// throttles ensure an unavailable group cannot pause or duplicate private sends.
+async function enqueueGroup(db,full){
+ return db.query(`INSERT INTO nexus_draw_telegram_group_queue(draw_id,generation)
+  SELECT q.draw_id,t.group_generation FROM nexus_draw_telegram t
+  JOIN nexus_draw_telegram_queue q ON q.generation=t.generation AND q.draw_id>t.group_first_id
+  JOIN nexus_draws d ON d.id=q.draw_id AND d.created_at>=t.group_active_since
+  WHERE t.singleton AND t.destination IS NOT NULL AND t.group_destination IS NOT NULL
+    AND ($1::boolean OR q.draw_id>COALESCE((SELECT max(draw_id)-128 FROM nexus_draw_telegram_group_queue),0))
+    AND NOT EXISTS(SELECT 1 FROM nexus_draw_telegram_group_queue g WHERE g.draw_id=q.draw_id)
+  ORDER BY q.draw_id LIMIT 250 ON CONFLICT DO NOTHING`,[full]);
 }
 
 // Claim one row before contacting Telegram. A second worker cannot send the
 // same row during the lease. No connection or draw lock is held across HTTP.
-async function deliver(db,send=sendMessage){
+async function deliver(db,send=sendMessage,group=false){
+ // Column and table names come solely from this internal channel switch.
+ const queue=group?'nexus_draw_telegram_group_queue':'nexus_draw_telegram_queue';
+ const col=group?'group_':'',interval=group?3150:1100;
  const lease=crypto.randomUUID();
  const row=(await db.query(`WITH item AS (
-   SELECT q.draw_id,q.generation FROM nexus_draw_telegram_queue q JOIN nexus_draw_telegram t USING(generation)
-    WHERE t.singleton AND t.destination IS NOT NULL AND t.next_send_at<=now()
+   SELECT q.draw_id,q.generation FROM ${queue} q JOIN nexus_draw_telegram t ON t.${col}generation=q.generation
+    WHERE t.singleton AND t.${col}destination IS NOT NULL AND t.${col}next_send_at<=now()
     AND q.sent_at IS NULL AND q.retry_at<=now()
     ORDER BY q.retry_at,q.draw_id LIMIT 1 FOR UPDATE OF q SKIP LOCKED
   ), throttle AS (
-   UPDATE nexus_draw_telegram t SET next_send_at=now()+interval '1100 milliseconds'
-   FROM item WHERE t.singleton AND t.generation=item.generation AND t.next_send_at<=now()
-   RETURNING t.destination,t.generation,item.draw_id
+   UPDATE nexus_draw_telegram t SET ${col}next_send_at=now()+interval '${interval} milliseconds'
+   FROM item WHERE t.singleton AND t.${col}generation=item.generation AND t.${col}next_send_at<=now()
+   RETURNING t.${col}destination AS destination,t.${col}generation AS generation,item.draw_id
   ), reserved AS (
-   UPDATE nexus_draw_telegram_queue q SET lease=$1,attempts=q.attempts+1,retry_at=now()+interval '45 seconds'
+   UPDATE ${queue} q SET lease=$1,attempts=q.attempts+1,retry_at=now()+interval '45 seconds'
    FROM throttle t WHERE q.draw_id=t.draw_id AND q.sent_at IS NULL
     RETURNING q.draw_id,q.generation,q.attempts,t.destination
   )
-  SELECT q.*,d.prize_id,d.prize_name,d.art,d.status,d.face_value,d.cost,d.created_at,m.username
-  FROM reserved q JOIN nexus_draws d ON d.id=q.draw_id JOIN nexus_members m ON m.id=d.member_id`,[lease])).rows[0];
+  SELECT q.*,d.prize_id,d.prize_name,d.art,d.status,d.face_value,d.cost,d.created_at,m.username,line.office_name,line.agent_name,line.agent_id
+  FROM reserved q JOIN nexus_draws d ON d.id=q.draw_id JOIN nexus_members m ON m.id=d.member_id
+  LEFT JOIN LATERAL (
+    SELECT o.name AS office_name,g.name AS agent_name,w.agent_id
+    FROM tz_whitelist w LEFT JOIN scarab_agents o ON o.id=w.office_id
+    LEFT JOIN scarab_agents g ON g.id=w.agent_id
+    WHERE upper(w.platform)='TZ' AND lower(w.username)=lower(m.username)
+    ORDER BY w.id DESC LIMIT 1
+  ) line ON true`,[lease])).rows[0];
  if(!row)return false;
  try{await send(row.destination,message(row))}
  catch(err){
   const delay=Math.min(86400,Math.max(Number(err?.retryAfter)||0,Math.min(900,2**Math.min(10,row.attempts))));
   await db.query(`WITH released AS (
-    UPDATE nexus_draw_telegram_queue SET lease=NULL,retry_at=now()+$3::int*interval '1 second'
+    UPDATE ${queue} SET lease=NULL,retry_at=now()+$3::int*interval '1 second'
      WHERE draw_id=$1 AND lease=$2 RETURNING generation)
-   UPDATE nexus_draw_telegram t SET failed=true,next_send_at=now()+$3::int*interval '1 second'
-    FROM released WHERE t.generation=released.generation`,[row.draw_id,lease,delay]);
+   UPDATE nexus_draw_telegram t SET ${col}failed=true,${col}next_send_at=now()+$3::int*interval '1 second'
+    FROM released WHERE t.${col}generation=released.generation`,[row.draw_id,lease,delay]);
   return false;
  }
  await db.query(`WITH sent AS (
-   UPDATE nexus_draw_telegram_queue SET sent_at=now(),lease=NULL WHERE draw_id=$1 AND lease=$2 RETURNING generation)
-  UPDATE nexus_draw_telegram t SET failed=false FROM sent WHERE t.generation=sent.generation AND t.failed`,[row.draw_id,lease]);
+   UPDATE ${queue} SET sent_at=now(),lease=NULL WHERE draw_id=$1 AND lease=$2 RETURNING generation)
+  UPDATE nexus_draw_telegram t SET ${col}failed=false FROM sent WHERE t.${col}generation=sent.generation AND t.${col}failed`,[row.draw_id,lease]);
  return true;
 }
 
@@ -127,19 +175,95 @@ async function botApi(token,method,body={}){
 }
 async function sendMessage(destination,text){
  const {token,chat}=unseal(destination,'recipient');
- return botApi(token,'sendMessage',{chat_id:chat,text,link_preview_options:{is_disabled:true},protect_content:true});
+ return botApi(token,'sendMessage',{chat_id:chat,text,parse_mode:'HTML',link_preview_options:{is_disabled:true},protect_content:true});
+}
+const clearGroup=`group_generation=group_generation+1,group_destination=NULL,group_failed=false,
+ group_pending=NULL,group_expires_at=NULL,group_active_since=NULL,group_first_id=0`;
+const groupExpired=()=>problem(409,'群組綁定已失效，請重新開始綁定群組。');
+const isGroup=chat=>['group','supergroup'].includes(chat?.type)&&Number.isSafeInteger(chat.id)&&chat.id<0;
+async function groupSettings(db,body){
+ const action=body.action;
+ if(action==='group-disable'){
+  await db.query(`UPDATE nexus_draw_telegram SET ${clearGroup} WHERE singleton`);
+  return {ok:true};
+ }
+ const s=(await db.query(`SELECT destination,bot,generation,
+   CASE WHEN group_expires_at>now() THEN group_pending END AS pairing
+   FROM nexus_draw_telegram WHERE singleton AND destination IS NOT NULL`)).rows[0];
+ if(!s)throw problem(409,'請先綁定 Telegram 私訊。');
+ const {token,chat:owner}=unseal(s.destination,'recipient');
+ if(action==='group-start'){
+  const me=await botApi(token,'getMe');
+  if(me.can_join_groups===false)throw problem(409,'請到 @BotFather 輸入 /setjoingroups，選取這個機器人並按 Enable。');
+  if(!me.is_bot||!Number.isSafeInteger(me.id)||!/^\w{5,32}$/.test(me.username||'')||me.username.toLowerCase()!==s.bot.toLowerCase())throw problem(409,'機器人資料已變更，請重新綁定私訊。');
+  const code=crypto.randomBytes(24).toString('base64url');
+  const pending=seal({code,bot:me.username,botId:me.id},'group-pairing');
+  const start=await db.query(`UPDATE nexus_draw_telegram SET group_pending=$1,group_expires_at=now()+interval '10 minutes'
+    WHERE singleton AND generation=$2 AND destination IS NOT NULL`,[pending,s.generation]);
+  if(!start.rowCount)throw groupExpired();
+  return {ok:true,url:'https://t.me/'+me.username+'?startgroup='+code,command:'/bind@'+me.username+' '+code};
+ }
+ if(!s.pairing)throw groupExpired();
+ const pending=unseal(s.pairing,'group-pairing');
+ if(action==='group-preview'){
+  const {code,bot}=pending;
+  // A group command is visible to others. Only the paired private account
+  // may issue it. A separate, private proof is needed to confirm the title.
+  const updates=await botApi(token,'getUpdates',{offset:-100,timeout:0,limit:100,allowed_updates:['message']});
+  const hits=new Map();
+  for(const {message:m} of updates){
+   if(!isGroup(m?.chat)||m.from?.id!==owner||m.from.is_bot||m.sender_chat||m.forward_origin||m.via_bot)continue;
+   const parts=(m.text||'').trim().split(/\s+/);
+   if(parts.length!==2||parts[1]!==code||!['/start@'+bot,'/bind@'+bot].some(c=>c.toLowerCase()===parts[0].toLowerCase()))continue;
+   hits.set(m.chat.id,m.chat);
+  }
+  if(hits.size===0)throw problem(409,'還沒收到群組指令。請用綁定私訊的同一個帳號，在群組中貼上指令，並以個人身分送出。');
+  if(hits.size!==1)throw problem(409,'收到多個群組的指令，請重新開始並只選一個群組。');
+  const chat=[...hits.values()][0];
+  const title=plain(chat.title||'').trim();
+  if(!title)throw problem(409,'無法辨識群組名稱，請重新選擇群組。');
+  const proof=crypto.randomBytes(24).toString('base64url');
+  const next=seal({code,bot,botId:pending.botId,chat:chat.id,title,proof},'group-pairing');
+  const r=await db.query(`UPDATE nexus_draw_telegram SET group_pending=$1
+   WHERE singleton AND group_pending=$2 AND group_expires_at>now() AND generation=$3`,[next,s.pairing,s.generation]);
+  if(!r.rowCount)throw groupExpired();
+  return {ok:true,title,proof};
+ }
+ if(action!=='group-confirm'||!pending.proof||body.proof!==pending.proof)throw groupExpired();
+ const [info,member]=await Promise.all([
+  botApi(token,'getChat',{chat_id:pending.chat}),
+  botApi(token,'getChatMember',{chat_id:pending.chat,user_id:pending.botId})
+ ]);
+ if(!isGroup(info)||info.id!==pending.chat||plain(info.title||'').trim()!==pending.title)
+  throw problem(409,'群組名稱或身分已變更，請重新選擇群組。');
+ const canSend=member?.status==='administrator'||
+  (member?.status==='member'&&info.permissions?.can_send_messages!==false)||
+  (member?.status==='restricted'&&member.is_member&&member.can_send_messages);
+ if(member?.user?.id!==pending.botId||!canSend)
+  throw problem(409,'請確認機器人已加入群組，並開啟在群組傳送訊息的權限。');
+ const destination=seal({token,chat:pending.chat,title:pending.title},'recipient');
+ const r=await db.query(`UPDATE nexus_draw_telegram SET group_generation=group_generation+1,
+  group_destination=$1,group_active_since=clock_timestamp(),group_first_id=COALESCE((SELECT max(id) FROM nexus_draws),0),
+  group_next_send_at=now(),group_pending=NULL,group_expires_at=NULL,group_failed=false
+  WHERE singleton AND generation=$2 AND group_pending=$3 AND group_expires_at>now() AND destination IS NOT NULL`,
+  [destination,s.generation,s.pairing]);
+ if(!r.rowCount)throw groupExpired();
+ return {ok:true};
 }
 async function state(db){
  const {rows:[s]}=await db.query(`SELECT destination IS NOT NULL AS enabled,COALESCE(bot,'') AS bot,failed,
    (pending IS NOT NULL AND expires_at>now()) AS pending,
+   group_destination AS recipient,group_failed AS "groupFailed",
    CASE WHEN expires_at>now() THEN pending_bot ELSE '' END AS "pendingBot"
    FROM nexus_draw_telegram WHERE singleton`);
- return s;
+ const {recipient,...status}=s;
+ return {...status,groupEnabled:!!recipient,groupTitle:recipient?unseal(recipient,'recipient').title:''};
 }
 async function configure(db,body){
  const action=body?.action;
+ if(['group-start','group-preview','group-confirm','group-disable'].includes(action))return groupSettings(db,body);
  if(action==='disable'){
-  await db.query(`UPDATE nexus_draw_telegram SET active_since=NULL,destination=NULL,bot=NULL,
+  await db.query(`UPDATE nexus_draw_telegram SET ${clearGroup},active_since=NULL,destination=NULL,bot=NULL,
    pending=NULL,pending_bot=NULL,expires_at=NULL,failed=false,generation=generation+1 WHERE singleton`);
   return {ok:true};
  }
@@ -166,7 +290,7 @@ async function configure(db,body){
  if(!users.size)throw problem(409,'還沒收到啟動訊息。請用綁定連結開啟 Telegram，按下「開始」後再確認。');
  if(users.size!==1)throw problem(409,'有多位使用者開啟此連結，請重新綁定並自行操作。');
  const destination=seal({token,chat:hits[0].message.chat.id},'recipient');
- const result=await db.query(`UPDATE nexus_draw_telegram SET generation=generation+1,destination=$1,bot=pending_bot,
+ const result=await db.query(`UPDATE nexus_draw_telegram SET ${clearGroup},generation=generation+1,destination=$1,bot=pending_bot,
    active_since=clock_timestamp(),first_id=COALESCE((SELECT max(id) FROM nexus_draws),0),next_send_at=now(),
    pending=NULL,pending_bot=NULL,expires_at=NULL,failed=false
    WHERE singleton AND pending=$2 AND expires_at>now()`,[destination,s.pending]);
@@ -195,14 +319,25 @@ function install(app,{getPool,json}){
   try{
    const db=await database();
    const row=(await db.query(`SELECT destination IS NOT NULL AS enabled,
-     expires_at<=now() AS expired FROM nexus_draw_telegram WHERE singleton`)).rows[0];
+     expires_at<=now() AS expired,group_destination IS NOT NULL AS grouped,
+     group_expires_at<=now() AS group_expired FROM nexus_draw_telegram WHERE singleton`)).rows[0];
    if(row?.expired)await db.query('UPDATE nexus_draw_telegram SET pending=NULL,pending_bot=NULL,expires_at=NULL WHERE singleton AND expires_at<=now()');
+   if(row?.group_expired)await db.query('UPDATE nexus_draw_telegram SET group_pending=NULL,group_expires_at=NULL WHERE singleton AND group_expires_at<=now()');
    if(row?.enabled){
     const full=Date.now()>=fullScanAt;
     const n=await enqueue(db,full);
     if(n===250)fullScanAt=0;
     else if(full)fullScanAt=Date.now()+60000;
-    delay=(await deliver(db))?1120:2300;
+    const groupTick=async()=>{
+     if(!row.grouped)return;
+     const g=await enqueueGroup(db,full);
+     if(g.rowCount===250)fullScanAt=0;
+     await deliver(db,sendMessage,true);
+    };
+    const [direct,group]=await Promise.allSettled([deliver(db),groupTick()]);
+    if(group.status==='rejected')console.warn('[nexus] draw group notification will retry');
+    if(direct.status==='rejected')throw direct.reason;
+    delay=direct.value||row.grouped?1120:2300;
    }
   }catch{
    console.warn('[nexus] draw notification worker will retry');

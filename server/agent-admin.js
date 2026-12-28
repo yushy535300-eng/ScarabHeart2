@@ -187,14 +187,14 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
       WHERE upper(w.platform)='TZ' AND ${sql} AND ${matchesUser('w')}
       ORDER BY lower(w.username),w.id DESC`;
    const contact=draw&&a.role==='root'?"CASE WHEN d.status IN ('claimed','fulfilled') AND v.method IN ('ship','meet') THEN v.contact END AS contact,":'';
-   const base=`SELECT d.id::text id,m.username,w.office_name,w.agent_name,d.art,d.prize_id,d.prize_name,d.face_value,v.method,${contact}d.created_at,d.claimed_at,d.fulfilled_at,d.cancelled_at,d.cancel_reason,d.expires_at,d.admin_status_text,
+   const base=`SELECT d.id::text id,m.username,w.office_name,w.agent_name,d.art,d.prize_id,d.prize_name,d.face_value,v.method,COALESCE(v.xmin::text,'') AS delivery_revision,${contact}d.created_at,d.claimed_at,d.fulfilled_at,d.cancelled_at,d.cancel_reason,d.expires_at,d.admin_status_text,
      CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END status
      FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id JOIN (${line}) w ON lower(m.username)=w.account
      LEFT JOIN nexus_vvip_delivery v ON d.art='vvip' AND v.draw_id=d.id
      WHERE d.face_value>0`;
    if(draw){
     const detail=(await pool.query(`WITH item AS (${base} AND d.id=${bind(draw)})
-      SELECT item.*,(SELECT json_agg(json_build_object('actor',l.actor,'action',l.action,'at',l.created_at,'note',coalesce(l.after_data->>'reason',l.after_data->>'text')) ORDER BY l.id DESC)
+      SELECT item.*,(SELECT json_agg(json_build_object('actor',l.actor,'action',l.action,'at',l.created_at,'method',l.after_data->>'method','note',coalesce(l.after_data->>'reason',l.after_data->>'text')) ORDER BY l.id DESC)
       FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||item.id) history FROM item`,args)).rows[0];
     if(!detail)return res.status(404).json({error:'找不到所屬中獎紀錄'});
     await attachClaimNotes(pool,[detail]);
@@ -205,7 +205,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const data=(await pool.query(`WITH cases AS (${base}${dates}), matches AS (
      SELECT * FROM cases WHERE status=ANY(${group}::text[]) AND (${selected}='' OR status=${selected})
     ), page AS (SELECT * FROM matches ORDER BY created_at DESC,id::bigint DESC LIMIT 50 OFFSET ${start})
-    SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches WHERE art<>'vvip') amount,
+    SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches) amount,
       (SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM cases GROUP BY status) counts) counts,
       (SELECT json_agg(page ORDER BY created_at DESC,id::bigint DESC) FROM page) items`,args)).rows[0];
    await attachClaimNotes(pool,data.items||[]);
@@ -233,12 +233,12 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     (SELECT -sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta<0) spent,
     (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id) draws,
     (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE face_value>0) wins,
-    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE d.art<>'vvip' AND status='claimed') pending,
-    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE d.art<>'vvip' AND status='fulfilled') paid FROM scoped`,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='claimed') pending,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='fulfilled') paid FROM scoped`,
    lines:`SELECT office_name,agent_name,count(*) total,count(mid) registered,sum(points) balance FROM scoped GROUP BY office_id,agent_id,office_name,agent_name ORDER BY office_name,agent_name`,
    check:`SELECT s.username,s.office_name,s.agent_name,l.created_at,l.delta,l.balance FROM scoped s JOIN nexus_ledger l ON l.member_id=s.mid WHERE l.event_key LIKE 'checkin:%' ORDER BY l.id DESC`,
    draws:`SELECT s.username,s.office_name,s.agent_name,d.id,d.created_at,d.art,d.prize_id,d.prize_name,d.face_value,d.cost,v.method,CASE WHEN d.status='pending' AND d.expires_at<=now() THEN 'expired' ELSE d.status END status FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid LEFT JOIN nexus_vvip_delivery v ON d.art='vvip' AND v.draw_id=d.id ORDER BY d.id DESC`,
-   history:`SELECT s.username,s.office_name,s.agent_name,d.id,l.actor,l.created_at,l.action,coalesce(l.after_data->>'reason',l.after_data->>'text') note FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid JOIN scarab_admin_audit l ON l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC`
+   history:`SELECT s.username,s.office_name,s.agent_name,d.id,d.prize_name,d.art,d.prize_id,d.face_value,l.after_data->>'method' AS method,l.actor,l.created_at,l.action,coalesce(l.after_data->>'reason',l.after_data->>'text') note FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid JOIN scarab_admin_audit l ON l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC`
   };
   if(report){
    if(typeof report!=='string'||!Object.hasOwn(reports,report))return res.status(400).json({error:'報表格式錯誤'});
@@ -340,11 +340,26 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
  }));
  app.post('/api/admin/agent/nexus-claim-action',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),action=String(req.body?.action||''),reason=String(req.body?.reason||'').trim();
-  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(['label','note'].includes(action)?typeof req.body.reason!=='string':action!=='fulfill'&&!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
+  const edit=['note','label'].includes(action);
+  if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','direct','fulfill','change','cancel','note','label'].includes(action)||
+   ((edit||action==='cancel')&&typeof req.body.reason!=='string')||(action==='cancel'&&!reason)||reason.length>200)
+   return res.status(400).json({error:'處理資料格式不正確'});
   await nexusTransaction(req,res,async(c,a,{sql,params})=>{
-   const d=(await c.query("SELECT d.id,d.art,d.admin_status_text,d.status,d.expires_at,m.username,(SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
+   const key='$'+(params.length+1),args=[...params,id];
+   const scope=`EXISTS (SELECT 1 FROM tz_whitelist w WHERE ${nexusJoin} AND ${sql} FOR SHARE OF w)`;
+   // A member claims in ledger -> draw order. Use the same order for staff and
+   // re-read the delivery under the draw lock, including changes of address.
+   let ledger;
+   if(['claim','direct','change'].includes(action)){
+    ledger=(await c.query(`SELECT l.id,l.method FROM nexus_jan27_ledger l
+      JOIN nexus_draws d ON d.id=l.draw_id AND d.art='vvip' AND d.prize_id=l.prize_id
+      JOIN nexus_members m ON m.id=d.member_id AND m.username=l.username
+      WHERE l.draw_id=${key} AND l.kind='spin' AND ${scope} FOR UPDATE OF l`,args)).rows[0];
+   }
+   const d=(await c.query(`SELECT d.id,d.art,d.prize_id,d.face_value,d.admin_status_text,d.status,d.expires_at,m.username
+    FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id
+    WHERE d.id=${key} AND d.face_value>0 AND ${scope} FOR UPDATE OF d`,args)).rows[0];
    if(!d)throw Error('找不到所屬中獎紀錄');
-   if(d.art==='vvip'&&(action==='claim'||(action==='fulfill'&&!d.method)))throw Error('請由會員自行選擇鑽石獎項領取方式');
    if(action==='label'){
     if((d.admin_status_text??'')!==req.body.previous)throw Error('狀態已變更，請重新查詢');
     const value=reason||null;
@@ -361,13 +376,49 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     }
     return {ok:true,status:d.status,admin_note:d.admin_note,note_revision:d.note_revision};
    }
-    const updates={claim:"status='claimed',claimed_at=NOW()",fulfill:"status='fulfilled',fulfilled_at=NOW()",cancel:"status='cancelled',cancelled_at=NOW(),cancel_reason=$2"};
-    const conditions={claim:"status='pending' AND expires_at>NOW()",fulfill:"status='claimed'",cancel:"(status='claimed' OR (status='pending' AND expires_at>NOW()))"};
-    const changed=(await c.query("UPDATE nexus_draws SET "+updates[action]+" WHERE id=$1 AND "+conditions[action]+" RETURNING status",action==='cancel'?[id,reason]:[id])).rows[0];
-    if(!changed)throw Error('獎項狀態已更新或不可處理，請重新整理');
-   const next=changed.status;
-   await audit(c,a,({claim:'天眼確認領獎',fulfill:'天眼確認發放',cancel:'天眼取消獎項'})[action],'nexus-draw:'+id,{status:d.status},{status:next,username:d.username,reason,actor_id:a.id});
-   return {ok:true,status:next};
+   const isDiamond=d.art==='vvip',body=req.body;
+   const existing=isDiamond?(await c.query('SELECT method,xmin::text AS revision FROM nexus_vvip_delivery WHERE draw_id=$1 FOR UPDATE',[id])).rows[0]:null;
+   const prior=existing?.method||'',revision=existing?.revision||'';
+   if(body.expectedStatus!==d.status||body.expectedMethod!==prior||body.deliveryRevision!==revision)
+    throw Error('會員或其他人員已更新這筆獎項，請刷新後再操作。');
+   const pending=d.status==='pending',claimed=d.status==='claimed';
+   if((action==='cancel'?!pending&&!claimed:['claim','direct'].includes(action)?!pending:!claimed)||
+      (action==='change'&&!isDiamond)||(!isDiamond&&(body.method||body.contact)))
+    throw Error('此獎項目前無法執行這項操作');
+   const rules=require('./vvip.cjs'),prize=isDiamond?rules.prizes.find(x=>x.id===d.prize_id):null;
+   let method=prior,delivery_revision=revision;
+   if(isDiamond&&['claim','direct','change'].includes(action)){
+    if(!prize||!ledger||(ledger.method||'')!==prior||(pending&&prior))throw Error('領獎紀錄不一致，請先核對抽獎明細');
+    if(action==='change'&&!prize.physical)throw Error('這個獎項只有一種領取方式');
+    method=body.method;
+    if(!(prize.physical?['points','ship','meet']:['win']).includes(method))throw Error('請選擇符合獎項的領取方式');
+    let contact=null;
+    if(action!=='direct'||body.contact){
+     try{contact=rules.delivery(prize,body)}
+     catch{throw Error('請確認姓名、手機及完整的寄送或面交資料')}
+    }
+    const result=await c.query(`INSERT INTO nexus_vvip_delivery(draw_id,method,contact)
+     VALUES($1,$2,$3) ON CONFLICT(draw_id) DO UPDATE
+     SET method=EXCLUDED.method,contact=EXCLUDED.contact,submitted_at=now() RETURNING xmin::text AS revision`,[id,method,contact]);
+    delivery_revision=result.rows[0].revision;
+    await c.query('UPDATE nexus_jan27_ledger SET method=$2 WHERE id=$1',[ledger.id,method]);
+   }
+   if(isDiamond&&action==='fulfill'&&!prior)throw Error('請先核對領取方式');
+   const next=({claim:'claimed',change:'claimed',direct:'fulfilled',fulfill:'fulfilled',cancel:'cancelled'})[action];
+   // A direct fulfillment records an already completed offline handoff only.
+   // Never credit a wallet, change the spin cost, or create another draw here.
+   const changed=await c.query(`UPDATE nexus_draws SET status=$2,
+     claimed_at=CASE WHEN status='pending' AND $2 IN ('claimed','fulfilled') THEN now() ELSE claimed_at END,
+     fulfilled_at=CASE WHEN $2='fulfilled' THEN now() ELSE fulfilled_at END,
+     cancelled_at=CASE WHEN $2='cancelled' THEN now() ELSE cancelled_at END,
+     cancel_reason=CASE WHEN $2='cancelled' THEN $3 ELSE cancel_reason END
+     WHERE id=$1 AND status=$4 AND (status<>'pending' OR expires_at IS NULL OR expires_at>clock_timestamp()) RETURNING id`,
+     [id,next,action==='cancel'?reason:null,d.status]);
+   if(!changed.rowCount)throw Error('獎項已過期或已處理，請刷新後再確認。');
+   const name=({claim:'天眼代會員確認領取',direct:'天眼直接確認發放',change:'天眼修改領取方式',fulfill:'天眼確認發放',cancel:'天眼取消獎項'})[action];
+   await audit(c,a,name,'nexus-draw:'+id,{status:d.status,method:prior||null},
+    {status:next,method:method||null,username:d.username,reason,actor_id:a.id,face_value:d.face_value});
+   return {ok:true,status:next,method:method||null,delivery_revision};
   });
  }));
  app.get('/api/admin/agent/online',wrap(async(req,res)=>{
