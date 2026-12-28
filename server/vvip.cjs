@@ -40,8 +40,8 @@ async function settings(c,lock=''){
  const {rows}=await c.query("SELECT value FROM nexus_config WHERE key='vvip_settings' "+lock);
  return rows[0].value;
 }
-async function save(c,v,actor){
- const prev=await settings(c,'FOR UPDATE'),next=validate(prev,v);
+async function save(c,v,actor,locked){
+ const prev=locked||await settings(c,'FOR UPDATE'),next=validate(prev,v);
  await c.query("UPDATE nexus_config SET value=$1,updated_at=now() WHERE key='vvip_settings'",[next]);
  await c.query("INSERT INTO scarab_admin_audit(actor,action,target,before_data,after_data) VALUES($1,'調整鑽石轉盤','vvip_settings',$2,$3)",[actor,prev,next]);
  return next;
@@ -103,10 +103,20 @@ function mount(deps){
  const {app,BASE,guardOrigin,json,route,requireAdmin,dbReady,withTx,adminOnly}=deps;
  beta.mount(deps,{prizes,settings,pick,delivery});
  if(!adminOnly)return;
- app.get(BASE+'/admin/vvip',requireAdmin,route(async(req,res)=>res.json({...await settings(await dbReady()),enabled:false,prizes})));
+ // Existing draws read profiles[active]. Keep the stored key stable and expose a single list.
+ const shared=cfg=>({revision:cfg.revision,weights:cfg.profiles[cfg.active],prizes,enabled:false});
+ app.get(BASE+'/admin/vvip',requireAdmin,route(async(req,res)=>res.json(shared(await settings(await dbReady())))));
  app.post(BASE+'/admin/vvip',guardOrigin,json,requireAdmin,route(async(req,res)=>{
-  if(req.body?.enabled!==false)throw fail(403,'vvip_upcoming');
-  res.json(await withTx(await dbReady(),c=>save(c,req.body,String(req.nexusAdmin||'root'))));
+  const body=req.body||{};
+  if(body.enabled)throw fail(403,'vvip_upcoming');
+  if('active' in body||'profiles' in body)throw fail(409,'vvip_conflict');
+  const next=await withTx(await dbReady(),async c=>{
+   const old=await settings(c,'FOR UPDATE');
+   return save(c,{revision:body.revision,enabled:false,active:old.active,
+    profiles:{...old.profiles,[old.active]:body.weights}},String(req.nexusAdmin||'root'),old);
+  });
+  res.json(shared(next));
  }));
+
 }
 module.exports={mount,schema,save,history,spin,claim,initial,prizes};

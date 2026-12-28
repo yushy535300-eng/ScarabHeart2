@@ -339,47 +339,40 @@ document.addEventListener('admin:global',async event=>{
    vv.innerHTML='<p>讀取中…</p>';
    try{draw(await api('vvip'))}catch(ex){vv.textContent=ex.message;toast(ex.message,true)}
   };
-  function draw(model,edit=model.active){
-   const opts=id=>Object.keys(model.profiles).map(k=>`<option ${k===id?'selected':''}>${e(k)}</option>`).join('');
+  function draw(model){
+   const weights=model.weights.slice();
    vv.innerHTML=`<form class="nx-paper nx-form" data-config="vvip">
-    ${titleRow('鑽石抽獎機率方案','','pie')}
-    <div class="nx-between"><small>2027 年 1 月活動 · TZ 封測</small><strong>會員尚未開放</strong></div>
-    <div class="nx-pair"><label>編輯方案<select name="edit">${opts(edit)}</select></label><label>正式使用方案<select name="active">${opts(model.active)}</select></label></div>
+    ${titleRow('鑽石抽獎機率','全會員共用','pie')}
+    <div class="nx-between"><small>2027 年 1 月活動 · TZ 封測</small><strong>尚未開放</strong></div>
     <section class="vvip-rows"></section><div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
-    <p class="nx-note">僅限指定 TZ 帳號試轉。尚未設定權重時採等機率試轉。儲存權重不會開放會員使用。</p>
-    <div class="vvip-submit"><button type="submit" class="nx-primary" value="save">儲存機率方案</button><button type="button" hidden disabled value="toggle">${model.enabled?'暫停抽獎':'開放抽獎'}</button></div>
-    <small role="status"></small></form>`;
-   const f=vv.querySelector('form'),box=f.querySelector('section'),fields=f.elements;
-   const saveBtn=f.querySelector('[value=save]'),toggleBtn=f.querySelector('[value=toggle]');
-   const msg=f.querySelector('[role=status]');
-   fields.active.disabled=saveBtn.disabled=model.enabled;
-   function renderWeights(){
-    const a=model.profiles[fields.edit.value];
-    box.innerHTML=model.prizes.map((p,i)=>`<div class="nx-weight"><div><strong>${e(p.name)}</strong><progress max="100"></progress></div>${field('weight','權重',a[i],1000000,0)}<b></b></div>`).join('');
-    const rows=Array.from(box.children);
-    rows.forEach((r,i)=>{const input=r.querySelector('input');input.disabled=model.enabled;input.setAttribute('aria-label',model.prizes[i].name+' 權重')});
-    function recalc(){
-     const sum=a.reduce((n,x)=>n+x,0);
-     rows.forEach((r,i)=>{const pct=sum?a[i]*100/sum:0;r.querySelector('b').textContent=pct.toFixed(2)+'%';r.querySelector('progress').value=pct});
-     f.querySelector('[data-total]').textContent=num(sum);
-    }
-    box.oninput=()=>{rows.forEach((r,i)=>a[i]=Number(r.querySelector('input').value));recalc()};
-    recalc()
+    <p class="nx-note">所有會員使用相同機率。封測期間僅限指定帳號試轉，儲存設定不會開放活動。</p>
+    <button type="submit" class="nx-primary nx-save">儲存抽獎機率</button>
+    <small role="status" hidden></small></form>`;
+   const f=vv.querySelector('form'),box=f.querySelector('section'),msg=f.querySelector('[role=status]');
+   box.innerHTML=model.prizes.map((p,i)=>`<div class="nx-weight"><div><strong>${e(p.name)}</strong><progress max="100"></progress></div>${field('weight','權重',weights[i],1000000,0)}<b></b></div>`).join('');
+   const rows=Array.from(box.children);
+   rows.forEach((r,i)=>r.querySelector('input').setAttribute('aria-label',model.prizes[i].name+' 權重'));
+   function recalc(){
+    const sum=weights.reduce((n,x)=>n+x,0);
+    rows.forEach((r,i)=>{
+     const pct=sum?weights[i]*100/sum:100/weights.length;
+     r.querySelector('b').textContent=pct.toFixed(2)+'%';
+     r.querySelector('progress').value=pct;
+    });
+    f.querySelector('[data-total]').textContent=num(sum);
+    msg.hidden=sum>0;
+    msg.textContent=sum?'':'尚未設定權重時採等機率試轉。請至少填入一個正權重再儲存。';
+    f.querySelector('[type=submit]').disabled=!sum;
    }
-   fields.edit.onchange=renderWeights;renderWeights();
-   f.oninput=ev=>{if(ev.target!==fields.edit){toggleBtn.disabled=true;msg.textContent='儲存後套用至封測。'}};
+   box.oninput=()=>{rows.forEach((r,i)=>weights[i]=Number(r.querySelector('input').value));recalc()};
+   recalc();
    f.onsubmit=async ev=>{
-    ev.preventDefault();if(f.hasAttribute('aria-busy'))return;
-    const toggle=ev.submitter===toggleBtn;
-    if((!toggle&&model.enabled)||(toggle&&toggleBtn.disabled))return;
-    const active=fields.active.value;
-    if(!model.profiles[active].some(Boolean)&&!model.enabled){msg.textContent='正式使用方案至少需要一個正權重。';return}
-    if(toggle&&!model.enabled&&!confirm('確認開放 VVIP鑽石轉盤？每次抽獎將扣除 20 顆鑽石，所有會員使用 '+active+'。'))return;
+    ev.preventDefault();if(f.hasAttribute('aria-busy')||!weights.some(Boolean))return;
     f.inert=true;f.setAttribute('aria-busy','true');
     try{
-     const result=await api('vvip',{revision:model.revision,enabled:toggle?!model.enabled:false,profiles:model.profiles,active});
-     draw({...model,...result},fields.edit.value);toast(toggle?(result.enabled?'已開放鑽石轉盤':'已暫停鑽石轉盤'):'已儲存鑽石權重');
-    }catch(err){msg.textContent=err.message}finally{f.inert=false;f.removeAttribute('aria-busy')}
+     const result=await api('vvip',{revision:model.revision,weights});
+     draw(result);toast('已儲存全會員共用的鑽石抽獎機率');
+    }catch(err){msg.hidden=false;msg.textContent=err.message}finally{f.inert=false;f.removeAttribute('aria-busy')}
    }
   }
   if(panel.dataset.vvip==='1')diamond.click();
