@@ -56,6 +56,11 @@
 .nx .nx-id small{font-size:12px;margin-top:2px}
 .nx .nx-list{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));align-items:start}
 .nx .nx-list>article:only-child{grid-column:1/-1}
+/* Keep member cards in the same columns as the directory is filtered. */
+@media(min-width:721px){
+ :is([data-nexus-tab="nexus-claims"],[data-view="members"]) .nx-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+ :is([data-nexus-tab="nexus-claims"],[data-view="members"]) .nx-list>article:only-child{grid-column:auto}
+}
 .nx .nx-facts{margin-top:14px;padding-top:10px;border-top:1px solid var(--edge);display:grid;gap:6px}
 .nx .nx-facts>div,.nx .confirm-info{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .nx .nx-facts dt{flex-shrink:0;max-width:45%}
