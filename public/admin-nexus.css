@@ -127,11 +127,49 @@ dialog.nx-dialog .nx-title button{min-height:28px}
 dialog.nx-dialog .nx-title h2{font-size:19px}
 dialog.nx-dialog .nx-inset strong{font-size:16px}
 dialog.nx-dialog .nx-between{border-top:1px solid var(--edge);padding-top:12px}
-.nx.prize-confirm p,.nx.prize-detail p{margin:12px 0}
-.nx.prize-confirm .confirm-info,.nx.prize-detail dl{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:12px;background:var(--fog);border-radius:10px;margin:12px 0}
-.nx.prize-confirm b,.nx.prize-detail dd{text-align:right}
-.nx.prize-confirm>strong,.nx.prize-detail>strong{font-size:25px}
-.nx.prize-detail form{float:right}
+.nx.prize-confirm p{margin:12px 0}
+.nx.prize-confirm .confirm-info{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:12px;background:var(--fog);border-radius:10px;margin:12px 0}
+.nx.prize-confirm b{text-align:right}
+.nx.prize-confirm>strong{font-size:25px}
+/* A detail sheet uses one full-width column, even with very little history. */
+dialog.nx.nx-dialog.prize-detail{width:min(446px,calc(100vw - 24px));padding:20px 22px;scrollbar-width:thin}
+dialog.nx.prize-detail>form{width:100%;float:none;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.nx.prize-detail .nx-title h2{gap:9px;font-size:19px}
+.nx.prize-detail .nx-title h2 svg{width:21px;height:21px}
+.nx.prize-detail .nx-title button{width:32px;height:32px;border-radius:50%;color:#536c61;background:#f2f5f2}
+.nx.prize-detail .nx-title button:hover{background:#e7ede8}
+.nx.prize-detail .nx-detail-award{padding:16px 18px;display:grid;gap:4px;border-radius:15px;color:#fff;background:linear-gradient(112deg,#183b31,#265344)}
+.nx-detail-award>div{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;color:#e2ede6;font-weight:550}
+.nx-detail-award i{font-style:normal;opacity:.7;margin:0 3px}
+.nx-detail-award b{flex:none;display:inline-flex;align-items:center;gap:6px;line-height:1.6;background:#fff2d9;color:#805319;border-radius:18px;padding:3px 10px;font-size:12px;font-weight:650}
+.nx-detail-award b::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.nx-detail-award[data-state=fulfilled] b{color:#185441;background:#ddf5e4}
+.nx-detail-award:is([data-state=cancelled],[data-state=expired]) b{color:#536059;background:#e7ece8}
+.nx-detail-award strong{font:700 clamp(23px,6vw,30px)/1.24 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:4px}
+.nx-detail-award>span{font-size:15px;font-weight:550;color:#e0ece4}
+.nx.prize-detail .nx-detail-fields{display:grid;gap:11px;padding:1px 2px}
+.nx-detail-fields>div{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);align-items:baseline;gap:12px}
+.nx .nx-detail-fields dt{color:#64786c;line-height:1.6;display:flex;align-items:center;gap:8px}
+.nx .nx-detail-fields dt svg,.nx.prize-detail h3 svg{width:16px;height:16px;color:#658073}
+.nx .nx-detail-fields dd{text-align:right;font-size:14px;font-weight:600;color:#213e34;white-space:pre-wrap}
+.nx.prize-detail section{border-top:1px solid var(--edge);padding-top:14px;display:grid;gap:10px}
+.nx.prize-detail h3{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--forest)}
+.nx .nx-detail-log>small{border-radius:10px;padding:11px;background:#f5f7f4;text-align:center;color:#66756b}
+.nx .nx-detail-log ol{list-style:none;padding:0 0 0 6px;margin:0}
+.nx .nx-detail-log li{padding:0 0 14px 18px;position:relative}
+.nx .nx-detail-log li:last-child{padding-bottom:0}
+.nx .nx-detail-log li::before{content:"";position:absolute;top:6px;left:-3px;border-radius:50%;width:8px;height:8px;background:#47816a;box-shadow:0 0 0 3px #e6f1e8}
+.nx .nx-detail-log li:not(:last-child)::after{content:"";position:absolute;top:17px;bottom:1px;left:0;width:2px;background:#dfebe3}
+.nx .nx-detail-log li :is(p,div){white-space:pre-wrap;margin-top:4px;color:#496054}
+.nx.prize-detail footer button{background:#f0f4ef;border-color:#e2eae3}
+.nx.prize-detail footer button:hover{background:#e4ede5}
+@media(max-width:430px){
+ dialog.nx.nx-dialog.prize-detail{padding:16px}
+ dialog.nx.prize-detail>form{gap:13px}
+ .nx.prize-detail .nx-detail-award{padding:13px 15px}
+ .nx-detail-fields>div{gap:8px}
+ .nx .nx-detail-fields dt{gap:6px}
+}
 @media(min-width:960px){
  .nx .nx-dashboard{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--gap)}
  .nx .nx-dashboard>section:nth-child(2){grid-column:1/-1;grid-row:2}

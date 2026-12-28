@@ -173,8 +173,8 @@ document.addEventListener('admin:global',async event=>{
    function award(x,i){
     const diamond=x.art==='vvip',item=diamond&&!/^vvip-\d+$/.test(x.prize_id),won=x.status!=='not_won'&&Number(x.face_value)>0;
     const price=cash(x.face_value),name=diamond&&!item?price:x.prize_name;
-    const primary=x.status==='claimed'?'fulfill':'detail';
-    const buttons=won?`<button type="button" data-act="${primary}" class="nx-primary">${primary==='fulfill'?'確認發放':'查看詳情'}</button><button type="button" data-act="more">更多操作 ${svg('tune')}</button>`:'';
+    const primary=x.status==='pending'?'direct':x.status==='claimed'?'fulfill':'detail';
+    const buttons=won?`<button type="button" data-act="${primary}" class="nx-primary">${primary==='detail'?'查看詳情':'確認發放'}</button><button type="button" data-act="more">更多操作 ${svg('tune')}</button>`:'';
     return '<article class="nx-paper nx-case-full" data-item="'+i+'">'+
      cardHead(x.username,nxTime(x.created_at),won?price:'未中獎',names[x.status]||x.status,'nx-amber','')+
      facts([['獎品名稱',name],...(item?[['領取方式',method[x.method]||'待會員選擇']]:[]),['消耗',num(x.cost)+(diamond?' 顆鑽石':' NC 幣')],...(x.expires_at?[['領取期限',nxTime(x.expires_at)]]:[]),...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+

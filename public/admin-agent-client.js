@@ -274,17 +274,35 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   return f;
  }
  function prizeDetails(c){
-  const delivery=diamondAward(c)?[['領取方式',prizeDelivery(c)]]:[];
-  if(root()&&c.contact&&['ship','meet'].includes(c.method)){
-   for(const [key,label] of Object.entries(contactLabels))if(c.contact[key])delivery.push([label,c.contact[key]]);
-  }
-  const history=(c.history||[]).map(h=>`<li><b>${e(h.action)}</b><small>${e(h.actor)} · ${e(nxTime(h.at))}</small>
+  const gem=diamondAward(c),item=physicalAward(c);
+  const heading=gem?'鑽石抽獎':'NC 幣抽獎';
+  const award=`<div class="nx-detail-award" data-state="${e(c.status)}">
+   <div><span>${heading} <i>·</i> #${e(c.id)}</span><b>${e(prizeNames[c.status])}</b></div>
+   <strong>${e(prizeValue(c))}</strong>
+   ${!gem||item?'<span>'+e(c.prize_name)+'</span>':''}
+  </div>`;
+  const rows=[
+   ['會員帳號',c.username,'user'],['代理線',branch(c),'tree'],
+   ['中獎時間',nxTime(c.created_at),'clock'],
+   ['領取期限',c.status==='pending'&&c.expires_at&&nxTime(c.expires_at),'check'],
+   ['領取時間',c.claimed_at&&nxTime(c.claimed_at),'check'],
+   ['發放時間',c.fulfilled_at&&nxTime(c.fulfilled_at),'ok'],
+   ['取消時間',c.cancelled_at&&nxTime(c.cancelled_at),'close'],
+   ['領取方式',gem&&prizeDelivery(c),'gift'],
+   ['取消原因',c.cancel_reason,'close'],['備註',c.admin_note,'edit']
+  ];
+  const fields=list=>'<dl class="nx-detail-fields">'+list.filter(([,v])=>v).map(([key,value,icon])=>
+   `<div><dt>${icon?svg(icon):''}${e(key)}</dt><dd>${e(value)}</dd></div>`).join('')+'</dl>';
+  const contact=root()&&c.contact&&['ship','meet'].includes(c.method)
+   ?Object.entries(contactLabels).filter(([key])=>c.contact[key]).map(([key,label])=>[label,c.contact[key]]):[];
+  const shipping=contact.length?'<section><h3>'+svg('gift')+(c.method==='ship'?'寄送資料':'面交資料')+'</h3>'+fields(contact)+'</section>':'';
+  const history=(c.history||[]).map(h=>`<li><b>${e(h.action)}</b>
+   <small>${e(h.actor)} · ${e(nxTime(h.at))}</small>
    ${h.method?'<div>'+e(deliveryName(h.method))+'</div>':''}${h.note?'<p>'+e(h.note)+'</p>':''}</li>`).join('');
-  const rows=[['辦公室／代理',branch(c)],...delivery,['中獎時間',nxTime(c.created_at)],['領取時間',c.claimed_at&&nxTime(c.claimed_at)],
-   ['發放時間',c.fulfilled_at&&nxTime(c.fulfilled_at)],['取消原因',c.cancel_reason],['備註',c.admin_note]];
-  const f=prizeModal(c,'獎項明細',facts(rows.filter(([,v])=>v))+
-   '<section><h3>操作歷程</h3>'+(history?'<ol>'+history+'</ol>':'<small>尚無操作紀錄</small>')+'</section>',null,null,'gift');
-  f.closest('dialog').classList.add('prize-detail');
+  const log='<section class="nx-detail-log"><h3>'+svg('history')+'操作歷程</h3>'+
+   (history?'<ol>'+history+'</ol>':'<small>尚無操作紀錄</small>')+'</section>';
+  const f=modal('獎項明細',award+fields(rows)+shipping+log,null,null,'gift');
+  f.closest('dialog').classList.add('nx-award-dialog','prize-detail');
  }
  function deliveryFields(method){
   const field=(key,hint,max,optional=false)=>`<label>${contactLabels[key]}${optional?'（選填）':''}
@@ -297,7 +315,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  function prizeOperation(c,action,save){
   const labels={
    claim:['代會員確認領取','確認領取','領取後，這筆獎項會轉為待發放。'],
-   direct:['直接確認發放','確認已發放','請確認獎項已實際發放。此操作只標記為已發放，不會轉帳或調整會員餘額。'],
+   direct:['確認獎項發放','確認已發放','請確認獎項已實際發放。此操作只標記為已發放，不會轉帳或調整會員餘額。'],
    fulfill:['確認獎項發放','確認已發放','請確認獎項已實際發放。此操作只標記為已發放，不會轉帳或調整會員餘額。'],
    change:['修改領取方式','確認修改','請先與會員確認新的領取方式。'],
    cancel:['取消獎項','確認取消獎項','取消後，這筆獎項將移至歷史紀錄。']
@@ -398,7 +416,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    }
    if(action!=='more')return choose(action);
    const options=[['detail','查看詳情','search'],['note','編輯備註','edit']];
-   if(pending)options.push(['claim','代會員確認領取','user'],['direct','直接確認發放','ok']);
+   if(pending)options.push(['claim','代會員確認領取','user']);
    if(claimed&&physicalAward(c))options.push(['change','修改領取方式','tune']);
    if(pending||claimed)options.push(['cancel','取消獎項','close']);
    const menu=options.map(([key,label,icon])=>`<button type="button" data-prize-action="${key}">${svg(icon)}${label}</button>`).join('');
@@ -408,7 +426,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  }
  document.addEventListener('nexus:prize',event=>{
   const {id,action,refresh,expectedStatus,expectedMethod,revision}=event.detail||{},version=requestVersion;
-  if(!data||!root()||!['more','detail','fulfill'].includes(action)||typeof refresh!=='function')return;
+  if(!data||!root()||!['more','detail','direct','fulfill'].includes(action)||typeof refresh!=='function')return;
   const list=$('nexusWorkspace')?.querySelector('.nx-global-awards');
   openPrize(String(id),action,{refresh,expectedStatus,expectedMethod,revision,
    active:()=>tab==='global-claims'&&requestVersion===version&&root()&&(!list||(list.isConnected&&!list.closest('[inert]')))});
@@ -428,7 +446,8 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   let sequence=0,items=new Map();
   function button(label,action){return '<button type="button" data-act="'+action+'">'+label+'</button>'}
   function row(c){
-   const primary=c.status==='claimed'?button('確認發放','fulfill'):button('查看詳情','detail');
+   const action=c.status==='pending'?'direct':c.status==='claimed'?'fulfill':'detail';
+   const primary=button(action==='detail'?'查看詳情':'確認發放',action);
    return prizeHead(c,names[c.status],mode==='open'?'nx-amber':'')+
     `<button type="button" class="nx-claim-note" data-act="note" aria-haspopup="dialog" aria-label="編輯備註" title="編輯備註"><small>備註</small><span>${e(c.admin_note||'—')}</span>${svg('edit')}</button>`+
     facts([['獎品名稱',prizeName(c)],...(diamondAward(c)?[['鑽石抽獎',prizeDelivery(c)]]:[]),['中獎時間',nxTime(c.created_at)]])+
@@ -487,7 +506,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  .nx .prize-list .case-row,.nx .nx-case-full{display:flex;flex-direction:column}
  .nx :is(.case-row,.nx-case-full)>footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin-top:auto;padding-top:14px}
  .nx :is(.case-row,.nx-case-full)>footer button{width:100%;min-height:43px;padding:9px 4px}
- .nx :is(.case-row,.nx-case-full)>footer [data-act=detail]{color:white;background:var(--forest);border-color:var(--forest)}
+ .nx :is(.case-row,.nx-case-full)>footer :is([data-act=detail],[data-act=direct]){color:white;background:var(--forest);border-color:var(--forest)}
  .nx :is(.case-row,.nx-case-full)>footer button:hover{filter:brightness(.96)}
  .nx :is(.case-row,.nx-case-full,.nx-record-full) .nx-id>div:last-child,.nx .nx-award-head>div:last-child{max-width:58%}
  .nx :is(.case-row,.nx-case-full,.nx-record-full) .nx-id>div:last-child strong,.nx .nx-award-head>div:last-child strong{font-size:clamp(17px,1.55vw,21px)}
@@ -510,12 +529,6 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  .nx.nx-award-dialog .nx-danger{background:#a2302b;border-color:#a2302b}
  .nx.nx-award-dialog :is(select,input,textarea){font-size:16px}
  .nx.nx-award-dialog footer button{padding:9px 5px;min-height:44px}
- .nx.prize-detail.nx-award-dialog dl{display:grid;grid-template-columns:1fr;gap:8px;background:none;border:none;margin:0;padding:0}
- .nx.prize-detail.nx-award-dialog :is(dd,p){white-space:pre-wrap}
- .nx.prize-detail.nx-award-dialog ol{list-style:none;padding:0;margin:6px 0 0}
- .nx.prize-detail.nx-award-dialog li{padding:10px 0;border-top:1px solid var(--edge)}
- .nx.prize-detail.nx-award-dialog li p{margin:4px 0 0}
- .nx.prize-detail.nx-award-dialog h3{font-size:16px}
  @media(max-width:720px){.nx .prize-list.nx-list{grid-template-columns:1fr}.nx .prize-tally .nx-stats article strong{font-size:clamp(16px,4.6vw,24px)}}
  .nx .member-balances{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 8px}
  .nx .member-balances>div{border-radius:11px;padding:10px 12px;min-width:0;background:#f8f4e9;color:#855d18}
