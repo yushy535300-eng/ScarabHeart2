@@ -172,6 +172,8 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
   if(!await canViewNexusClaims(pool,a))return res.status(403).json({error:'所屬辦公室尚未開通天眼'});
   const {sql,params}=nexusLine(a,req.query);
   const q=String(req.query.q||'').trim().toLowerCase().slice(0,128),p=[...params,q],search='$'+p.length;
+  // Search only the permitted line. The query is a literal fragment, including '_' and '%'.
+  const matchesUser=alias=>`(${search}='' OR strpos(lower(${alias}.username),lower(${search}))>0)`;
   if(req.query.queue){
    res.set('Cache-Control','no-store');
    const {queue,status='',from='',until='',draw=''}=req.query;
@@ -181,11 +183,13 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const args=[...p],bind=value=>'$'+args.push(value);
    const line=`SELECT DISTINCT ON (lower(w.username)) lower(w.username) account,o.name office_name,g.name agent_name
       FROM tz_whitelist w LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
-      WHERE upper(w.platform)='TZ' AND ${sql} AND (${search}='' OR lower(w.username)=${search})
+      WHERE upper(w.platform)='TZ' AND ${sql} AND ${matchesUser('w')}
       ORDER BY lower(w.username),w.id DESC`;
-   const base=`SELECT d.id::text id,m.username,w.office_name,w.agent_name,d.prize_name,d.face_value,d.created_at,d.claimed_at,d.fulfilled_at,d.cancelled_at,d.cancel_reason,d.expires_at,d.admin_status_text,
+   const contact=draw&&a.role==='root'?"CASE WHEN d.status IN ('claimed','fulfilled') AND v.method IN ('ship','meet') THEN v.contact END AS contact,":'';
+   const base=`SELECT d.id::text id,m.username,w.office_name,w.agent_name,d.art,d.prize_id,d.prize_name,d.face_value,v.method,${contact}d.created_at,d.claimed_at,d.fulfilled_at,d.cancelled_at,d.cancel_reason,d.expires_at,d.admin_status_text,
      CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END status
      FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id JOIN (${line}) w ON lower(m.username)=w.account
+     LEFT JOIN nexus_vvip_delivery v ON d.art='vvip' AND v.draw_id=d.id
      WHERE d.face_value>0`;
    if(draw){
     const detail=(await pool.query(`WITH item AS (${base} AND d.id=${bind(draw)})
@@ -200,21 +204,22 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const data=(await pool.query(`WITH cases AS (${base}${dates}), matches AS (
      SELECT * FROM cases WHERE status=ANY(${group}::text[]) AND (${selected}='' OR status=${selected})
     ), page AS (SELECT * FROM matches ORDER BY created_at DESC,id::bigint DESC LIMIT 50 OFFSET ${start})
-    SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches) amount,
+    SELECT (SELECT count(*) FROM matches) total,(SELECT coalesce(sum(face_value),0) FROM matches WHERE art<>'vvip') amount,
       (SELECT json_object_agg(status,n) FROM (SELECT status,count(*) n FROM cases GROUP BY status) counts) counts,
       (SELECT json_agg(page ORDER BY created_at DESC,id::bigint DESC) FROM page) items`,args)).rows[0];
    await attachClaimNotes(pool,data.items||[]);
    return res.json({...data,counts:data.counts||{},items:data.items||[]});
   }
-  const members=await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p);
-  if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:members.rows});
+  // Balance checks before granting NC must always resolve the exact active account.
+  const exactMembers=async()=>(await pool.query("SELECT w.id,w.username,COALESCE(m.points,0) AS points,m.id AS nexus_id FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username) WHERE UPPER(w.platform)='TZ' AND "+sql+" AND "+nexusActive+" AND LOWER(w.username)="+search+" ORDER BY w.username LIMIT 2",p)).rows;
+  if(req.query.balanceOnly==='1')return res.set('Cache-Control','no-store').json({members:await exactMembers()});
   const offset=Math.min(10000000,Math.max(0,parseInt(req.query.offset,10)||0));
   const scopeSql=`WITH scoped AS (
     SELECT w.id,w.username,w.office_id,w.agent_id,o.name office_name,g.name agent_name,
       m.id mid,m.nickname,m.tz_vip_level,COALESCE(m.points,0) points,m.last_checkin,m.streak,(${nexusActive}) active
     FROM tz_whitelist w LEFT JOIN nexus_members m ON LOWER(m.username)=LOWER(w.username)
     LEFT JOIN scarab_agents o ON o.id=w.office_id LEFT JOIN scarab_agents g ON g.id=w.agent_id
-    WHERE UPPER(w.platform)='TZ' AND ${sql} AND (${search}='' OR LOWER(w.username)=${search})
+    WHERE UPPER(w.platform)='TZ' AND ${sql} AND ${matchesUser('w')}
   )`;
   const report=req.query.report;
   const reports={
@@ -227,11 +232,11 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     (SELECT -sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta<0) spent,
     (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id) draws,
     (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE face_value>0) wins,
-    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='claimed') pending,
-    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='fulfilled') paid FROM scoped`,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE d.art<>'vvip' AND status='claimed') pending,
+    (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE d.art<>'vvip' AND status='fulfilled') paid FROM scoped`,
    lines:`SELECT office_name,agent_name,count(*) total,count(mid) registered,sum(points) balance FROM scoped GROUP BY office_id,agent_id,office_name,agent_name ORDER BY office_name,agent_name`,
    check:`SELECT s.username,s.office_name,s.agent_name,l.created_at,l.delta,l.balance FROM scoped s JOIN nexus_ledger l ON l.member_id=s.mid WHERE l.event_key LIKE 'checkin:%' ORDER BY l.id DESC`,
-   draws:`SELECT s.username,s.office_name,s.agent_name,d.id,d.created_at,d.prize_name,d.face_value,d.cost,CASE WHEN d.status='pending' AND d.expires_at<=now() THEN 'expired' ELSE d.status END status FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid ORDER BY d.id DESC`,
+   draws:`SELECT s.username,s.office_name,s.agent_name,d.id,d.created_at,d.art,d.prize_id,d.prize_name,d.face_value,d.cost,v.method,CASE WHEN d.status='pending' AND d.expires_at<=now() THEN 'expired' ELSE d.status END status FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid LEFT JOIN nexus_vvip_delivery v ON d.art='vvip' AND v.draw_id=d.id ORDER BY d.id DESC`,
    history:`SELECT s.username,s.office_name,s.agent_name,d.id,l.actor,l.created_at,l.action,coalesce(l.after_data->>'reason',l.after_data->>'text') note FROM scoped s JOIN nexus_draws d ON d.member_id=s.mid JOIN scarab_admin_audit l ON l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC`
   };
   if(report){
@@ -239,23 +244,32 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    const rows=(await pool.query(scopeSql+' '+reports[report]+' LIMIT 51 OFFSET $'+(p.length+1),[...p,offset])).rows;
    return res.set('Cache-Control','no-store').json({rows:rows.slice(0,50),more:rows.length>50});
   }
-  const line=await pool.query(`${scopeSql}, directory AS (
-    SELECT * FROM scoped ORDER BY office_id,agent_id,username,id LIMIT 25 OFFSET $${p.length+1}
-  ), tasks AS (
+  const order=(q?`CASE WHEN lower(username)=lower(${search}) THEN 0 WHEN strpos(lower(username),lower(${search}))=1 THEN 1 ELSE 2 END,`:'')+'office_id,agent_id,username,id';
+  const wallet=a.role==='root'?", COALESCE((SELECT balance FROM nexus_jan27_wallet WHERE username=lower(scoped.username)),0) AS diamond_balance":'';
+  const directory=`directory AS (
+    SELECT scoped.*${wallet} FROM scoped ORDER BY ${order} LIMIT 25 OFFSET $${p.length+1}
+  )`;
+  const totals=`SELECT count(*) total,count(mid) registered,COALESCE(sum(points),0) balance,
+    (SELECT json_agg(directory ORDER BY ${order}) FROM directory) directory`;
+  // The member list does not need draw, task or ledger history on each keystroke.
+  if(req.query.view==='directory'){
+   const line=await pool.query(`${scopeSql}, ${directory} ${totals} FROM scoped`,[...p,offset]);
+   return res.set('Cache-Control','no-store').json({line:line.rows[0]});
+  }
+  const line=await pool.query(`${scopeSql}, ${directory}, tasks AS (
     SELECT s.username,s.office_name,s.agent_name,t.id,t.period_kind,t.period_start,t.threshold,t.nc,t.observed_at
     FROM scoped s JOIN nexus_turnover_claims t ON t.member_id=s.mid ORDER BY t.id DESC LIMIT 100
   ), changes AS (
     SELECT s.username,s.office_name,s.agent_name,l.id,l.kind,l.delta,l.balance,l.created_at
     FROM scoped s JOIN nexus_ledger l ON l.member_id=s.mid ORDER BY l.id DESC LIMIT 100
   )
-  SELECT count(*) total,count(mid) registered,COALESCE(sum(points),0) balance,
-    (SELECT json_agg(directory) FROM directory) directory,
+  ${totals},
     (SELECT json_agg(tasks ORDER BY id DESC) FROM tasks) tasks,
     (SELECT json_agg(changes ORDER BY id DESC) FROM changes) changes
   FROM scoped`,[...p,offset]);
-  const result=await pool.query("SELECT d.id,d.admin_status_text,m.username,d.prize_name,d.face_value,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.claimed_at,d.fulfilled_at,d.cancel_reason,(SELECT jsonb_build_object('actor',l.actor,'action',l.action,'note',l.after_data->>'reason','time',l.created_at) FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC LIMIT 1) AS last_action FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND ("+search+"='' OR LOWER(m.username)="+search+") ORDER BY CASE WHEN d.status='claimed' THEN 0 WHEN d.status='pending' AND d.expires_at>NOW() THEN 1 ELSE 2 END,d.id DESC LIMIT 300",p);
-  const credits=await pool.query("SELECT l.id,m.username,l.delta,l.balance,l.kind,l.created_at,a.actor FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id LEFT JOIN scarab_admin_audit a ON a.target='nexus-credit:'||l.id::text WHERE l.event_key LIKE 'agent-credit:%' AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND ("+search+"='' OR LOWER(m.username)="+search+") ORDER BY l.id DESC LIMIT 300",p);
-  res.set('Cache-Control','no-store');res.json({line:line.rows[0],claims:result.rows,members:members.rows,credits:credits.rows});
+  const result=await pool.query("SELECT d.id,d.admin_status_text,m.username,d.prize_name,d.face_value,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.claimed_at,d.fulfilled_at,d.cancel_reason,(SELECT jsonb_build_object('actor',l.actor,'action',l.action,'note',l.after_data->>'reason','time',l.created_at) FROM scarab_admin_audit l WHERE l.target='nexus-draw:'||d.id::text ORDER BY l.id DESC LIMIT 1) AS last_action FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND "+matchesUser('m')+" ORDER BY CASE WHEN d.status='claimed' THEN 0 WHEN d.status='pending' AND d.expires_at>NOW() THEN 1 ELSE 2 END,d.id DESC LIMIT 300",p);
+  const credits=await pool.query("SELECT l.id,m.username,l.delta,l.balance,l.kind,l.created_at,a.actor FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id LEFT JOIN scarab_admin_audit a ON a.target='nexus-credit:'||l.id::text WHERE l.event_key LIKE 'agent-credit:%' AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+") AND "+matchesUser('m')+" ORDER BY l.id DESC LIMIT 300",p);
+  res.set('Cache-Control','no-store');res.json({line:line.rows[0],claims:result.rows,members:await exactMembers(),credits:credits.rows});
  }));
  app.post('/api/admin/agent/nexus-credit',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),points=req.body?.points,reason=String(req.body?.reason||'').trim(),rid=String(req.body?.requestId||'');
@@ -279,12 +293,57 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
    return {ok:true,balance};
   });
  }));
+ // The site-wide page starts with a Nexus member id. Resolve the TZ whitelist id
+ // before opening the dialog and recheck the same active row under lock on write.
+ async function diamondMember(c,input,{sql,params},write=false){
+  const {memberId,whitelistId,username}=input;
+  const validId=id=>typeof id==='string'&&/^[1-9]\d{0,18}$/.test(id);
+  if(typeof username!=='string'||!username.trim()||username.length>128||
+    (!whitelistId&&!memberId)||(write&&!whitelistId)||
+    (whitelistId!==undefined&&!validId(whitelistId))||(memberId!==undefined&&!validId(memberId)))throw Error('請重新選擇會員');
+  const args=[...params,username.trim().toLowerCase()];
+  const match=['LOWER(w.username)=$'+args.length];
+  if(whitelistId)match.push('w.id=$'+args.push(whitelistId));
+  if(memberId)match.push('m.id=$'+args.push(memberId));
+  const {rows}=await c.query(`SELECT w.id::text AS whitelist_id,lower(w.username) AS username
+   FROM tz_whitelist w ${memberId?'JOIN nexus_members m ON '+nexusJoin:''}
+   WHERE upper(w.platform)='TZ' AND ${sql} AND ${nexusActive} AND ${match.join(' AND ')}
+   LIMIT 2 ${write?'FOR UPDATE OF w':''}`,args);
+  if(rows.length!==1)throw Error('會員未開通或資料已變更，請重新查詢');
+  return rows[0];
+ }
+ app.get('/api/admin/agent/nexus-diamonds',wrap(async(req,res)=>{
+  const a=req.agentIdentity;
+  if(a.role!=='root')return res.status(403).json({error:'僅限最高管理員管理鑽石'});
+  const pool=await db(),w=await diamondMember(pool,req.query,nexusLine(a,req.query));
+  const result=await require('./vvip-beta.cjs').ledger(pool,w.username);
+  const prizes=require('./vvip.cjs').prizes;
+  const records=result.records.map(r=>({...r,prize:prizes.find(p=>p.id===r.prize_id)?.name}));
+  res.set('Cache-Control','no-store').json({...result,records,whitelistId:w.whitelist_id});
+ }));
+ app.post('/api/admin/agent/nexus-diamonds',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
+  if(req.agentIdentity.role!=='root')return res.status(403).json({error:'僅限最高管理員管理鑽石'});
+  const {action,amount,requestId,expectedBalance}=req.body||{};
+  if(!['grant','recall'].includes(action)||typeof requestId!=='string'||!/^[a-zA-Z0-9_-]{16,64}$/.test(requestId)||
+    !Number.isSafeInteger(amount)||amount<1||amount>100000||!Number.isSafeInteger(expectedBalance)||expectedBalance<0)
+   return res.status(400).json({error:'請確認鑽石數量和餘額'});
+  await nexusTransaction(req,res,async(c,a,scope)=>{
+   const {username}=await diamondMember(c,req.body,scope,true);
+   await c.query('INSERT INTO nexus_members(username) VALUES($1) ON CONFLICT(username) DO NOTHING',[username]);
+   try{
+    return await require('./vvip-beta.cjs').grant(c,{username,amount,requestId,expectedBalance},a.name||'root',action==='recall');
+   }catch(err){
+    throw Error(({diamond_stale:'餘額已變更，請關閉後重新核對。',diamond_insufficient:'鑽石不足，請重新核對餘額。',diamond_invalid_grant:'請輸入 1 至 100,000 的整數。',points_overflow:'餘額超過上限。',grant_conflict:'請先核對上一次的鑽石異動。'})[err.code]||'異動未確認，請查閱鑽石紀錄。');
+   }
+  });
+ }));
  app.post('/api/admin/agent/nexus-claim-action',require('express').json({limit:'4kb'}),wrap(async(req,res)=>{
   const id=String(req.body?.id||''),action=String(req.body?.action||''),reason=String(req.body?.reason||'').trim();
   if(!/^[1-9]\d{0,18}$/.test(id)||!['claim','fulfill','cancel','note','label'].includes(action)||(['label','note'].includes(action)?typeof req.body.reason!=='string':action!=='fulfill'&&!reason)||reason.length>200)return res.status(400).json({error:'處理資料格式不正確'});
   await nexusTransaction(req,res,async(c,a,{sql,params})=>{
-   const d=(await c.query("SELECT d.id,d.admin_status_text,d.status,d.expires_at,m.username FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
+   const d=(await c.query("SELECT d.id,d.art,d.admin_status_text,d.status,d.expires_at,m.username,(SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE d.id=$"+(params.length+1)+" AND d.face_value>0 AND EXISTS (SELECT 1 FROM tz_whitelist w WHERE "+nexusJoin+" AND "+sql+" FOR SHARE OF w) FOR UPDATE OF d",[...params,id])).rows[0];
    if(!d)throw Error('找不到所屬中獎紀錄');
+   if(d.art==='vvip'&&(action==='claim'||(action==='fulfill'&&!d.method)))throw Error('請由會員自行選擇鑽石獎項領取方式');
    if(action==='label'){
     if((d.admin_status_text??'')!==req.body.previous)throw Error('狀態已變更，請重新查詢');
     const value=reason||null;

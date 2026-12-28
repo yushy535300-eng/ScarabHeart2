@@ -86,6 +86,11 @@ const facts=(pairs,cls='')=>`<dl class="nx-facts ${cls}">${pairs.map(([k,v])=>`<
 const cardHead=(name,sub,value,caption='',tone='',icon='user')=>`<header class="nx-id">${icon?'<i>'+svg(icon)+'</i>':''}<div><strong>${e(name)}</strong><small>${e(sub)}</small></div><div><strong class="${tone}">${e(value)}</strong><small class="${tone}">${e(caption)}</small></div></header>`;
 const cards=(list,render)=>list.length?'<div class="nx-list">'+list.map((x,i)=>'<article class="nx-paper">'+render(x,i)+'</article>').join('')+'</div>':empty();
 const timeline=(x,task=false,credit=false)=>{
+ if(task&&x.diamonds!=null){
+  const label=({first:'每週首筆',week:'每週任務',day:'每日任務'})[x.period_kind]||'鑽石任務';
+  return cardHead(x.username,nxTime(x.observed_at),'+'+num(x.diamonds)+' 顆鑽石',label,'nx-positive','task')+
+   facts([...(x.valid_turnover!=null?[['有效流水',num(x.valid_turnover)]]:[]),...(x.metric!=null?[[x.period_kind==='day'?'當日盈利':x.period_kind==='first'?'首筆儲值':'累積儲值',num(x.metric)]]:[]),['活動週期',String(x.period_start||'—').slice(0,10)]]);
+ }
  const plus=task||Number(x.delta)>0;
  const meta=task?[['流水門檻',num(x.threshold)],...(x.valid_turnover!=null?[['有效流水',num(x.valid_turnover)]]:[]),['活動週期',String(x.period_start||'—').slice(0,10)]]:
  [[credit?'發放原因':'異動項目',x.kind],['異動後餘額',num(x.balance)+' NC'],...(credit?[['處理人',x.actor]]:[])];
@@ -139,15 +144,16 @@ function creditModal(x,save,global=false){
  };f.oninput();
 }
 
-const nxUI={svg,branch,e,num,nxTime,titleRow,empty,statsRow,metrics,facts,cardHead,cards,timeline,finder,modal,creditModal,toast};
+const nxUI={svg,branch,e,num,nxTime,titleRow,empty,statsRow,metrics,facts,cardHead,cards,timeline,finder,modal,creditModal,diamondActions,toast};
 function setTab(next){
  if(busy||!data)return;
+ clearTimeout(lineSearchTimer);
  const sub=subPages.find(b=>b.dataset.page===next);
  const group=sub?.dataset.group||next;
  if(next!==tab){
   if(nxTitles[group])window.scrollTo(0,0);
   if(next==='nx-lines'||tab==='nx-lines')nexusQuery='';
-  lineOffset=0;delete $('content').dataset.nexusTab;}
+  reportChoice='全部';lineOffset=0;delete $('content').dataset.nexusTab;}
  if(next==='agents')onlineData=null;
  tab=next;requestVersion++;
  $('crumb').textContent=titles[tab];
@@ -238,7 +244,13 @@ const entrySourceLabel=v=>v==='nexus'?'天眼進入':v==='direct'?'獨立登入'
 const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===id)?.sources?.[key];return v==null?'—':num(v)};
 
  let lineOffice='',lineAgent='',lineOffset=0;
- let nexusQuery='',nexusCreditRequest=null;
+ let nexusQuery='',nexusCreditRequest=null,lineSearchTimer,reportChoice='全部';
+ const diamondAward=c=>c.art==='vvip';
+ const prizeValue=c=>{
+  if(!diamondAward(c))return 'NT$ '+num(c.face_value);
+  if(['points','win'].includes(c.method)||/^vvip-\d+$/.test(c.prize_id))return num(c.face_value)+' 點';
+  return c.prize_name;
+ };
  const prizeFilters={open:{status:'',from:'',until:''},closed:{status:'',from:'',until:''}};
  async function showPrizeQueue(version,scope){
   const mode=tab==='nx-prizes'?'open':'closed',filter=prizeFilters[mode],host=$('nexusClaimsBody');
@@ -255,13 +267,14 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   let sequence=0,items=new Map(),editing=null;
   function button(label,action){return '<button type="button" data-act="'+action+'">'+label+'</button>'}
   function row(c){
-   const primary=c.status==='pending'?button('確認領取','claim'):c.status==='claimed'?button('確認發放','fulfill'):'';
+   const primary=c.status==='pending'&&!diamondAward(c)?button('確認領取','claim'):
+    c.status==='claimed'&&(!diamondAward(c)||c.method)?button('確認發放','fulfill'):'';
 
-   return cardHead(c.username,branch(c),'$'+num(c.face_value),names[c.status],mode==='open'?'nx-amber':'','')+
+   return cardHead(c.username,branch(c),prizeValue(c),names[c.status],mode==='open'?'nx-amber':'','')+
     `<button type="button" class="nx-claim-note" data-act="note" aria-haspopup="dialog" aria-label="編輯備註" title="編輯備註"><small>備註</small><span>${e(c.admin_note||'—')}</span>${svg('edit')}</button>`+
-    facts([['獎品名稱',c.prize_name],['中獎時間',nxTime(c.created_at)]])+
-    `<footer>${primary||button('查看詳情','detail')}<details><summary>更多操作 ${svg('tune')}</summary><div>
-    ${primary?button('查看詳情','detail'):''}${primary?button('取消獎項','cancel'):''}</div></details></footer>`;
+    facts([['獎品名稱',c.prize_name],...(diamondAward(c)?[['鑽石抽獎',deliveryName(c.method)]]:[]),['中獎時間',nxTime(c.created_at)]])+
+    '<footer>'+(primary?primary+'<details><summary>更多操作 '+svg('tune')+'</summary><div>'+
+     button('查看詳情','detail')+button('取消獎項','cancel')+'</div></details>':button('查看詳情','detail'))+'</footer>';
   }
   function paint(data){
    if(editing||document.querySelector('.nx-note-dialog[open]'))return;
@@ -271,6 +284,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    for(const [id,c] of items){
     let el=[...list.children].find(n=>n.dataset.id===id);
     if(!el){el=document.createElement('article');el.className='nx-paper case-row';el.dataset.id=id}
+    el.classList.toggle('is-vvip',diamondAward(c));
     if(el.previousElementSibling!==previous||!el.isConnected)list.insertBefore(el,previous?previous.nextElementSibling:list.firstChild);
     const signature=JSON.stringify(c);
     if(el.dataset.signature!==signature&&editing!==id){el.innerHTML=row(c);el.dataset.signature=signature}
@@ -278,7 +292,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    }
    if(!items.size)list.innerHTML='<div class="nx-empty">'+(mode==='open'?'目前沒有符合條件的待處理獎金':'目前沒有符合條件的歷史紀錄')+'</div>';
    chips.innerHTML=['',...types].map(s=>'<button type="button" data-status="'+s+'" aria-pressed="'+(filter.status===s)+'">'+(names[s]||'全部')+' <b>'+num(s?data.counts[s]:types.reduce((sum,k)=>sum+Number(data.counts[k]||0),0))+'</b></button>').join('');
-   tally.innerHTML=statsRow([['coin',mode==='open'?'待處理金額':'歷史獎金合計','$'+num(data.amount)],['task','案件數量',num(data.total),'筆']],0);
+   tally.innerHTML=statsRow([['coin',mode==='open'?'待處理現金':'歷史現金合計','$'+num(data.amount)],['task','案件數量',num(data.total),'筆']],0);
    pages.innerHTML=Number(data.total)>50?button('上一頁','prev')+'<span>第 '+(1+lineOffset/50)+' 頁</span>'+button('下一頁','next'):'';
    if(pages.firstChild){pages.firstChild.disabled=!lineOffset;pages.lastChild.disabled=lineOffset+50>=Number(data.total)}
   }
@@ -287,7 +301,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    try{let result=await query();if(!active()||seq!==sequence)return;
     if(!result.items.length&&lineOffset&&Number(result.total)<=lineOffset){lineOffset=Math.max(0,Math.floor((Number(result.total)-1)/50)*50);return sync()}
     paint(result);
-   }catch(err){if(active()){toast(err.message,true);tally.textContent='資料讀取失敗，可按刷新重試'}}
+   }catch(err){if(active()&&seq===sequence){toast(err.message,true);tally.textContent='資料讀取失敗，可按刷新重試'}}
   }
   const refresh=$('nxRefresh');refresh.onclick=()=>{if(busy)return;if(editing){toast('請先儲存或關閉編輯');return}sync()};
   function switchFilter(){editing=null;lineOffset=0;sync()}
@@ -298,18 +312,23 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    const request=params();request.set('draw',id);
    const c=await api('nexus-claims?'+request);if(!active())return;
    const dlg=document.createElement('dialog');dlg.className='nx nx-dialog prize-detail';
-   dlg.innerHTML='<form method="dialog"><button aria-label="關閉">關閉</button></form><small>獎金明細　#'+e(c.id)+'</small><h2>'+e(c.username)+'</h2><strong>NT$ '+num(c.face_value)+'</strong><p>'+e(c.prize_name)+' · '+e(names[c.status])+'</p><dl>'+[['辦公室／代理',[c.office_name,c.agent_name].filter(Boolean).join(' ／ ')],['中獎',formatDate(c.created_at)],['領取',formatDate(c.claimed_at)],['發放',formatDate(c.fulfilled_at)],['取消原因',c.cancel_reason],['備註',c.admin_note]].filter(x=>x[1]).map(([k,v])=>'<dt>'+k+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl><h3>操作歷程</h3>'+(c.history||[]).map(h=>'<p><b>'+e(h.action)+'</b><br>'+e(h.note||'')+'<small>'+e(h.actor)+' · '+e(formatDate(h.at))+'</small></p>').join('');
+   const delivery=diamondAward(c)?[['領取方式',deliveryName(c.method)]]:[];
+   if(root()&&c.contact&&['ship','meet'].includes(c.method)){
+    for(const [key,label] of Object.entries({name:'姓名',phone:'手機',chain:'超商',store:'門市',code:'店號',address:'門市地址',time:'面交時間'}))
+     if(c.contact[key])delivery.push([label,c.contact[key]]);
+   }
+   dlg.innerHTML='<form method="dialog"><button aria-label="關閉">關閉</button></form><small>獎項明細　#'+e(c.id)+'</small><h2>'+e(c.username)+'</h2><strong>'+e(prizeValue(c))+'</strong><p>'+e(c.prize_name)+' · '+e(names[c.status])+'</p><dl>'+[['辦公室／代理',[c.office_name,c.agent_name].filter(Boolean).join(' ／ ')],...delivery,['中獎',formatDate(c.created_at)],['領取',formatDate(c.claimed_at)],['發放',formatDate(c.fulfilled_at)],['取消原因',c.cancel_reason],['備註',c.admin_note]].filter(x=>x[1]).map(([k,v])=>'<dt>'+k+'</dt><dd>'+e(v)+'</dd>').join('')+'</dl><h3>操作歷程</h3>'+(c.history||[]).map(h=>'<p><b>'+e(h.action)+'</b><br>'+e(h.note||'')+'<small>'+e(h.actor)+' · '+e(formatDate(h.at))+'</small></p>').join('');
    document.body.append(dlg);dlg.onclose=()=>dlg.remove();dlg.showModal();
   }
   list.onclick=async ev=>{
-   const b=ev.target.closest('[data-act]'),el=b?.closest('[data-id]');if(!el||busy)return;
+   const b=ev.target.closest('[data-act]'),el=b?.closest('[data-id]');if(!el||busy||!active())return;
    const id=el.dataset.id,c=items.get(id),action=b.dataset.act;if(!c)return;
    if(action==='detail'){try{await detail(id)}catch(err){toast(err.message,true)}return}
    if(editing&&(editing!==id||!['save','dismiss'].includes(action))){toast('請先儲存或關閉目前的編輯');return}
    if(action==='note'){
     el.querySelector('details')?.removeAttribute('open');
     const form=modal('編輯備註',`
-     <div class="nx-between"><strong>${e(c.username)}</strong><small>NT$ ${num(c.face_value)}</small></div>
+     <div class="nx-between"><strong>${e(c.username)}</strong><small>${e(prizeValue(c))}</small></div>
      <textarea name="note" rows="3" maxlength="200" autofocus aria-label="備註內容" placeholder="輸入備註"></textarea>
      <div class="nx-between nx-note-tools"><button type="button" data-erase>清除</button><small data-length></small></div>`,
      '儲存',async values=>{
@@ -354,7 +373,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    if(action==='fulfill'){
     el.querySelector('details')?.removeAttribute('open');
     const dlg=document.createElement('dialog');dlg.className='nx nx-dialog prize-confirm';
-    dlg.innerHTML='<h2>確認獎金發放</h2><p>請確認此筆獎金已實際發放</p><div class="confirm-info"><span>會員帳號</span><b>'+e(c.username)+'</b><span>獎項</span><b>'+e(c.prize_name)+'</b></div><strong>NT$ '+num(c.face_value)+'</strong><p class="confirm-error" role="alert" hidden></p><div class="confirm-actions"><button type="button" data-cancel>取消</button><button type="button" data-confirm>確認已發放</button></div>';
+    dlg.innerHTML='<h2>確認獎項發放</h2><p>請確認此筆獎項已實際發放</p><div class="confirm-info"><span>會員帳號</span><b>'+e(c.username)+'</b><span>獎項</span><b>'+e(c.prize_name)+(diamondAward(c)?' · '+e(deliveryName(c.method)):'')+'</b></div><strong>'+e(prizeValue(c))+'</strong><p class="confirm-error" role="alert" hidden></p><div class="confirm-actions"><button type="button" data-cancel>取消</button><button type="button" data-confirm>確認已發放</button></div>';
     const yes=dlg.querySelector('[data-confirm]'),no=dlg.querySelector('[data-cancel]'),error=dlg.querySelector('.confirm-error');
     editing=id;document.body.append(dlg);
     dlg.onclose=()=>{editing=null;dlg.remove()};
@@ -380,49 +399,137 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  }
 
  const isLinePage=()=>tab==='nexus-claims'||tab.startsWith('nx-');
- async function testPanel(host){
-  if(!root())return;
-  const call=async (payload,recall=false)=>{
-   const r=await fetch(recall?'/api/nexus/admin/diamond-recall':'/api/nexus/admin/diamond-test',{method:payload?'POST':'GET',credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},body:payload?JSON.stringify(payload):undefined});
-   const x=await r.json();
-   if(!r.ok)throw Error(({diamond_stale:'餘額已變更，請重新整理。',diamond_insufficient:'測試鑽石不足，無法回收。',diamond_invalid_grant:'請輸入 1 至 100,000 的整數。',grant_conflict:'請先核對上一次的派發紀錄。',vvip_upcoming:'此帳號不在封測名單。',root_required:'僅限最高管理員。'})[x.error]||'暫時無法完成，請重試或核對派發紀錄。');
-   return x;
-  };
+ const walletStyle=document.createElement('style');
+ walletStyle.textContent=`
+ .nx .member-balances{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 8px}
+ .nx .member-balances>div{border-radius:11px;padding:10px 12px;min-width:0;background:#f8f4e9;color:#855d18}
+ .nx .member-balances>div+div{background:#edf5f8;color:#225e75}
+ .nx .member-balances small{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:inherit}
+ .nx .member-balances svg{width:16px;height:16px}
+ .nx .member-balances strong{display:block;font:700 clamp(16px,4vw,20px)/1.3 system-ui;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin-top:4px;letter-spacing:-.02em}
+ .nx .gem-tools{display:grid;grid-template-columns:1fr 1fr .9fr;gap:6px}
+ .nx .gem-tools button{padding:8px 3px;font-size:13px;border-color:#d7e4e8;background:#f9fcfd;color:#245a70}
+ .nx .gem-tools button:hover{background:#e8f3f6}
+ .nx .gem-tools button[data-gem=grant]{background:#24617a;border-color:#24617a;color:white}
+ .nx .gem-tools button[data-gem=grant]:hover{background:#1f5266}
+ .nx [data-wallet]+footer{margin-top:8px}
+ .nx .gem-history{max-height:54dvh;overflow:auto;overscroll-behavior:contain}
+ .nx .gem-entry{padding:12px 0;border-bottom:1px solid var(--edge)}
+ .nx .gem-entry:first-child{padding-top:0}
+ .nx .gem-entry div{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+ .nx .gem-entry small{margin-top:4px;overflow-wrap:anywhere}
+ .nx .gem-entry strong{font-variant-numeric:tabular-nums}
+ @media(max-width:375px){.nx .member-balances>div{padding:8px}.nx .member-balances strong{font-size:15px}.nx .gem-tools button{font-size:12px}}
+ `;
+ document.head.append(walletStyle);
+ const diamondIcon='<svg viewBox="0 0 24 20" aria-hidden="true"><path fill="#5397c2" d="M5 1h14l5 6-12 13L0 7z"/><path fill="#a6d7ee" d="M5 1h14l5 6H0z"/><path fill="#e7f9ff" d="M7 7l5-6 5 6z"/><path fill="#84c8ef" d="M7 7h10l-5 13z"/></svg>';
+ function diamondActions(x,scope=null){
+  if(!root())return '';
+  const key=scope?{whitelistId:String(x.id),office:String(x.office_id??scope.office),agent:String(x.agent_id??scope.agent)}:{memberId:String(x.id)};
+  const disabled=x.active===false?'disabled':'';
+  return `<div data-wallet="${e(JSON.stringify({...key,username:x.username}))}">
+   <div class="member-balances"><div><small>${svg('coin')}NC 幣餘額</small><strong data-nc-balance>${num(x.points)}</strong></div>
+    <div><small>${diamondIcon}鑽石餘額</small><strong data-diamond-balance>${num(x.diamond_balance)}</strong></div></div>
+   <div class="gem-tools"><button type="button" data-gem="grant" ${disabled}>派發鑽石</button><button type="button" data-gem="recall" ${disabled}>回收鑽石</button><button type="button" data-gem="ledger" ${disabled}>鑽石紀錄</button></div>
+  </div>`;
+ }
+ const deliveryName=method=>({ship:'超商寄送',meet:'中部面交',points:'兌換點數',win:'領取點數'})[method]||'待會員選擇';
+ function diamondHistory(account){
+  const entries=account.records.map(r=>{
+   const type={spin:'鑽石抽獎',task:'任務獎勵',grant:r.delta<0?'回收鑽石':'派發鑽石'}[r.kind]||'鑽石異動';
+   return `<div class="gem-entry"><div><b>${type}</b><strong class="${r.delta>0?'nx-positive':'nx-amber'}">${r.delta>0?'+':''}${num(r.delta)} 顆</strong></div>
+    <div><small>${nxTime(r.created_at)}</small><small>餘額 ${num(r.balance)}</small></div>
+    ${r.prize?'<small>獎項　'+e(r.prize)+' · '+e(deliveryName(r.method))+'</small>':''}
+    ${r.actor&&r.kind==='grant'?'<small>操作人員　'+e(r.actor)+'</small>':''}</div>`;
+  }).join('');
+  modal('鑽石紀錄','<div class="nx-inset">'+cardHead(account.username,'鑽石餘額',num(account.balance)+' 顆','','','')+'</div><div class="gem-history">'+(entries||empty('尚無鑽石異動'))+'</div>',null,null,'clock');
+ }
+ let walletRead=0;
+ document.addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-gem]'),box=b?.closest('[data-wallet]');
+  if(!box||b.disabled||busy||!root())return;
+  const identity=JSON.parse(box.dataset.wallet),action=b.dataset.gem;
+  const token=++walletRead,version=requestVersion;
+  const current=()=>token===walletRead&&version===requestVersion&&box.isConnected&&!box.closest('[hidden]')&&root();
+  const update=n=>{box.querySelector('[data-diamond-balance]').textContent=num(n)};
+  b.disabled=true;
   try{
-   const {username,balance,records}=await call();
-   if(!host.isConnected||!root())return;
-   host.innerHTML=`<section class="nx-paper nx-test-grant"><div class="nx-between"><div><strong>💎 測試鑽石</strong><small>TZ · ${e(username)}　餘額 ${num(balance)} 顆</small></div></div><div class="nx-pair jan-actions"><button class="nx-primary" type="button" data-grant>派發鑽石</button><button type="button" data-recall>回收鑽石</button></div>
-    <details class="nx-more"><summary>封測紀錄</summary>${records.length?records.map(x=>facts([[nxTime(x.created_at),({spin:'試轉',grant:x.delta<0?'回收':'派發',task:'任務'})[x.kind]+'　'+(x.delta>0?'+':'')+x.delta+' 顆'],['操作人員',x.actor],['剩餘鑽石',num(x.balance)+' 顆'],...(x.prize?[['試轉結果',x.prize],['測試選擇',({win:'領取點數',points:'兌換點數',ship:'超商寄送',meet:'中部面交'})[x.method]||'未選擇']]:[])])).join(''):'<small>目前沒有紀錄</small>'}</details></section>`;
-   host.querySelector('[data-grant]').onclick=()=>adjust(false);
-   host.querySelector('[data-recall]').onclick=()=>adjust(true);
-   function adjust(recall){
-    const label=recall?'回收':'派發';
-    if(recall&&balance===0){toast('目前沒有可回收的測試鑽石',true);void testPanel(host);return}
-    let requestId=crypto.randomUUID(),lockedAmount=null;
-    const f=modal(label+'測試鑽石',`<small>僅限 TZ 封測帳號，不影響正式餘額。</small>
-     <label>會員帳號<input readonly value="${e(username)}"></label>
-     <label>${label}數量<input name="amount" type="number" inputmode="numeric" min="1" max="${recall?Math.min(balance,100000):100000}" step="1" placeholder="輸入鑽石數量" required></label><small data-summary>目前餘額 ${num(balance)} 顆</small>`,
-     '確認'+label,async({amount})=>{
-      const count=Number(amount);
-      if(lockedAmount!==null&&lockedAmount!==count)throw Error('請先核對上次派發結果。');
-      lockedAmount=count;f.elements.amount.readOnly=true;
-      const result=await call({username,amount:count,requestId,expectedBalance:balance},recall);
-      toast((result.already?'已處理過這筆異動':'已'+label+' '+num(count)+' 顆測試鑽石')+'，餘額 '+num(result.balance)+' 顆');
-      void testPanel(host);
-     },'gift');
-    f.elements.amount.oninput=()=>{f.querySelector('[data-summary]').textContent=recall&&Number(f.elements.amount.value)>balance?'餘額不足':label+'後預計餘額 '+num(balance+(recall?-1:1)*Number(f.elements.amount.value))+' 顆'};
-    f.elements.amount.focus();
+   const account=await api('nexus-diamonds?'+new URLSearchParams(identity));
+   if(!current()||document.querySelector('dialog[open]'))return;
+   if(account.username!==identity.username.toLowerCase()||!account.whitelistId||
+    (identity.whitelistId&&identity.whitelistId!==account.whitelistId))throw Error('會員已變更，請重新查詢');
+   const balance=account.balance;
+   update(balance);
+   if(action==='ledger')return diamondHistory(account);
+   const recall=action==='recall',label=recall?'回收':'派發',max=recall?Math.min(balance,100000):100000;
+   if(max<1)return toast('此會員目前沒有可回收的鑽石',true);
+   const requestId=crypto.randomUUID();
+   const f=modal(label+'鑽石',`
+    <div class="nx-inset">${cardHead(identity.username,'目前餘額',num(balance)+' 顆','','','')}</div>
+    <label>${label}數量<input name="amount" type="number" step="1" inputmode="numeric" min="1" max="${max}" required autofocus placeholder="1 至 ${num(max)} 顆"></label>
+    <div class="nx-between"><small>${label}後餘額</small><strong data-gem-after></strong></div>`,
+    '確認'+label,async values=>{
+     if(!current())throw Error('會員已變更，請重新查詢');
+     const amount=Number(values.amount);
+     if(!Number.isSafeInteger(amount)||amount<1||amount>max)throw Error('請確認鑽石數量');
+     f.elements.amount.readOnly=true;
+     busy=true;
+     try{
+      const result=await api('nexus-diamonds',{...identity,whitelistId:account.whitelistId,action,amount,expectedBalance:balance,requestId});
+      if(!result.ok||!Number.isSafeInteger(result.balance))throw Error('請查閱鑽石紀錄確認異動結果');
+      if(current())update(result.balance);
+      toast(identity.username+'　'+(result.already?'此筆已處理':'已'+label+' '+num(amount)+' 顆鑽石')+'，餘額 '+num(result.balance)+' 顆');
+     }finally{busy=false}
+    },'gift');
+   f.oninput=()=>{
+    const n=Number(f.elements.amount.value),valid=Number.isSafeInteger(n)&&n>0&&n<=max;
+    f.querySelector('[data-gem-after]').textContent=valid?num(balance+(recall?-n:n))+' 顆':n>max?'超過可'+label+'數量':'—';
+    f.querySelector('[type=submit]').disabled=!valid;
    };
-  }catch(err){if(host.isConnected)host.textContent=err.message}
+   f.oninput();f.elements.amount.focus();
+  }catch(err){if(current())toast(err.message,true)}
+  finally{b.disabled=false}
+ });
+
+ function bindLineSearch(search,body,top){
+  const q=search.elements.q;
+  // Invalidate the previous request on input, before the debounce interval starts.
+  // Keep the form mounted so IME composition, caret and mobile keyboard stay intact.
+  let composing=false;
+  function searchChanged(immediate=false){
+   clearTimeout(lineSearchTimer);
+   const pending=++requestVersion;
+   if(!body.inert)body.style.minHeight=body.offsetHeight+'px';
+   body.inert=true;
+   body.setAttribute('aria-busy','true');
+   body.innerHTML='<div class="nx-empty">搜尋中…</div>';
+   top.querySelectorAll('.nx-stats strong').forEach(el=>{el.textContent='…'});
+   if(composing)return;
+   nexusQuery=q.value.trim();lineOffset=0;
+   function runSearch(){
+    if(pending!==requestVersion||!q.isConnected)return;
+    if(busy){lineSearchTimer=setTimeout(runSearch,150);return}
+    renderNexusClaims();
+   }
+   if(immediate||!nexusQuery)runSearch();
+   else lineSearchTimer=setTimeout(runSearch,150);
+  }
+  q.addEventListener('compositionstart',()=>{composing=true;searchChanged()});
+  q.addEventListener('compositionend',()=>{composing=false;searchChanged()});
+  q.oninput=ev=>{if(!ev.isComposing&&!composing)searchChanged()};
+  search.onsubmit=ev=>{ev.preventDefault();if(!composing)searchChanged(true)};
+  $('nexusClear').onclick=()=>{composing=false;q.value='';searchChanged(true);q.focus({preventScroll:true})};
  }
  async function renderNexusClaims(){
+  clearTimeout(lineSearchTimer);
   const version=++requestVersion;
   const lineFilter={office:lineOffice,agent:lineAgent};
   const lineParams=new URLSearchParams({...lineFilter,offset:lineOffset}).toString();
   const host=$('content'),isLines=tab==='nx-lines';
   const select=(id,name,list,v)=>`<label>${name}<select id="${id}">${opts(list,'全部'+name)}</select></label>`;
   const active=()=>isLinePage()&&requestVersion===version;
-  if(host.dataset.nexusTab!==tab){
+  const newTab=host.dataset.nexusTab!==tab;
+  if(newTab){
    host.dataset.nexusTab=tab;
    host.innerHTML=`<div id="nxTop"></div><form class="nx-paper nx-filters" id="lineSearch">
     <div class="nx-scope">${root()?select('nxOffice','辦公室',offices()):cardHead(data.identity.name,agentRole()?'我的代理線':'我的辦公室','','','','tree')}
@@ -430,7 +537,8 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     ${finder('nexusClear',nexusQuery,isLines?'搜尋代理名稱':'輸入會員帳號')}</form>
     <div id="nexusClaimsBody"><div class="nx-empty">資料讀取中…</div></div>`;
   }
-  const top=$('nxTop'),body=$('nexusClaimsBody'),search=$('lineSearch'),q=search.elements.q;
+  const top=$('nxTop'),body=$('nexusClaimsBody'),search=$('lineSearch');
+  if(newTab)bindLineSearch(search,body,top);
   const reload=()=>{if(!busy){lineOffset=0;renderNexusClaims()}};
   $('nxRefresh').onclick=()=>{if(!busy)renderNexusClaims()};
   if($('nxOffice')){
@@ -442,8 +550,6 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    $('nxAgent').value=lineAgent;
    $('nxAgent').onchange=ev=>{lineAgent=ev.target.value;reload()};
   }
-  search.onsubmit=ev=>{ev.preventDefault();nexusQuery=q.value.trim();reload()};
-  $('nexusClear').onclick=()=>{q.value=nexusQuery='';reload()};
   function pageButtons(step,more){
    if(!lineOffset&&!more)return;
    body.insertAdjacentHTML('beforeend',`<div class="nx-pages"><button id="nxPrev" ${!lineOffset?'disabled':''}>上一頁</button><span>第 ${1+lineOffset/step} 頁</span><button id="nxNext" ${more?'':'disabled'}>下一頁</button></div>`);
@@ -453,7 +559,7 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   try{
    if(['nx-prizes','nx-closed'].includes(tab)){await showPrizeQueue(version,lineFilter);return}
    const report=['nx-summary','nx-lines','nx-check','nx-draws','nx-history'].includes(tab)?tab.slice(3):'';
-   const endpoint='nexus-claims?report='+report+'&'+lineParams+'&q='+encodeURIComponent(isLines?'':nexusQuery);
+   const endpoint='nexus-claims?report='+report+'&'+lineParams+'&q='+encodeURIComponent(isLines?'':nexusQuery)+(tab==='nexus-claims'?'&view=directory':'');
    body.setAttribute('aria-busy','true');
    const result=await api(endpoint);
    if(!active())return;
@@ -486,17 +592,18 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     const won=rows.filter(x=>Number(x.face_value)>0).length;
     const head=draws?statsRow([['gift','本頁抽獎',num(rows.length),'次'],['award','中獎',num(won),'次']],-1):'';
     function show(value){
+     reportChoice=value;
      const list=rows.filter(x=>value==='全部'||(draws?(Number(x.face_value)>0)===(value==='中獎'):String(x.action).includes(value)));
      body.innerHTML=head+(filters.length?'<div class="chips">'+filters.map(k=>`<button data-choice="${k}" aria-pressed="${value===k}">${k}</button>`).join('')+'</div>':'')+
       titleRow(titles[tab],'本頁 '+list.length+' 筆',nxIcons[tab])+cards(list,x=>{
        if(check)return cardHead(x.username,branch(x),'+'+num(x.delta)+' NC','簽到獎勵','nx-positive','check')+facts([['簽到時間',nxTime(x.created_at)],['簽到後餘額',num(x.balance)+' NC']]);
-       return cardHead(x.username,branch(x),draws?'$'+num(x.face_value):x.action,draws?(statuses[x.status]||x.status):'操作歷程','','')+
+       return cardHead(x.username,branch(x),draws?prizeValue(x):x.action,draws?(statuses[x.status]||x.status):'操作歷程','','')+
         facts(draws?[['獎品名稱',x.prize_name],['抽獎時間',nxTime(x.created_at)]]:[['操作人員',x.actor],['操作時間',nxTime(x.created_at)]])+
-        `<details class="nx-more"><summary>查看詳情</summary>${facts([['紀錄編號',x.id],draws?['消耗 NC 幣',num(x.cost)]:['操作內容',x.note||'—']])}</details>`;
+        `<details class="nx-more"><summary>查看詳情</summary>${facts([['紀錄編號',x.id],draws?[diamondAward(x)?'消耗鑽石':'消耗 NC 幣',num(x.cost)]:['操作內容',x.note||'—'],...(draws&&diamondAward(x)?[['領取方式',deliveryName(x.method)]]:[])])}</details>`;
       });
      body.querySelectorAll('[data-choice]').forEach(b=>b.onclick=()=>show(b.dataset.choice));pageButtons(50,result.more);
     }
-    show('全部');return;
+    show(reportChoice);return;
    }
    if(tab==='nx-ledger'||tab==='nx-tasks'){
     const owners=new Map(data.whitelist.filter(w=>w.platform==='TZ').map(x=>[x.username.toLowerCase(),x]));
@@ -505,21 +612,23 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     return;
    }
    const list=line.directory||[];
-   top.innerHTML=topStats(line);
-   if(root()){
-    const box=document.createElement('div');top.append(box);void testPanel(box);
-   }
+   const stats=top.querySelector('.nx-stats');
+   if(stats)stats.outerHTML=topStats(line);
+   else top.insertAdjacentHTML('afterbegin',topStats(line));
    body.innerHTML=titleRow(root()?'旗下會員':'我的旗下會員','共 '+num(line.total)+' 人','people')+cards(list,(x,i)=>
-    cardHead(x.username,branch(x),num(x.points)+' NC','目前餘額')+
+    cardHead(x.username,branch(x),root()?'':num(x.points)+' NC',root()?'':'目前餘額')+
     facts([['暱稱',x.nickname||'—'],['VIP 等級',x.tz_vip_level??'—'],['連續簽到',num(x.streak)+' 天']],'nx-columns')+
+    diamondActions(x,lineFilter)+
     `<footer><button class="nx-primary" data-credit="${i}" ${x.active===false?'disabled':''}>${svg('coin')}${x.active===false?'未開通':'發放 NC 幣'}</button><button data-manage="${i}">${svg('tune')}會員管理</button></footer>`);
    pageButtons(25,lineOffset+25<line.total);
    body.querySelectorAll('[data-manage]').forEach(b=>b.onclick=()=>{
+    if(!active())return;
     const x=list[b.dataset.manage];
     if(data.whitelist.some(w=>String(w.id)===String(x.id)))openDetails(x.id);
     else toast('會員資料已變更，請重新整理',true);
    });
    body.querySelectorAll('[data-credit]').forEach(b=>b.onclick=async()=>{
+    if(!active())return;
     const x=list[b.dataset.credit];b.disabled=true;
     try{
      const r=await api('nexus-claims?'+new URLSearchParams({...lineFilter,balanceOnly:'1',q:x.username}));
@@ -532,15 +641,17 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
        const out=await api('nexus-credit',{...lineFilter,id:String(x.id),...payload});
        line.balance=Number(line.balance)+Number(out.balance)-Number(x.points);
        x.points=out.balance;
-       b.closest('article').querySelector('.nx-id div:last-child strong').textContent=num(out.balance)+' NC';
+       const article=b.closest('article');
+       if(root())article.querySelector('[data-nc-balance]').textContent=num(out.balance);
+       else article.querySelector('.nx-id div:last-child strong').textContent=num(out.balance)+' NC';
        $('nxTotalBalance').textContent=num(line.balance);
        toast('已發放 '+num(payload.points)+' NC 幣');
       }finally{busy=false}
      });
-    }catch(err){toast(err.message,true)}finally{b.disabled=false}
+    }catch(err){if(active())toast(err.message,true)}finally{b.disabled=false}
    });
   }catch(err){if(active()){top.replaceChildren();body.innerHTML=empty(err.message)}}
-  finally{if(active())body.removeAttribute('aria-busy')}
+  finally{if(active()){body.inert=false;body.style.minHeight='';body.removeAttribute('aria-busy')}}
  }
 function programOverview(){const ids=allowedPrograms();if(!ids.length)return '';return `<section class="program-overview"><div class="section-heading"><h2>${root()?'所有程式在線':'所屬代理線在線'}</h2><span class="live-indicator">LIVE</span></div><div class="program-cards">${ids.map(id=>{const [name,img]=programs[id];return `<article class="program-card"><div><img src="/admin-brand-v3215/${img}" alt=""><h3>${name}</h3></div><div class="program-numbers"><strong data-program="${id}">${programData?num(programData.applications.find(a=>a.appId===id)?.onlineAccounts):'—'}</strong><span>人在線</span><a href="/admin/online?app=${id}">查看</a></div><div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:6px 0;font-size:12px;color:#64776b"><span>天眼進入 <b data-source-app="${id}" data-source-key="nexus">${sourceCount(programData,id,'nexus')}</b></span><span>獨立登入 <b data-source-app="${id}" data-source-key="direct">${sourceCount(programData,id,'direct')}</b></span><span data-unknown-app="${id}" ${sourceCount(programData,id,'unknown')==='0'?'hidden':''}>來源未記錄 <b data-source-app="${id}" data-source-key="unknown">${sourceCount(programData,id,'unknown')}</b></span></div>${root()?`<small>小隻名下 <b data-own-program="${id}">${ownPrograms?num(ownPrograms.applications.find(a=>a.appId===id)?.onlineAccounts):'—'}</b> 人在線</small>`:''}</article>`;}).join('')}</div></section>`;}
 async function refreshPrograms(){await Promise.allSettled([api('programs').then(json=>{programData=json;document.querySelectorAll('[data-source-app]').forEach(n=>n.textContent=sourceCount(json,n.dataset.sourceApp,n.dataset.sourceKey));document.querySelectorAll('[data-unknown-app]').forEach(n=>n.hidden=sourceCount(json,n.dataset.unknownApp,'unknown')==='0');document.querySelectorAll('[data-program]').forEach(n=>n.textContent=num(json.applications.find(a=>a.appId===n.dataset.program)?.onlineAccounts));}).catch(()=>{document.querySelectorAll('[data-program]').forEach(n=>n.textContent='待同步');}),root()?api('programs?own=1').then(json=>{ownPrograms=json;document.querySelectorAll('[data-own-program]').forEach(n=>n.textContent=num(json.applications.find(a=>a.appId===n.dataset.ownProgram)?.onlineAccounts));}):Promise.resolve()]);}

@@ -1,6 +1,11 @@
 'use strict';
 // One weekly award per completed Taipei week. One daily award even when both conditions pass.
-const beta=require('./vvip-beta.cjs');
+const wallet=require('./vvip-beta.cjs');
+const activeTZ=`EXISTS (
+ SELECT 1 FROM tz_whitelist w
+ WHERE lower(w.username)=lower(m.username) AND upper(w.platform)='TZ'
+ AND w.enabled=TRUE AND (w.expires_at IS NULL OR w.expires_at>NOW())
+)`;
 const tiers=[[30000,150000,1],[60000,300000,2],[90000,600000,3],[200000,1000000,5]];
 const defaults={firstEnabled:true,dayEnabled:true,weekEnabled:true,first:[10000,1],day:[[2000000,880000,20]],week:tiers};
 const schema=`
@@ -91,6 +96,7 @@ async function row(c,id,period,range,valid,rules){
  return {...range,turnover:valid,metric:r.metric,amount,claimed:r.claimed||0,ready:period!=='week'&&!r.claimed&&amount>0};
 }
 async function snapshot(m,read){
+ wallet.requireMember(m);
  const periods=ranges(),config=await settings(m.db);
  const pairs=await Promise.all(Object.entries(periods).map(async([period,range])=>{
   let report;
@@ -99,36 +105,36 @@ async function snapshot(m,read){
   return [period,await row(m.db,m.id,period,range,valid,config.rules)];
  }));
  if(periods.day.start!==ranges().day.start)throw error('turnover_period_changed');
- return {...config,...Object.fromEntries(pairs),balance:await beta.balance(m.db),access:"test"};
+ return {...config,...Object.fromEntries(pairs),balance:await wallet.balance(m.db,m.username),access:'member'};
 }
-async function accept(c,id,period,start,valid,now,expected){
+async function accept(c,id,period,start,valid,now,expected,username){
  if(!['lastWeek','day','first'].includes(period)||ranges(now)[period].start!==start)throw error('turnover_period_changed');
- const owner=(await c.query('SELECT username FROM nexus_members WHERE id=$1 FOR UPDATE',[id])).rows[0];
- if(owner?.username!=='dino0209')throw error('vvip_upcoming');
- const wallet={vvip_diamonds:await beta.balance(c,true)};
+ const owner=(await c.query(`SELECT m.username FROM nexus_members m WHERE m.id=$1 AND ${activeTZ} FOR UPDATE OF m`,[id])).rows[0];
+ if(!owner||(username!==undefined&&owner.username!==username))throw error('member_not_found');
  const range=ranges(now)[period];
- if(range.start!==start)throw error('turnover_period_changed');
  const config=await settings(c,'FOR SHARE');
  const data=await row(c,id,period,range,valid,config.rules);
- if(data.claimed)return {already:true,diamonds:data.claimed,balance:wallet.vvip_diamonds};
+ if(range.start!==start)throw error('turnover_period_changed');
+ if(data.claimed)return {already:true,diamonds:data.claimed,balance:await wallet.balance(c,owner.username)};
  if(expected!==undefined&&expected!==config.revision)throw error('diamond_rules_changed');
  if(!data.ready)throw error('turnover_not_reached');
- const balance=wallet.vvip_diamonds+data.amount;
- if(balance>2147483647)throw error('points_overflow');
+ // Post and claim in the same transaction. An existing ledger row without a
+ // corresponding claim is inconsistent and must never trigger a second credit.
+ const {balance,already}=await wallet.post(c,owner.username,'task:'+period+':'+start,'task',data.amount,owner.username);
+ if(already)throw error('diamond_claimed');
+ if(ranges(now)[period].start!==start)throw error('turnover_period_changed');
  await c.query(`INSERT INTO nexus_jan27_claims(member_id,period_kind,period_start,diamonds,balance,valid_turnover,metric,rule_revision)
   VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[id,kindFor(period),start,data.amount,balance,valid,data.metric,config.revision]);
- await beta.post(c,'task:'+period+':'+start,'task',data.amount,'dino0209');
  return {already:false,diamonds:data.amount,balance};
 }
 // The only supplement accepted here is a verified total from a root administrator.
 // Members never supply turnover, profit, deposit or reward amounts.
 async function verify(c,body,actor,now){
  const {period,start,username,amount}=body||{};
- if(username!=='dino0209')throw error('vvip_upcoming');
  if(!['day','week','lastWeek','first'].includes(period)||ranges(now)[period].start!==start||
    typeof username!=='string'||!username.trim()||username.length>128||
    typeof amount!=='string'||!/^[-]?(0|[1-9]\d{0,12})(\.\d{1,4})?$/.test(amount)||(period!=='day'&&Number(amount)<0))throw error('diamond_invalid');
- const {rows}=await c.query('SELECT id FROM nexus_members WHERE lower(username)=lower($1) FOR UPDATE',[username.trim()]);
+ const {rows}=await c.query(`SELECT m.id FROM nexus_members m WHERE m.username=$1 AND ${activeTZ} FOR UPDATE OF m`,[username]);
  if(rows.length!==1)throw error('member_not_found');
  if(ranges(now)[period].start!==start)throw error('turnover_period_changed');
  if(period==='first'&&Number(amount)>0&&Number(amount)<(await settings(c,'FOR SHARE')).rules.first[0])throw error('diamond_invalid');
@@ -142,29 +148,31 @@ async function verify(c,body,actor,now){
 }
 function mount({app,BASE,guardOrigin,json,route,member,limits,requireAdmin,dbReady,withTx,adminOnly,read}){
  if(adminOnly){
-  app.get(BASE+'/admin/diamond-missions',requireAdmin,route(async(req,res)=>res.json({...await settings(await dbReady()),periods:ranges(),testAccount:'dino0209'})));
-  app.post(BASE+'/admin/diamond-rules',guardOrigin,json,requireAdmin,route(async(req,res)=>{
+  const rootOnly=(req,res,next)=>req.agentIdentity&&req.agentIdentity.role!=='root'
+   ?res.status(403).json({error:'forbidden'}):next();
+  app.get(BASE+'/admin/diamond-missions',requireAdmin,rootOnly,route(async(req,res)=>res.json({...await settings(await dbReady()),periods:ranges()})));
+  app.post(BASE+'/admin/diamond-rules',guardOrigin,json,requireAdmin,rootOnly,route(async(req,res)=>{
    res.json(await withTx(await dbReady(),c=>saveRules(c,req.body,String(req.nexusAdmin||req.agentIdentity?.name||'root'))));
   }));
-  app.post(BASE+'/admin/diamond-missions',guardOrigin,json,requireAdmin,route(async(req,res)=>{
+  app.post(BASE+'/admin/diamond-missions',guardOrigin,json,requireAdmin,rootOnly,route(async(req,res)=>{
    res.json(await withTx(await dbReady(),c=>verify(c,req.body,String(req.nexusAdmin||req.agentIdentity?.name||'root'))));
   }));
   return;
  }
  app.get(BASE+'/diamond-rules',route(async(req,res)=>{
-  const m=beta.requireTest(await member(req));limits('diamond-rules:'+m.id,30);res.json(await settings(m.db));
+  const m=wallet.requireMember(await member(req));limits('diamond-rules:'+m.id,30);res.json(await settings(m.db));
  }));
  app.get(BASE+'/diamond-missions',route(async(req,res)=>{
-  const m=await member(req);if(!beta.canTest(m))return res.json(beta.notice);limits('diamond-missions:'+m.id,12);res.json(await snapshot(m,read));
+  const m=await member(req);limits('diamond-missions:'+m.id,12);res.json(await snapshot(m,read));
  }));
  app.post(BASE+'/diamond-missions/claim',guardOrigin,json,route(async(req,res)=>{
-  const m=beta.requireTest(await member(req));limits('diamond-missions-claim:'+m.id,8);
+  const m=wallet.requireMember(await member(req));limits('diamond-missions-claim:'+m.id,8);
   const {period,start,revision}=req.body||{};
   if(!Number.isSafeInteger(revision))throw error('diamond_rules_changed');
   if(!['lastWeek','day','first'].includes(period)||ranges()[period].start!==start)throw error('turnover_period_changed');
   let valid=null;
   try{if(period!=='first'){const r=await read(m,period);if(r.startsOn===start)valid=r.total}}catch(e){if(period!=='day'||[401,403].includes(e.status))throw e}
-  res.json(await withTx(m.db,c=>accept(c,m.id,period,start,valid,undefined,revision)));
+  res.json(await withTx(m.db,c=>accept(c,m.id,period,start,valid,undefined,revision,m.username)));
  }));
 }
 module.exports={schema,mount,ranges,award,accept,verify,snapshot,tiers,settings,saveRules,defaults,normalizeRules};

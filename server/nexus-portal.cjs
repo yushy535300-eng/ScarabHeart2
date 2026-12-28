@@ -210,7 +210,7 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  app.post(BASE+'/auth/logout',guardOrigin,json,route(async(req,res)=>{const t=readCookie(req);if(t){const db=await dbReady();await db.query('DELETE FROM nexus_sessions WHERE token_hash=$1',[hash(t)])}clearSessionCookie(res);res.json({ok:true})}));
  app.post(BASE+'/profile',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const name=str(req.body?.nickname,20);if(!name||/[<>\x00-\x1f]/.test(name))throw fail(400,'invalid_nickname');await m.db.query('UPDATE nexus_members SET nickname=$1 WHERE id=$2',[name,m.id]);res.json({ok:true})}));
  app.post(BASE+'/checkin',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const out=await withTx(m.db,async c=>{const cfg=await settings(c);if(!cfg.checkinEnabled)throw fail(409,'checkin_closed');const x=(await c.query('SELECT points,streak,last_checkin FROM nexus_members WHERE id=$1 FOR UPDATE',[m.id])).rows[0];const day=taipeiDay(),y=taipeiDay(new Date(Date.now()-86400000));if(checkDate(x.last_checkin)===day)return {already:true,points:Number(x.points),streak:Number(x.streak)};const streak=checkDate(x.last_checkin)===y?Number(x.streak)+1:1;const reward=cfg.rewards[(streak-1)%7],balance=Number(x.points)+reward;await c.query('UPDATE nexus_members SET points=$1,streak=$2,last_checkin=$3::date WHERE id=$4',[balance,streak,day,m.id]);await c.query('INSERT INTO nexus_ledger(member_id,kind,delta,balance,event_key) VALUES($1,$2,$3,$4,$5)',[m.id,'每日簽到',reward,balance,'checkin:'+day]);return {already:false,points:balance,streak,reward}});res.json(out)}));
- app.post(BASE+'/draw',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const rid=str(req.body?.requestId,80);if(!/^[a-zA-Z0-9_-]{16,80}$/.test(rid))throw fail(400,'invalid_request_id');
+ app.post(BASE+'/draw',guardOrigin,json,route(async(req,res)=>{const m=await member(req);limits('nc-draw:'+m.id,90);const rid=require('./vvip.cjs').drawRequestId(req.body,m,'nc');
  const out=await withTx(m.db,async c=>{const x=(await c.query('SELECT points FROM nexus_members WHERE id=$1 FOR UPDATE',[m.id])).rows[0];const prev=(await c.query('SELECT * FROM nexus_draws WHERE member_id=$1 AND request_id=$2',[m.id,rid])).rows[0];if(prev)return {...prev,points:Number(x.points)};const cfg=await settings(c,true);if(!cfg.raffleEnabled||!cfg.rules)throw fail(409,'raffle_closed');if(Number(x.points)<cfg.raffleCost)throw fail(409,'insufficient_points');const w=await weightSettings(c,true);const rows=weightedCatalog((await c.query('SELECT * FROM nexus_prize_catalog WHERE art<>\'vvip\' ORDER BY id FOR UPDATE')).rows,w);if(!profileReady(rows))throw fail(409,'no_verified_stock');const won=pickWeighted(rows);const isWin=won.id!=='none';if(isWin)await c.query('UPDATE nexus_prize_catalog SET stock=stock-1 WHERE id=$1 AND stock>0',[won.id]);const bal=Number(x.points)-cfg.raffleCost;const draw=(await c.query("INSERT INTO nexus_draws(member_id,request_id,prize_id,prize_name,art,face_value,cost,status,expires_at,weight_profile,weights_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $8='pending' THEN NOW()+($9::integer*INTERVAL '1 day') ELSE NULL END,$10,$11::jsonb) RETURNING *",[m.id,rid,won.id,won.name,won.art,Number(won.face_value),cfg.raffleCost,isWin?'pending':'not_won',cfg.claimDays,w.active,JSON.stringify(w.profiles[w.active])])).rows[0];await c.query('UPDATE nexus_members SET points=$1 WHERE id=$2',[bal,m.id]);await c.query('INSERT INTO nexus_ledger(member_id,kind,delta,balance,event_key) VALUES($1,$2,$3,$4,$5)',[m.id,'活動抽獎',-cfg.raffleCost,bal,'draw:'+rid]);return {...draw,points:bal}});res.json({id:String(out.id),name:out.prize_name,art:out.art,amount:Number(out.face_value),status:out.status,points:out.points,expiresAt:out.expires_at})}));
  app.post(BASE+'/prizes/:id/claim',guardOrigin,json,route(async(req,res)=>{const m=await member(req);if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const x=await m.db.query("UPDATE nexus_draws SET status='claimed',claimed_at=NOW() WHERE id=$1 AND member_id=$2 AND art<>'vvip' AND status='pending' AND expires_at>NOW() RETURNING id",[req.params.id,m.id]);if(!x.rowCount)throw fail(409,'claim_unavailable');res.json({ok:true})}));
  async function memberTurnover(m,period){if(!['day','week'].includes(period))throw fail(400,'invalid_period');const token=openToken(m.encrypted_platform_token,encKey(env));return readTurnover(token,period,{fetchImpl})}
@@ -242,14 +242,66 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  }
  // Restricted administration uses the pre-existing GatePulse administrator guard.
  mountSportsAdmin(app,{dbReady,ensureWhitelist,requireAdmin,guardOrigin,json,route,fail,base:BASE});
- app.get(BASE+'/admin/overview',requireAdmin,route(async(req,res)=>{const db=await dbReady();const username=String(req.query.username||'').trim().slice(0,128);const [stats,ledger,turnover]=await Promise.all([
- db.query("SELECT (SELECT count(*) FROM nexus_members) AS members,(SELECT COALESCE(sum(points),0) FROM nexus_members) AS points,(SELECT count(*) FROM nexus_draws WHERE status='claimed' OR (status='pending' AND expires_at>NOW())) AS pending,(SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='day' AND period_start=(NOW() AT TIME ZONE 'Asia/Taipei')::date) AS daily_claims,(SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='week' AND period_start=date_trunc('week',NOW() AT TIME ZONE 'Asia/Taipei')::date) AS weekly_claims"),
- db.query("SELECT m.username,l.kind,l.delta,l.balance,l.created_at FROM nexus_ledger l JOIN nexus_members m ON m.id=l.member_id WHERE ($1='' OR m.username=$1) ORDER BY l.id DESC LIMIT 200",[username]),
- db.query("SELECT m.username,t.period_kind,t.period_start,t.threshold,t.nc,t.valid_turnover,t.observed_at,NULL::int diamonds FROM nexus_turnover_claims t JOIN nexus_members m ON m.id=t.member_id WHERE ($1='' OR m.username=$1) UNION ALL SELECT m.username,t.period_kind,t.period_start,NULL,NULL,t.valid_turnover,t.observed_at,t.diamonds FROM nexus_diamond_claims t JOIN nexus_members m ON m.id=t.member_id WHERE ($1='' OR m.username=$1) ORDER BY observed_at DESC LIMIT 200",[username])
- ]);res.json({stats:stats.rows[0],ledger:ledger.rows,turnover:turnover.rows})}));
+ // Global admin reads only. User input is a literal substring, including % and _.
+ const accountQuery=req=>String(req.query.username||'').trim().slice(0,128);
+ const accountMatch="($1='' OR strpos(lower(m.username),lower($1))>0)";
+ const accountRank=q=>q?`CASE WHEN lower(m.username)=lower($1) THEN 0
+  WHEN strpos(lower(m.username),lower($1))=1 THEN 1 ELSE 2 END,`:'';
+ app.get(BASE+'/admin/overview',requireAdmin,route(async(req,res)=>{
+  const db=await dbReady(),q=accountQuery(req);
+  const [stats,ledger,turnover]=await Promise.all([
+   req.query.details==='1'?null:db.query(`SELECT
+    (SELECT count(*) FROM nexus_members) AS members,
+    (SELECT COALESCE(sum(points),0) FROM nexus_members) AS points,
+    (SELECT COALESCE(sum(w.balance),0) FROM nexus_members m JOIN nexus_jan27_wallet w ON w.username=lower(m.username)) AS diamonds,
+    (SELECT count(*) FROM nexus_draws WHERE status='claimed' OR (status='pending' AND (expires_at IS NULL OR expires_at>NOW()))) AS pending,
+    (SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='day' AND period_start=(NOW() AT TIME ZONE 'Asia/Taipei')::date) AS daily_claims,
+    (SELECT count(*) FROM nexus_turnover_claims WHERE period_kind='week' AND period_start=date_trunc('week',NOW() AT TIME ZONE 'Asia/Taipei')::date) AS weekly_claims`),
+   db.query(`SELECT m.username,l.kind,l.delta,l.balance,l.created_at FROM nexus_ledger l
+    JOIN nexus_members m ON m.id=l.member_id WHERE ${accountMatch}
+    ORDER BY ${accountRank(q)} l.id DESC LIMIT 200`,[q]),
+   db.query(`SELECT m.username,t.period_kind,t.period_start,t.threshold,t.nc,t.valid_turnover,t.observed_at,t.diamonds,t.metric
+    FROM (SELECT member_id,period_kind,period_start,threshold,nc,valid_turnover,observed_at,NULL::int diamonds,NULL::numeric metric FROM nexus_turnover_claims
+     UNION ALL SELECT member_id,period_kind,period_start,NULL,NULL,valid_turnover,observed_at,diamonds,metric FROM nexus_jan27_claims) t
+    JOIN nexus_members m ON m.id=t.member_id WHERE ${accountMatch}
+    ORDER BY ${accountRank(q)} t.observed_at DESC LIMIT 200`,[q])
+  ]);
+  res.json({stats:stats?.rows[0],ledger:ledger.rows,turnover:turnover.rows});
+ }));
  app.get(BASE+'/admin/policies',requireAdmin,route(async(_req,res)=>{const db=await dbReady();res.json({current:await currentPolicy(db),versions:(await db.query('SELECT version,draft,created_at FROM nexus_policy_versions ORDER BY created_at DESC LIMIT 100')).rows,consents:(await db.query('SELECT m.username,c.version,c.accepted_at FROM nexus_policy_consents c JOIN nexus_members m ON m.id=c.member_id ORDER BY c.accepted_at DESC LIMIT 200')).rows})}));
  app.post(BASE+'/admin/policies',guardOrigin,json,requireAdmin,route(async(req,res)=>{const {version,terms,privacy,confirm}=req.body||{};if(confirm!==true||typeof version!=='string'||!/^[A-Za-z0-9._-]{1,40}$/.test(version)||typeof terms!=='string'||typeof privacy!=='string'||terms.trim().length<100||privacy.trim().length<100||terms.length>30000||privacy.length>30000)throw fail(400,'invalid_policy');const db=await dbReady();await withTx(db,async c=>{await currentPolicy(c,true);const ins=await c.query('INSERT INTO nexus_policy_versions(version,terms,privacy) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING version',[version,terms.trim(),privacy.trim()]);if(!ins.rowCount)throw fail(409,'policy_version_exists');await c.query("UPDATE nexus_config SET value=to_jsonb($1::text),updated_at=NOW() WHERE key='policy_current'",[version]);await c.query('DELETE FROM nexus_sessions')});res.json({ok:true})}));
- app.get(BASE+'/admin/state',requireAdmin,route(async(_req,res)=>{const db=await dbReady();res.json({config:await settings(db),turnover:await turnoverSettings(db),weights:await weightSettings(db),catalog:await catalog(db),members:(await db.query('SELECT id,username,nickname,points,streak,last_checkin,tz_vip_level,tz_vip_synced_at FROM nexus_members ORDER BY id DESC LIMIT 300')).rows,claims:(await db.query("SELECT d.id,m.username,d.prize_name,d.face_value,d.art,d.cost,(SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method,CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END AS status,d.created_at,d.expires_at,d.weight_profile,d.cancel_reason,d.admin_status_text FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id ORDER BY d.id DESC LIMIT 300")).rows})}));
+ app.get(BASE+'/admin/state',requireAdmin,route(async(req,res)=>{
+  const db=await dbReady(),q=accountQuery(req),section=req.query.section;
+  const rank=accountRank(q);
+  const activeTZ=`EXISTS (SELECT 1 FROM tz_whitelist tz WHERE lower(tz.username)=lower(m.username)
+    AND upper(tz.platform)='TZ' AND tz.enabled=TRUE AND (tz.expires_at IS NULL OR tz.expires_at>NOW()))`;
+  const members=async()=>(await db.query(`SELECT m.id,m.username,m.nickname,m.points,m.streak,m.last_checkin,m.tz_vip_level,m.tz_vip_synced_at,
+    COALESCE(w.balance,0) AS diamond_balance,${activeTZ} AS active
+   FROM nexus_members m LEFT JOIN nexus_jan27_wallet w ON w.username=lower(m.username) WHERE ${accountMatch} ORDER BY ${rank} m.id DESC LIMIT 300`,[q])).rows;
+  const drawStatus="CASE WHEN d.status='pending' AND d.expires_at<=NOW() THEN 'expired' ELSE d.status END";
+  const claimSource=`FROM nexus_draws d JOIN nexus_members m ON m.id=d.member_id WHERE ${accountMatch}`;
+  const claims=async(status='')=>(await db.query(`SELECT d.id,m.username,d.prize_id,d.prize_name,d.face_value,d.art,d.cost,
+   (SELECT method FROM nexus_vvip_delivery WHERE draw_id=d.id) AS method,${drawStatus} AS status,
+   d.created_at,d.expires_at,d.weight_profile,d.cancel_reason,d.admin_status_text ${claimSource}
+   ${status?'AND ('+drawStatus+')=$2':''} ORDER BY ${rank} d.id DESC LIMIT 300`,status?[q,status]:[q])).rows;
+  // Typing should only load the visible list, without re-reading unrelated settings.
+  if(section==='picker'){
+   if(!q)return res.json({members:[]});
+   const {rows}=await db.query(`SELECT m.id,m.username FROM nexus_members m WHERE ${accountMatch} AND ${activeTZ}
+    ORDER BY ${rank} m.id DESC LIMIT 12`,[q]);
+   return res.json({members:rows});
+  }
+  if(section==='members')return res.json({members:await members()});
+  if(section==='claims'){
+   const status=req.query.status==='all'?'':String(req.query.status||'');
+   const [rows,totals]=await Promise.all([
+    claims(status),
+    status?db.query(`SELECT d.art,d.face_value,d.status ${claimSource} ORDER BY ${rank} d.id DESC LIMIT 300`,[q]):null
+   ]);
+   return res.json({claims:rows,summary:totals?.rows});
+  }
+  res.json({config:await settings(db),turnover:await turnoverSettings(db),weights:await weightSettings(db),catalog:await catalog(db),members:await members(),claims:await claims()});
+ }));
  app.post(BASE+'/admin/turnover',guardOrigin,json,requireAdmin,route(async(req,res)=>{const cfg=validateTurnoverSettings(req.body),db=await dbReady();await db.query("UPDATE nexus_config SET value=$1::jsonb,updated_at=NOW() WHERE key='turnover'",[JSON.stringify(cfg)]);res.json({ok:true})}));
  app.post(BASE+'/admin/weights',guardOrigin,json,requireAdmin,route(async(req,res)=>{const w=validateWeights(req.body),db=await dbReady();await withTx(db,async c=>{const cfg=await settings(c,true);if(cfg.raffleEnabled)throw fail(409,'close_raffle_before_edit');await c.query("UPDATE nexus_config SET value=$1::jsonb,updated_at=NOW() WHERE key='weights'",[JSON.stringify(w)])});res.json({ok:true})}));
  app.post(BASE+'/admin/settings',guardOrigin,json,requireAdmin,route(async(req,res)=>{const cfg=configValue(req.body),db=await dbReady();await withTx(db,async c=>{await settings(c,true);if(cfg.raffleEnabled){const w=await weightSettings(c,true),p=weightedCatalog((await c.query('SELECT * FROM nexus_prize_catalog WHERE art<>\'vvip\' ORDER BY id FOR UPDATE')).rows,w);if(!profileReady(p))throw fail(409,'no_verified_stock')}await c.query("UPDATE nexus_config SET value=$1::jsonb,updated_at=NOW() WHERE key='activity'",[JSON.stringify(cfg)])});res.json({ok:true})}));
