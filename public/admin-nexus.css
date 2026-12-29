@@ -297,3 +297,40 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
 .nx .nx-global-awards .nx-case-full :is(.nx-facts dd,.nx-id strong,.nx-id small){white-space:normal;overflow-wrap:anywhere;text-overflow:clip}
 .nx .nx-global-awards .nx-case-full .nx-claim-note{margin:8px 0;white-space:normal;overflow-wrap:anywhere;height:auto}
 .nx .nx-global-awards .nx-case-full footer{margin-top:auto}
+
+/* 抽獎機率設定 */
+.nx .nx-weight-scope{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#e3ebe5;border-radius:13px;padding:4px;margin-bottom:14px}
+.nx .nx-weight-scope button{border:0;background:transparent;padding:9px 4px;color:#476558}
+.nx .nx-weight-scope button[aria-pressed=true]{background:white;color:var(--forest);box-shadow:0 1px 4px #173c2e1a}
+.nx .nx-weight-scope button[aria-pressed=true]::before,.nx .nx-profile-state.is-on::before{content:"";height:7px;width:7px;flex:none;border-radius:50%;background:#29845d}
+.nx .nx-account-weights{container-type:inline-size;gap:14px}
+.nx .nx-profile-state{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:#50665b;background:#f0f3f0;border-radius:20px;padding:5px 10px}
+.nx .nx-profile-state.is-on{background:#def3e7;color:#196343}
+.nx .nx-profile-info{display:flex;justify-content:space-between;align-items:center;gap:10px;border-radius:12px;background:#eff5f0;padding:12px}
+.nx .nx-profile-info strong{display:block;font-size:17px;line-height:1.35}
+.nx .nx-profile-info button{flex:none;color:#26523f;border-color:#c5d9cd;font-size:13px;padding:9px 10px}
+.nx .nx-profile-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(98px,23%) 87px;align-items:center;gap:16px;border-bottom:1px solid var(--edge);padding:10px 0}
+.nx .nx-profile-head{font-size:12px;color:var(--muted);padding:0 0 8px}
+.nx .nx-profile-grid>:not(:first-child){text-align:right}
+.nx .nx-profile-row strong{color:var(--ink);font-size:14px}
+.nx .nx-profile-row progress{appearance:none;display:block;margin-top:6px;width:100%;height:5px;border-radius:5px;overflow:hidden;accent-color:#42765c}
+.nx .nx-profile-row input[type=number]{font-variant-numeric:tabular-nums;font-size:16px;padding:7px 8px;appearance:textfield}
+.nx .nx-profile-row input[aria-invalid=true]{border-color:#b34234}
+.nx .nx-profile-row b{font-size:14px;white-space:nowrap;color:#286448}
+.nx .nx-account-weights [role=alert]{background:#fff3ef;padding:10px 12px;border-radius:10px;font-size:13px}
+.nx .nx-profile-actions{display:flex;gap:10px;flex-wrap:wrap}
+.nx .nx-profile-actions button{flex:1 1 185px;min-height:46px;padding-inline:6px}
+@container (max-width:430px){
+ .nx .nx-profile-grid{grid-template-columns:minmax(0,1fr) 90px 66px;gap:8px}
+ .nx .nx-profile-row input[type=number]{padding-inline:5px}
+ .nx .nx-profile-row strong,.nx .nx-profile-row b{font-size:13px}
+ .nx .nx-profile-info{padding:10px;gap:6px}
+ .nx .nx-profile-info small{font-size:12px}
+}
+@container (max-width:310px){
+ .nx .nx-profile-info{align-items:stretch;flex-direction:column}
+ .nx .nx-profile-head{display:none}
+ .nx .nx-profile-row{grid-template-columns:1fr 94px;gap:5px 10px}
+ .nx .nx-profile-row input{grid-row:1/3;grid-column:2}
+ .nx .nx-profile-row b{text-align:left;font-size:12px}
+}

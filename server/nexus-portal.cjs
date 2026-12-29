@@ -210,6 +210,7 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  }));
  require('./vvip.cjs').mount({app,BASE,guardOrigin,json,route,member,limits,requireAdmin,dbReady,withTx,adminOnly});
  require('./diamond-missions.cjs').mount({app,BASE,guardOrigin,json,route,member,limits,requireAdmin,dbReady,withTx,adminOnly,read:null});
+ if(adminOnly)require('./nexus-account-weights.cjs').mount({app,BASE,guardOrigin,json,route,requireAdmin,dbReady,withTx,fail,PRIZE_IDS,weightSettings});
  if(!adminOnly){
  const challenge=createUrntechSessionHandler(async account=>{try{await ensureWhitelist();const db=await dbReady();await authorized(db,cleanAccount(account));return {allowed:true,platform:'TZ'}}catch(e){return {allowed:false,reason:e.status===403?'not_whitelisted':'database_unavailable'}}});
  app.get(BASE+'/health',route(async(_req,res)=>{await dbReady();res.json({ok:true,database:true,identityConfigured:authReady(env),sdkConfigured:!!env.URNTECH_LOGIN_KEY,version:1})}));

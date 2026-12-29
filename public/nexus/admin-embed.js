@@ -13,13 +13,16 @@ const messages={
  insufficient_points:'餘額不足',points_overflow:'餘額超過上限',member_not_found:'找不到此會員',
  close_raffle_before_edit:'請先到活動設定暫停抽獎，再修改機率或名額。',
  invalid_weight_profile:'請確認每組方案至少有一項獎金權重大於零。',
+ account_weights_conflict:'另一位管理員已更新這組機率。請重新載入後再編輯。',
+ account_prize_unavailable:'部分獎品已停用或名額不足，請檢查獎品管理或將該項權重設為 0。',
+ account_weights_invalid:'專屬機率資料異常，請重新載入後確認。',
  invalid_turnover_tiers:'請確認門檻沒有重複且不超過 20 組。',rules_required:'請先填寫活動辦法。',
  policy_version_exists:'版本編號已存在',invalid_policy:'請確認版本及條款內容。',fulfill_unavailable:'狀態已變更，請刷新紀錄。'
 };
 async function api(path,body,signal=AbortSignal.timeout(20000)){
  const res=await fetch('/api/nexus/admin/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{'Content-Type':'application/json'},credentials:'same-origin',cache:'no-store',signal});
  const data=await res.json();
- if(!res.ok)throw Error([401,403].includes(res.status)?'僅限最高管理員，請確認登入狀態。':messages[data.error]||data.error||'讀取失敗');
+ if(!res.ok)throw Object.assign(Error([401,403].includes(res.status)?'僅限最高管理員，請確認登入狀態。':messages[data.error]||data.error||'讀取失敗'),{code:data.error});
  return data;
 }
 document.addEventListener('admin:global',async event=>{
@@ -379,6 +382,110 @@ document.addEventListener('admin:global',async event=>{
   if(panel.dataset.diamond==='1')diamond.click();
  }
  const warning='<p class="nx-note">修改機率或名額前，請先暫停抽獎。獎項名額不足時活動會暫停。</p>';
+ function accountWeights(container,kind){
+  if(container.querySelector('[data-dirty],[aria-busy=true]'))return;
+  const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?6:8,path='account-weights/'+kind;
+  const validWeight=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
+  const validGroup=group=>Array.isArray(group)&&group.length===count&&group.every(validWeight);
+  const message=err=>['TimeoutError','AbortError','TypeError','SyntaxError'].includes(err.name)?'連線中斷，請重新載入確認目前設定。':err.message;
+  async function read(){
+   container.innerHTML='<div class="nx-empty" role="status" aria-busy="true">讀取專屬機率中…</div>';
+   try{render(await api(path))}
+   catch(err){
+    container.innerHTML='<div class="nx-paper nx-form"><p role="alert"></p><button type="button">重新載入</button></div>';
+    container.querySelector('p').textContent=message(err);
+    container.querySelector('button').onclick=read;
+   }
+  }
+  function validate(model){
+   if(model?.account!=='dino0209'||model.kind!==kind||typeof model.enabled!=='boolean'||!Number.isSafeInteger(model.revision)||
+      !validGroup(model.defaults)||!(model.weights===null&&!model.enabled||validGroup(model.weights))||
+      !Array.isArray(model.prizes)||model.prizes.length!==count)throw Error(messages.account_weights_invalid);
+  }
+  function render(model){
+   if(!container.isConnected)return;
+   validate(model);
+   const {enabled,revision,prizes,defaults}=model;
+   const initial=model.weights||defaults;
+   container.innerHTML=`<form class="nx-paper nx-form nx-account-weights" data-config="account-${kind}" novalidate>
+    <div class="nx-between"><h2>${svg('pie')}${label}</h2><span class="nx-profile-state${enabled?' is-on':''}">${enabled?'專屬已啟用':'使用全站預設'}</span></div>
+    <div class="nx-profile-info"><div><strong>dino0209</strong><small>僅套用至此帳號。</small></div>
+     <button type="button" data-defaults>套用全站預設</button></div>
+    <section>
+     <div class="nx-profile-grid nx-profile-head"><span>獎項</span><span>權重</span><span>機率</span></div>
+     ${prizes.map((p,i)=>`<label class="nx-profile-grid nx-profile-row">
+      <span><strong>${e(p.name||p.id)}</strong><progress max="100" aria-hidden="true"></progress></span>
+      <input name="weight" type="number" step="1" inputmode="numeric" min="0" max="1000000" required aria-label="${e(p.name||p.id)} 權重" value="${initial[i]}"><b></b></label>`).join('')}
+    </section>
+    <div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
+    <small role="status" hidden></small><p role="alert" hidden></p>
+    <button type="button" data-reload hidden>重新載入專屬設定</button>
+    <div class="nx-profile-actions">
+     <button type="submit" class="nx-primary nx-save">儲存並啟用</button>
+     <button type="button" data-disable ${enabled?'':'hidden'}>停用並恢復全站預設</button>
+    </div></form>`;
+   const f=container.firstElementChild,rows=Array.from(f.querySelectorAll('.nx-profile-row'));
+   const inputs=rows.map(row=>row.querySelector('input')),submit=f.querySelector('[type=submit]');
+   const alert=f.querySelector('[role=alert]'),status=f.querySelector('[role=status]'),reload=f.querySelector('[data-reload]'),disable=f.querySelector('[data-disable]');
+   function recalc(hint=''){
+    const values=inputs.map(input=>input.valueAsNumber);
+    const valid=validGroup(values),total=valid?values.reduce((sum,n)=>sum+n,0):0;
+    rows.forEach((row,i)=>{
+     const pct=total?values[i]*100/total:0;
+     inputs[i].setAttribute('aria-invalid',String(!validWeight(values[i])));
+     row.querySelector('progress').value=pct;
+     row.querySelector('b').textContent=total?(pct>0&&pct<.005?'<0.01':pct<100&&pct>=99.995?'>99.99':pct.toFixed(2))+'%':'—';
+    });
+    f.querySelector('[data-total]').textContent=valid?num(total):'—';
+    const err=!valid?'請輸入 0 到 1,000,000 的整數。':nc&&!values.slice(0,5).some(Boolean)?'前五個獎項中，至少一項權重須大於 0。':!total?'至少一項權重須大於 0。':'';
+    if(reload.hidden){alert.textContent=err;alert.hidden=!err}
+    status.textContent=hint;status.hidden=!hint;
+    submit.disabled=!!err||!reload.hidden;
+    return values;
+   }
+   f.oninput=()=>recalc('尚未儲存，畫面顯示的是試算機率。');
+   const applyDefaults=f.querySelector('[data-defaults]');
+   applyDefaults.onclick=()=>run('讀取全站預設中…',async()=>{
+    const latest=await api(path);
+    validate(latest);
+    if(latest.revision!==revision||latest.prizes.some((p,i)=>p.id!==prizes[i].id)){
+     throw Object.assign(Error(messages.account_weights_conflict),{code:'account_weights_conflict'});
+    }
+    inputs.forEach((input,i)=>input.value=latest.defaults[i]);
+    f.dataset.dirty='1';recalc('已套用全站預設，儲存後才會生效。');
+   });
+   reload.onclick=()=>modal('重新載入專屬設定','<p>這組尚未儲存的修改將會清除。</p>','重新載入',read,'refresh');
+   async function run(hint,action){
+    if(f.inert||!reload.hidden)return;
+    f.inert=true;f.setAttribute('aria-busy','true');
+    status.hidden=false;status.textContent=hint;alert.hidden=true;
+    try{
+     await action();
+    }catch(err){
+     status.hidden=true;alert.hidden=false;alert.textContent=message(err);
+     if(err.code==='account_weights_conflict'){
+      reload.hidden=false;submit.disabled=disable.disabled=applyDefaults.disabled=true;
+      f.querySelector('.nx-profile-state').textContent='設定已變更';
+      f.querySelector('.nx-profile-state').classList.remove('is-on');
+     }
+    }finally{f.inert=false;f.removeAttribute('aria-busy')}
+   }
+   function persist(enable){
+    if(f.inert||!reload.hidden)return;
+    const values=recalc();
+    if(enable&&submit.disabled)return;
+    return run('儲存中…',async()=>{
+     const result=await api(path,enable?{revision,enabled:true,weights:values}:{revision,enabled:false});
+     render(result);
+     toast('dino0209 的'+label+(result.enabled?'已啟用專屬機率':'已恢復全站預設'));
+    });
+   }
+   f.onsubmit=ev=>{ev.preventDefault();persist(true)};
+   disable.onclick=()=>modal('停用專屬機率',`<p>dino0209 的${label}將恢復全站預設，其他會員不受影響。</p>`,'確認停用',()=>persist(false),'pie');
+   recalc();
+  }
+  read();
+ }
  function weights(x){
   const w=x.weights,ids=['seth1','seth2','seth3','seth4','seth5','none'];
   const opts=Object.keys(w.profiles).map(k=>`<option ${k===w.active?'selected':''}>${e(k)}</option>`).join('');
@@ -403,29 +510,40 @@ document.addEventListener('admin:global',async event=>{
   $('[name=edit]').onchange=render;render();
   bind('form',()=>api('weights',{active:val('[name=active]'),profiles:w.profiles}));
   const nc=panel.querySelector('[data-config=weights]');
-  const nav=document.createElement('div'),vv=document.createElement('div');
-  nav.className='vvip-switch';nav.innerHTML='<button type="button" aria-pressed="true">NC 幣抽獎</button><button type="button" aria-pressed="false">VVIP鑽石轉盤</button>';
-  nc.before(nav);nc.after(vv);vv.hidden=true;
-  const [normal,diamond]=nav.children;
-  function tabVvip(show){
-   panel.dataset.vvip=show?'1':'0';nc.hidden=show;vv.hidden=!show;
-   normal.setAttribute('aria-pressed',String(!show));diamond.setAttribute('aria-pressed',String(show));
+  const nav=document.createElement('div'),vv=document.createElement('div'),scope=document.createElement('div');
+  const accounts={nc:document.createElement('div'),diamond:document.createElement('div')};
+  nav.className='vvip-switch';nav.innerHTML='<button type="button">NC 幣抽獎</button><button type="button">VVIP 鑽石轉盤</button>';
+  scope.className='nx-weight-scope';scope.setAttribute('role','group');scope.setAttribute('aria-label','機率適用範圍');
+  scope.innerHTML='<button type="button">全站預設</button><button type="button">dino0209 專屬</button>';
+  nc.before(nav,scope);nc.after(vv,accounts.nc,accounts.diamond);
+  const [normal,diamond]=nav.children,[site,personal]=scope.children;
+  function select(isDiamond,individual){
+   panel.dataset.vvip=isDiamond?'1':'0';
+   panel.dataset.individual=individual?'1':'0';
+   nc.hidden=isDiamond||individual;vv.hidden=!isDiamond||individual;
+   accounts.nc.hidden=isDiamond||!individual;accounts.diamond.hidden=!isDiamond||!individual;
+   normal.setAttribute('aria-pressed',String(!isDiamond));diamond.setAttribute('aria-pressed',String(isDiamond));
+   site.setAttribute('aria-pressed',String(!individual));personal.setAttribute('aria-pressed',String(individual));
+   if(individual){
+    const kind=isDiamond?'diamond':'nc';
+    accountWeights(accounts[kind],kind);
+   }else if(isDiamond&&!vv.children.length){
+    vv.innerHTML='<p>讀取中…</p>';
+    api('vvip').then(draw).catch(ex=>{vv.textContent=ex.message;toast(ex.message,true)});
+   }
   }
-  normal.onclick=()=>tabVvip(false);
-  diamond.onclick=async()=>{
-   tabVvip(true);
-   if(vv.children.length)return;
-   vv.innerHTML='<p>讀取中…</p>';
-   try{draw(await api('vvip'))}catch(ex){vv.textContent=ex.message;toast(ex.message,true)}
-  };
+  normal.onclick=()=>select(false,panel.dataset.individual==='1');
+  diamond.onclick=()=>select(true,panel.dataset.individual==='1');
+  site.onclick=()=>select(panel.dataset.vvip==='1',false);
+  personal.onclick=()=>select(panel.dataset.vvip==='1',true);
   function draw(model){
    const weights=model.weights.slice();
    const opensAt=nxTime(model.opensAt||'2027-01-01T00:00:00+08:00');
    vv.innerHTML=`<form class="nx-paper nx-form" data-config="vvip">
-    ${titleRow('鑽石抽獎機率','全會員共用','pie')}
+    ${titleRow('鑽石抽獎機率','全站預設','pie')}
     <div class="nx-between"><small>台灣時間 ${e(opensAt)} 自動開放</small><strong>${model.enabled?'已開放':'尚未開放'}</strong></div>
     <section class="vvip-rows"></section><div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
-    <p class="nx-note">所有會員共用同一組權重。dino0209 不受開放日期限制。</p>
+    <p class="nx-note">已啟用專屬機率的帳號會使用專屬設定。dino0209 不受開放日期限制。</p>
     <button type="submit" class="nx-primary nx-save">儲存抽獎機率</button>
     <small role="status" hidden></small></form>`;
    const f=vv.querySelector('form'),box=f.querySelector('section'),msg=f.querySelector('[role=status]');
@@ -451,11 +569,11 @@ document.addEventListener('admin:global',async event=>{
     f.inert=true;f.setAttribute('aria-busy','true');
     try{
      const result=await api('vvip',{revision:model.revision,weights});
-     draw(result);toast('已儲存全會員共用的鑽石抽獎機率');
+     draw(result);toast('已儲存全站預設的鑽石抽獎機率');
     }catch(err){msg.hidden=false;msg.textContent=err.message}finally{f.inert=false;f.removeAttribute('aria-busy')}
    }
   }
-  if(panel.dataset.vvip==='1')diamond.click();
+  select(panel.dataset.vvip==='1',panel.dataset.individual==='1');
 
  }
  function catalog(x){
