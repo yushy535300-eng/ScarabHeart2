@@ -83,8 +83,27 @@
  entry.hidden=false;
  const first=panel.querySelector('.tg-group'),second=first.cloneNode(true);
  first.after(second);
- second.setAttribute('aria-label','指定群組 2');
- second.querySelector('h3').textContent='指定群組 2';
+ second.setAttribute('aria-label','群組 2／頻道');
+ second.querySelector('h3').textContent='群組 2／頻道';
+ const channelButton=document.createElement('button');
+ channelButton.type='button';channelButton.textContent='綁定頻道';
+ second.querySelector('[data-group-start]').after(channelButton);
+ second.querySelector('[data-group-home] p').textContent='可選擇一個群組或頻道，沿用上方私訊機器人。';
+ second.querySelector('[data-group-remove] p').textContent='確定解除這個通知對象？私訊和第一群不受影響。';
+ second.querySelector('[data-group-failed]').textContent='通知失敗，請檢查機器人的發文權限。';
+ const defaults=second.cloneNode(true);
+ function pairingMode(channel){
+  for(const [selector,copy] of [
+   ['[data-group-pair] > p:first-child','請將 '+handle(current.bot)+' 設為頻道管理員並允許發布訊息。綁定私訊的帳號也須有頻道管理與發文權限。'],
+   ['.tg-command p','複製下方指令，在頻道直接發布為新貼文，請勿轉傳。'],
+   ['[data-group-timing]','請於 10 分鐘內按「讀取頻道」，核對名稱後確認。'],
+   ['[data-group-preview]','讀取頻道'],['[data-group-check] > p:first-child','請確認接收通知的頻道'],
+   ['[data-group-check] .tg-warning','所有訂閱者都能看到抽獎結果、獎項、消耗與時間，包含未中獎。頻道不顯示會員帳號、代理線或抽獎編號。'],
+   ['[data-group-confirm]','確認綁定頻道']]){
+    second.querySelector(selector).textContent=channel?copy:defaults.querySelector(selector).textContent;
+  }
+  second.querySelector('[data-group-switch]').textContent='確認後將停止此欄原有通知，其他通知不受影響。';
+ }
  const groups=[first,second];
  let group=first,groupLink,command;
  const $=s=>(/^\[data-(group-|command|copy-feedback|preview-title)|^\.tg-command/.test(s)?group:panel).querySelector(s);
@@ -153,6 +172,12 @@
    $('[data-group-start]').textContent=bound?'更換群組':'綁定群組';
    $('[data-group-disable]').hidden=!bound;
    $('[data-group-switch]').hidden=!bound;
+   if(card===second){
+    const isChannel=bound&&data.group2Channel;
+    channelButton.textContent=isChannel?'更換頻道':'綁定頻道';
+    $('[data-group-disable]').textContent=isChannel?'解除頻道':'解除群組';
+    if(isChannel)$('[data-group-start]').textContent='改綁群組';
+   }
    groupStage('home');
   }
   selectGroup(active);
@@ -175,7 +200,7 @@
   }
   return data;
  }
- async function request(action){
+ async function request(action,channel=false){
   if(busy||!panel.open)return;
   const body={action},id=session;
   if(action==='start'){
@@ -188,6 +213,7 @@
    body.proof=proof;
   }
   if(action==='group-start'){
+   if(group===second){body.channel=channel;pairingMode(channel)}
    clearGroup();groupStage('pair');
    $('[data-group-retry]').textContent='取得連結中…';
   }
@@ -224,9 +250,10 @@
    }else if(action==='group-start'){
     const match=typeof data.url==='string'&&/^https:\/\/t\.me\/([a-zA-Z0-9_]+)\?startgroup=([a-zA-Z0-9_-]{1,64})$/.exec(data.url);
     if(!match||handle(current.bot).toLowerCase()!=='@'+match[1].toLowerCase()||data.command!=='/bind@'+match[1]+' '+match[2])throw Error();
-    groupLink.href=data.url;groupLink.hidden=false;
+    if(channel&&!data.channel)throw Error();
+    groupLink.href=data.url;groupLink.hidden=channel;
     command.textContent=data.command;$('.tg-command').hidden=false;
-    groupStage('pair');focus=groupLink;
+    groupStage('pair');focus=channel?$('[data-group-copy]'):groupLink;
    }else if(action==='group-preview'){
     if(typeof data.title!=='string'||!data.title.trim()||typeof data.proof!=='string'||!data.proof.trim())throw Error();
     clearGroup();proof=data.proof;
@@ -292,7 +319,7 @@
   const feedback=$('[data-copy-feedback]');
   try{
    await navigator.clipboard.writeText(text);
-   if(command.textContent===text)feedback.textContent='已複製，請貼到指定群組。';
+   if(command.textContent===text)feedback.textContent='已複製，請直接貼上並送出。';
   }catch{
    if(command.textContent!==text)return;
    window.getSelection()?.selectAllChildren(command);
@@ -301,6 +328,8 @@
  };
  }
  selectGroup(first);
+ channelButton.onclick=()=>request('group-start',true);
+ second.querySelector('[data-group-retry]').onclick=()=>request('group-start',second.querySelector('[data-group-preview]').textContent==='讀取頻道');
  function openFromLink(){if(location.hash==='#draw-telegram')entry.click()}
  window.addEventListener('hashchange',openFromLink);
  openFromLink();

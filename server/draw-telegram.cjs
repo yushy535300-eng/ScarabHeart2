@@ -78,7 +78,7 @@ const clock=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeri
 const plain=value=>String(value).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128);
 // HTML is limited to our own markup. Names and account strings are data.
 const html=value=>plain(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
-function message(d){
+function message(d,channel=false){
  const diamond=d.art==='vvip',loss=d.status==='not_won'||d.prize_id==='none';
  const type=diamond?'💎 鑽石轉盤':'🪙 NC 幣抽獎';
  const amount='NT$ '+Number(d.face_value).toLocaleString('en-US');
@@ -89,10 +89,9 @@ function message(d){
  const when=clock.format(new Date(d.created_at)).replaceAll('-','/');
  return ['<b>'+type+'   |   天眼 Nexus</b>',
   '<blockquote><b>'+result+'</b></blockquote>',
-  '會員　　<code>'+html(d.username)+'</code>',
-  '代理線　'+branch,
+  ...(channel?[]:['會員　　<code>'+html(d.username)+'</code>','代理線　'+branch]),
   '消耗　　'+html(d.cost)+(diamond?' 顆鑽石':' NC 幣'),
-  '', '<i>'+when+' 台灣時間</i>  ·  <code>#'+html(d.draw_id)+'</code>'].join('\n');
+  '', '<i>'+when+' 台灣時間</i>'+(channel?'':'  ·  <code>#'+html(d.draw_id)+'</code>')].join('\n');
 }
 
 // Both channels use the same committed draws. Separate leases, retries and
@@ -140,7 +139,7 @@ async function deliver(db,send=sendMessage,group=false){
     ORDER BY w.id DESC LIMIT 1
   ) line ON true`,[lease])).rows[0];
  if(!row)return false;
- try{await send(row.destination,message(row))}
+ try{await send(row.destination,message(row,group===2&&unseal(row.destination,'recipient').channel===true))}
  catch(err){
   const delay=Math.min(86400,Math.max(Number(err?.retryAfter)||0,Math.min(900,2**Math.min(10,row.attempts))));
   await db.query(`WITH released AS (
@@ -200,6 +199,14 @@ const resetGroup=col=>`${col}generation=${col}generation+1,${col}destination=NUL
 const clearGroup=resetGroup('group_')+','+resetGroup('group2_');
 const groupExpired=()=>problem(409,'群組綁定已失效，請重新開始綁定群組。');
 const isGroup=chat=>['group','supergroup'].includes(chat?.type)&&Number.isSafeInteger(chat.id)&&chat.id<0;
+async function checkChannel(token,chat,botId,owner){
+ const member=await botApi(token,'getChatMember',{chat_id:chat,user_id:botId});
+ if(member?.user?.id!==botId||member.status!=='administrator'||member.can_post_messages!==true)
+  throw problem(409,'請將私訊通知機器人設為頻道管理員並允許發布訊息。');
+ const admin=await botApi(token,'getChatMember',{chat_id:chat,user_id:owner});
+ if(admin?.user?.id!==owner||!(admin.status==='creator'||(admin.status==='administrator'&&admin.can_post_messages===true)))
+  throw problem(409,'綁定私訊的帳號須為頻道擁有者或可發文的管理員。');
+}
 async function groupSettings(db,body){
  const action=body.action;
  if(body.slot!==undefined&&![1,2].includes(body.slot))throw problem(400,'群組編號錯誤');
@@ -215,36 +222,48 @@ async function groupSettings(db,body){
  const {token,chat:owner}=unseal(s.destination,'recipient');
  if(action==='group-start'){
   const me=await botApi(token,'getMe');
-  if(me.can_join_groups===false)throw problem(409,'請到 @BotFather 輸入 /setjoingroups，選取這個機器人並按 Enable。');
+  const channel=body.slot===2&&body.channel===true;
+  if(channel)await botApi(token,'getUpdates',{timeout:0,limit:1,allowed_updates:['message','channel_post']});
+  if(!channel&&me.can_join_groups===false)throw problem(409,'請到 @BotFather 輸入 /setjoingroups，選取這個機器人並按 Enable。');
   if(!me.is_bot||!Number.isSafeInteger(me.id)||!/^\w{5,32}$/.test(me.username||'')||me.username.toLowerCase()!==s.bot.toLowerCase())throw problem(409,'機器人資料已變更，請重新綁定私訊。');
   const code=crypto.randomBytes(24).toString('base64url');
-  const pending=seal({code,bot:me.username,botId:me.id},'group-pairing');
+  const pending=seal({code,channel,bot:me.username,botId:me.id},'group-pairing');
   const start=await db.query(`UPDATE nexus_draw_telegram SET ${col}pending=$1,${col}expires_at=now()+interval '10 minutes'
     WHERE singleton AND generation=$2 AND destination IS NOT NULL`,[pending,s.generation]);
   if(!start.rowCount)throw groupExpired();
-  return {ok:true,url:'https://t.me/'+me.username+'?startgroup='+code,command:'/bind@'+me.username+' '+code};
+  return {ok:true,channel,url:'https://t.me/'+me.username+'?startgroup='+code,command:'/bind@'+me.username+' '+code};
  }
  if(!s.pairing)throw groupExpired();
  const pending=unseal(s.pairing,'group-pairing');
+ const channel=body.slot===2&&pending.channel===true;
  if(action==='group-preview'){
   const {code,bot}=pending;
   // A group command is visible to others. Only the paired private account
   // may issue it. A separate, private proof is needed to confirm the title.
-  const updates=await botApi(token,'getUpdates',{offset:-100,timeout:0,limit:100,allowed_updates:['message']});
+  const updates=await botApi(token,'getUpdates',{offset:-100,timeout:0,limit:100,allowed_updates:['message','channel_post']});
   const hits=new Map();
-  for(const {message:m} of updates){
+  for(const update of updates){
+   const m=channel?update.channel_post:update.message;
+   if(channel){
+    if(m?.chat?.type!=='channel'||!Number.isSafeInteger(m.chat.id)||m.chat.id>=0||
+       m.forward_origin||m.via_bot||m.text!=='/bind@'+bot+' '+code)continue;
+    hits.set(m.chat.id,m.chat);
+    continue;
+   }
    if(!isGroup(m?.chat)||m.from?.id!==owner||m.from.is_bot||m.sender_chat||m.forward_origin||m.via_bot)continue;
    const parts=(m.text||'').trim().split(/\s+/);
    if(parts.length!==2||parts[1]!==code||!['/start@'+bot,'/bind@'+bot].some(c=>c.toLowerCase()===parts[0].toLowerCase()))continue;
    hits.set(m.chat.id,m.chat);
   }
+  if(channel&&hits.size!==1)throw problem(409,hits.size?'偵測到多個頻道，請重新綁定。':'尚未收到頻道貼文。請先將私訊機器人設為頻道管理員，再直接發布最新指令，請勿轉傳。');
   if(hits.size===0)throw problem(409,'還沒收到群組指令。請用綁定私訊的同一個帳號，在群組中貼上指令，並以個人身分送出。');
   if(hits.size!==1)throw problem(409,'收到多個群組的指令，請重新開始並只選一個群組。');
   const chat=[...hits.values()][0];
+  if(channel)await checkChannel(token,chat.id,pending.botId,owner);
   const title=plain(chat.title||'').trim();
   if(!title)throw problem(409,'無法辨識群組名稱，請重新選擇群組。');
   const proof=crypto.randomBytes(24).toString('base64url');
-  const next=seal({code,bot,botId:pending.botId,chat:chat.id,title,proof},'group-pairing');
+  const next=seal({code,channel,bot,botId:pending.botId,chat:chat.id,title,proof},'group-pairing');
   const r=await db.query(`UPDATE nexus_draw_telegram SET ${col}pending=$1
    WHERE singleton AND ${col}pending=$2 AND ${col}expires_at>now() AND generation=$3`,[next,s.pairing,s.generation]);
   if(!r.rowCount)throw groupExpired();
@@ -253,18 +272,20 @@ async function groupSettings(db,body){
  if(action!=='group-confirm'||!pending.proof||body.proof!==pending.proof)throw groupExpired();
  const [info,member]=await Promise.all([
   botApi(token,'getChat',{chat_id:pending.chat}),
-  botApi(token,'getChatMember',{chat_id:pending.chat,user_id:pending.botId})
+  channel?checkChannel(token,pending.chat,pending.botId,owner):botApi(token,'getChatMember',{chat_id:pending.chat,user_id:pending.botId})
  ]);
- if(!isGroup(info)||info.id!==pending.chat||plain(info.title||'').trim()!==pending.title)
-  throw problem(409,'群組名稱或身分已變更，請重新選擇群組。');
+ if((channel?info?.type!=='channel':!isGroup(info))||info.id!==pending.chat||plain(info.title||'').trim()!==pending.title)
+  throw problem(409,'名稱或身分已變更，請重新綁定。');
+ if(!channel){
  const canSend=member?.status==='administrator'||
   (member?.status==='member'&&info.permissions?.can_send_messages!==false)||
   (member?.status==='restricted'&&member.is_member&&member.can_send_messages);
  if(member?.user?.id!==pending.botId||!canSend)
   throw problem(409,'請確認機器人已加入群組，並開啟在群組傳送訊息的權限。');
+ }
  if(s.sibling&&unseal(s.sibling,'recipient').chat===pending.chat)
   throw problem(409,'這個群組已綁定，請選擇另一個群組。');
- const destination=seal({token,chat:pending.chat,title:pending.title},'recipient');
+ const destination=seal({token,channel,chat:pending.chat,title:pending.title},'recipient');
  const r=await db.query(`UPDATE nexus_draw_telegram SET ${col}generation=${col}generation+1,
   ${col}destination=$1,${col}active_since=clock_timestamp(),${col}first_id=COALESCE((SELECT max(id) FROM nexus_draws),0),
   ${col}next_send_at=now(),${col}pending=NULL,${col}expires_at=NULL,${col}failed=false
@@ -280,7 +301,8 @@ async function state(db){
    CASE WHEN expires_at>now() THEN pending_bot ELSE '' END AS "pendingBot"
    FROM nexus_draw_telegram WHERE singleton`);
  const {recipient,second,...status}=s;
- return {...status,group2Enabled:!!second,group2Title:second?unseal(second,'recipient').title:'',groupEnabled:!!recipient,groupTitle:recipient?unseal(recipient,'recipient').title:''};
+ const target=second?unseal(second,'recipient'):null;
+ return {...status,group2Channel:target?.channel===true,group2Enabled:!!second,group2Title:target?.title||'',groupEnabled:!!recipient,groupTitle:recipient?unseal(recipient,'recipient').title:''};
 }
 async function configure(db,body){
  const action=body?.action;
@@ -306,7 +328,7 @@ async function configure(db,body){
  const s=(await db.query('SELECT pending,pending_bot FROM nexus_draw_telegram WHERE singleton AND pending IS NOT NULL AND expires_at>now()')).rows[0];
  if(!s)throw problem(409,'綁定連結已逾時，請重新開始綁定。');
  const {token,code}=unseal(s.pending,'pairing');
- const updates=await botApi(token,'getUpdates',{timeout:0,limit:100,allowed_updates:['message']});
+ const updates=await botApi(token,'getUpdates',{timeout:0,limit:100,allowed_updates:['message','channel_post']});
  const hits=updates.filter(({message:m})=>m?.text==='/start '+code&&m.chat?.type==='private'&&
    Number.isSafeInteger(m.chat.id)&&m.chat.id>0&&m.chat.id===m.from?.id&&!m.from?.is_bot);
  const users=new Set(hits.map(u=>u.message.chat.id));
