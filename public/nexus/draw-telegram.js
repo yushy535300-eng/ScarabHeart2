@@ -49,7 +49,7 @@
    <p class="tg-name" data-group-title dir="auto" hidden></p>
    <p class="tg-error" data-group-failed hidden>最近一次群組通知傳送失敗，請檢查機器人是否仍在群組內並有發言權限。</p>
    <div data-group-home>
-    <p>除了私訊，可同步通知 1 個群組，沿用同一個機器人。</p>
+    <p>沿用私訊機器人，兩個群組可分別綁定或解除。</p>
     <div class="tg-actions"><button type="button" data-group-start>綁定群組</button><button type="button" class="tg-secondary" data-group-disable hidden>解除群組</button></div>
    </div>
    <div data-group-pair hidden>
@@ -68,11 +68,11 @@
     <p>請確認接收通知的群組</p>
     <strong class="tg-name" data-preview-title dir="auto"></strong>
     <p class="tg-warning">綁定後，群內所有成員都能看到<b>完整會員帳號、代理線及獎金</b>。請確認群組成員都有權查看這些資料。</p>
-    <p data-group-switch hidden>確認後將停止通知原群組，私訊不受影響。</p>
+    <p data-group-switch hidden>確認後將停止通知此欄原群組，其他通知不受影響。</p>
     <div class="tg-actions"><button type="button" class="tg-secondary" data-group-cancel>取消</button><button type="button" data-group-confirm>確認綁定群組</button></div>
    </div>
    <div data-group-remove hidden>
-    <p class="tg-warning">確定解除上述群組？之後不再通知該群組，私訊會繼續傳送。</p>
+    <p class="tg-warning">確定解除上述群組？之後不再通知該群組，其他通知不受影響。</p>
     <div class="tg-actions"><button type="button" class="tg-secondary" data-group-cancel>取消</button><button type="button" data-group-stop>確認解除群組</button></div>
    </div>
   </section>
@@ -81,11 +81,23 @@
  panel.querySelector('header span').append(entry.querySelector('svg').cloneNode(true));
  document.body.append(panel);
  entry.hidden=false;
- const $=s=>panel.querySelector(s);
+ const first=panel.querySelector('.tg-group'),second=first.cloneNode(true);
+ first.after(second);
+ second.setAttribute('aria-label','指定群組 2');
+ second.querySelector('h3').textContent='指定群組 2';
+ const groups=[first,second];
+ let group=first,groupLink,command;
+ const $=s=>(/^\[data-(group-|command|copy-feedback|preview-title)|^\.tg-command/.test(s)?group:panel).querySelector(s);
+ function selectGroup(card){
+  group=card;
+  groupLink=$('[data-group-link]');command=$('[data-command]');
+ }
+ selectGroup(first);
+ function hideGroups(){for(const card of groups)card.hidden=true}
  const form=$('form'),input=$('input'),link=$('[data-link]'),status=$('.tg-status');
  const settings=$('[data-settings]'),actions=$('[data-actions]'),pending=$('.tg-pending'),question=$('[data-question]');
  const retry=$('[data-retry]'),error=$('[role="alert"]');
- const group=$('.tg-group'),groupStatus=$('.tg-group .tg-status'),groupLink=$('[data-group-link]'),command=$('[data-command]');
+
  const handle=name=>name?'@'+String(name).replace(/^@/,''):'';
  let busy=false,current,proof='',session=0;
  function clearLink(){link.hidden=true;link.removeAttribute('href')}
@@ -94,9 +106,14 @@
   $('.tg-command').hidden=true;$('[data-copy-feedback]').textContent='';
   $('[data-preview-title]').textContent='';
  }
- function clearSecrets(){session++;input.value='';clearLink();clearGroup()}
+ function clearSecrets(){
+  session++;input.value='';clearLink();
+  for(const card of groups){selectGroup(card);clearGroup()}
+  selectGroup(first);
+ }
  function groupStage(stage){
   for(const key of ['home','pair','check','remove'])$('[data-group-'+key+']').hidden=stage!==key;
+  for(const card of groups)if(card!==group)card.hidden=stage!=='home'||!current.enabled;
   actions.hidden=stage!=='home'||!form.hidden;
   pending.hidden=stage!=='home'||!current.pending;
   if(stage==='pair'){
@@ -115,21 +132,30 @@
   settings.hidden=false;question.hidden=true;
   $('[data-failed]').hidden=!failed;
   pending.querySelector('strong').textContent='等待綁定 '+handle(pendingBot);
-  $('[data-pending-warning]').hidden=!bound;
-  $('[data-change-warning]').hidden=!bound;
+  $('[data-pending-warning]').hidden=!(bound||data.group2Enabled);
+  $('[data-change-warning]').hidden=!(bound||data.group2Enabled);
   $('[data-cancel-change]').hidden=!enabled&&!waiting;
   form.hidden=enabled||waiting;
   $('[data-disable]').hidden=!enabled;
-  group.hidden=!enabled;
-  groupStatus.dataset.mode=bound?(groupFailed?'error':'on'):'off';
-  groupStatus.querySelector('b').textContent=bound?(groupFailed?'傳送失敗':'已綁定'):'尚未綁定';
-  $('[data-group-title]').textContent=bound?groupTitle||'已綁定的群組':'';
-  $('[data-group-title]').hidden=!bound;
-  $('[data-group-failed]').hidden=!bound||!groupFailed;
-  $('[data-group-start]').textContent=bound?'更換群組':'綁定群組';
-  $('[data-group-disable]').hidden=!bound;
-  $('[data-group-switch]').hidden=!bound;
-  groupStage('home');
+  const active=group;
+  for(const card of groups){
+   selectGroup(card);clearGroup();
+   const groupStatus=card.querySelector('.tg-status');
+   const [bound,groupTitle,groupFailed]=card===second?
+    [data.group2Enabled,data.group2Title,data.group2Failed]:
+    [data.groupEnabled,data.groupTitle,data.groupFailed];
+   group.hidden=!enabled;
+   groupStatus.dataset.mode=bound?(groupFailed?'error':'on'):'off';
+   groupStatus.querySelector('b').textContent=bound?(groupFailed?'傳送失敗':'已綁定'):'尚未綁定';
+   $('[data-group-title]').textContent=bound?groupTitle||'已綁定的群組':'';
+   $('[data-group-title]').hidden=!bound;
+   $('[data-group-failed]').hidden=!bound||!groupFailed;
+   $('[data-group-start]').textContent=bound?'更換群組':'綁定群組';
+   $('[data-group-disable]').hidden=!bound;
+   $('[data-group-switch]').hidden=!bound;
+   groupStage('home');
+  }
+  selectGroup(active);
  }
  function showError(text){
   error.textContent=text;error.hidden=false;
@@ -156,7 +182,7 @@
    body.token=input.value.trim();input.value='';
    if(!body.token)return showError('請輸入 Bot Token。');
   }
-  if(action?.startsWith('group-')&&!current?.enabled)return;
+  if(action?.startsWith('group-')){if(!current?.enabled)return;body.slot=group===second?2:1}
   if(action==='group-confirm'){
    if(!proof)return;
    body.proof=proof;
@@ -178,7 +204,7 @@
     if(id!==session||!panel.open)return;
    }
    if(data.unauthorized){
-    settings.hidden=group.hidden=true;clearSecrets();status.querySelector('b').textContent='無法讀取設定';
+    settings.hidden=true;hideGroups();clearSecrets();status.querySelector('b').textContent='無法讀取設定';
     return showError('請使用最高管理員帳號重新登入。');
    }
    if(data.error){
@@ -213,7 +239,7 @@
   }catch{
    if(id!==session||!panel.open)return;
    if(loading){
-    settings.hidden=group.hidden=true;status.querySelector('b').textContent='讀取失敗';retry.hidden=false;
+    settings.hidden=true;hideGroups();status.querySelector('b').textContent='讀取失敗';retry.hidden=false;
     showError('暫時無法取得設定，請稍後重新讀取。');
    }else if(action==='group-start'||action==='group-preview'){
     showError('無法取得群組資料，請稍後重試，或取消後重新綁定。');
@@ -226,7 +252,7 @@
  }
  entry.onclick=()=>{
   if(busy||panel.open)return;
-  clearSecrets();settings.hidden=group.hidden=true;status.dataset.mode='';
+  clearSecrets();settings.hidden=true;hideGroups();status.dataset.mode='';
   status.querySelector('b').textContent='正在讀取設定…';
   panel.showModal();panel.scrollTop=0;request();
  };
@@ -239,14 +265,17 @@
  $('[data-confirm]').onclick=()=>request('confirm');
  $('[data-change]').onclick=()=>{
   form.hidden=false;error.hidden=true;pending.hidden=true;
-  group.hidden=actions.hidden=true;input.focus();
+  hideGroups();actions.hidden=true;input.focus();
  };
  $('[data-disable]').onclick=()=>{
-  input.value='';error.hidden=true;form.hidden=true;actions.hidden=true;group.hidden=true;
+  input.value='';error.hidden=true;form.hidden=true;actions.hidden=true;hideGroups();
   pending.hidden=true;question.hidden=false;$('[data-cancel]').focus();
  };
  $('[data-cancel]').onclick=$('[data-cancel-change]').onclick=()=>{input.value='';error.hidden=true;render(current)};
  $('[data-stop]').onclick=()=>request('disable');
+ for(const card of groups){
+  selectGroup(card);
+  card.addEventListener('click',()=>{if(!busy)selectGroup(card)},true);
  $('[data-group-start]').onclick=$('[data-group-retry]').onclick=()=>request('group-start');
  $('[data-group-preview]').onclick=()=>request('group-preview');
  $('[data-group-confirm]').onclick=()=>request('group-confirm');
@@ -254,7 +283,7 @@
   error.hidden=true;clearGroup();groupStage('remove');$('[data-group-remove] [data-group-cancel]').focus();
  };
  $('[data-group-stop]').onclick=()=>request('group-disable');
- for(const button of panel.querySelectorAll('[data-group-cancel]'))button.onclick=()=>{
+ for(const button of card.querySelectorAll('[data-group-cancel]'))button.onclick=()=>{
   error.hidden=true;clearGroup();groupStage('home');$('[data-group-start]').focus();
  };
  $('[data-group-copy]').onclick=async()=>{
@@ -270,6 +299,8 @@
    feedback.textContent='請長按或使用鍵盤複製選取的指令。';
   }
  };
+ }
+ selectGroup(first);
  function openFromLink(){if(location.hash==='#draw-telegram')entry.click()}
  window.addEventListener('hashchange',openFromLink);
  openFromLink();
