@@ -411,6 +411,7 @@ function install(app,{getPool,json}){
  };
  app.get(url,root,handle(false));
  app.post(url,root,json,handle(true));
+ require('./nightcat.cjs').install(app,{database,unseal,root});
  schedule(4000);
 }
 module.exports={install,schema,enqueue,deliver,configure,state};

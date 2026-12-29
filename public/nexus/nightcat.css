@@ -1,0 +1,85 @@
+#nxNightcat[hidden],#ncPanel [hidden]{display:none!important}
+#nxNightcat svg{color:#9edbc6}
+#ncPanel{--ink:#183d34;--muted:#536e65;--line:#dbe7e0;--pale:#edf5f0;--pine:#126048;width:min(816px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 28px);box-sizing:border-box;display:none;overflow:hidden;background:white;color:var(--ink);border:none;border-radius:22px;margin:auto;padding:0;box-shadow:0 18px 76px #0b251c38;font-size:14px;line-height:1.5;text-align:left;overflow-wrap:anywhere}
+#ncPanel[open]{display:flex;flex-direction:column}
+#ncPanel::backdrop{background:#11282166;backdrop-filter:blur(3px)}
+#ncPanel *{box-sizing:border-box;min-width:0}
+#ncPanel :is(h2,h3,p,form,label){margin:0;line-height:1.5;color:inherit}
+#ncPanel :is(button,input,textarea){font:inherit;color:inherit;letter-spacing:normal;margin:0;box-shadow:none;max-width:100%}
+#ncPanel :is(button,input,textarea):focus-visible{outline:3px solid #65b097;outline-offset:2px}
+#ncPanel button{display:flex;gap:6px;align-items:center;justify-content:center;min-height:40px;border:none;border-radius:11px;font-weight:650;cursor:pointer;background:var(--pale);color:var(--ink);padding:8px 14px;line-height:1.35;white-space:nowrap}
+#ncPanel button.nc-go,#ncPanel button[aria-pressed=true]{background:var(--pine);color:#fff}
+#ncPanel button.nc-danger{background:#fcf1ee;color:#963e32}
+#ncPanel button:hover{filter:brightness(.95)}
+#ncPanel button:disabled{opacity:.5;cursor:default}
+#ncPanel .nc-head{display:flex;align-items:center;gap:12px;padding:20px 22px 14px;flex:none}
+#ncPanel .nc-icon{width:46px;height:46px;background:#e2f4f9;color:#116787;flex:none;display:grid;place-items:center;border-radius:15px}
+#ncPanel .nc-icon svg{width:26px;height:26px}
+#ncPanel h2{font-size:20px;line-height:1.3;font-weight:750}
+#ncPanel h3{font-size:15px;font-weight:700}
+#ncPanel small{display:block;font-size:12px;font-weight:550;line-height:1.5;color:var(--muted)}
+#ncPanel .nc-head small{color:#246680}
+#ncPanel .nc-head button{width:38px;min-height:38px;border-radius:50%;padding:0;font-size:23px;flex:none;color:#4b635a;background:#f0f5f2}
+#ncPanel .nc-space{margin-left:auto}
+#ncPanel .nc-tabs{margin:0 22px 12px;padding:4px;background:#eff5f1;border-radius:14px;display:flex;flex:none}
+#ncPanel .nc-tabs button{min-height:37px;flex:1;background:transparent;color:var(--muted)}
+#ncPanel .nc-tabs button[aria-pressed=true]{color:var(--pine);background:white;box-shadow:0 2px 6px #103c2514}
+#ncPanel .nc-body{overflow-y:auto;overscroll-behavior:contain;padding:3px 22px 20px;scrollbar-width:thin;min-height:0}
+#ncPanel .nc-note{margin:0 22px 10px;padding:9px 12px;border-radius:10px;font-size:13px;flex:none;color:#226148;background:#eaf6ef}
+#ncPanel .nc-note[data-kind=warn]{background:#fff5df;color:#754919}
+#ncPanel .nc-note[data-kind=error],#ncPanel .nc-danger-text{background:#fff1ee;color:#9c322f}
+#ncPanel .nc-grid{display:grid;grid-template-columns:minmax(0,1.13fr) minmax(0,1fr);gap:20px;align-items:start}
+#ncPanel .nc-form{display:grid;gap:12px}
+#ncPanel label{display:block;font-weight:650;font-size:13px}
+#ncPanel :is(input,textarea){background:#fafcfb;border:1px solid #c8d8d1;padding:10px 12px;border-radius:11px;display:block;width:100%;margin-top:5px;font-size:16px;font-weight:400;line-height:1.45;min-height:44px;resize:vertical}
+#ncPanel input[type=datetime-local]{appearance:none;-webkit-appearance:none}
+#ncPanel .nc-flex{display:flex;align-items:center;gap:8px}
+#ncPanel .nc-flex button{flex:1}
+#ncPanel .nc-end{justify-content:space-between}
+#ncPanel .nc-form textarea{min-height:120px}
+#ncPanel .nc-form button[data-file]{background:white;border:1px dashed #8eb4a2;color:var(--pine)}
+#ncPanel .nc-preview{background:#eff6f1;border:1px solid #d6e6dc;border-radius:16px;padding:16px}
+#ncPanel .nc-message{display:block;background:#fff;border-radius:13px 13px 13px 3px;box-shadow:0 1px 3px #113a2820;overflow:hidden;margin:12px 0;color:#162d26;line-height:1.55}
+#ncPanel .nc-message img{display:block;width:100%;max-height:275px;object-fit:contain;background:#dfeae5}
+#ncPanel .nc-message div{padding:12px 14px}
+#ncPanel .nc-message :is(strong,b,span,a){display:block;white-space:pre-wrap;line-height:1.55;font-size:15px}
+#ncPanel .nc-message :is(span,a){margin-top:1em}
+#ncPanel .nc-message a{font-weight:700;color:#0d6a9a;text-decoration:underline;text-underline-offset:3px}
+#ncPanel .nc-message [data-empty=true]{color:#85968e}
+#ncPanel .nc-preview small{font-weight:500}
+#ncPanel .nc-clock{margin-top:12px;padding:14px;border:1px solid var(--line);border-radius:15px}
+#ncPanel .nc-clock label{margin-top:12px}
+#ncPanel .nc-footer{display:flex;align-items:center;gap:10px;padding:14px 22px max(14px,env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
+#ncPanel .nc-footer button{min-height:44px}
+#ncPanel .nc-footer .nc-go{min-width:145px}
+#ncPanel .nc-row{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:10px;display:grid;gap:7px}
+#ncPanel .nc-row h3{flex:1}
+#ncPanel .nc-row p{white-space:pre-line;color:var(--muted);font-size:13px}
+#ncPanel .nc-row small.nc-danger-text{padding:8px 10px;border-radius:8px}
+#ncPanel .nc-pill{font-size:12px;font-weight:650;border-radius:20px;padding:4px 9px;color:#436256;background:var(--pale);white-space:nowrap;flex:none}
+#ncPanel .nc-pill[data-status=sent]{color:#186447;background:#e4f6ed}
+#ncPanel .nc-pill[data-status=queued],#ncPanel .nc-pill[data-status=sending]{color:#135c77;background:#e2f4f9}
+#ncPanel .nc-pill[data-status=failed],#ncPanel .nc-pill[data-status=uncertain]{color:#92362d;background:#fff1ee}
+#ncPanel .nc-empty{text-align:center;padding:34px 16px;color:var(--muted)}
+#ncPanel [data-more]{width:100%;margin-top:10px}
+@media(max-width:680px){
+ #ncPanel{max-height:calc(100dvh - 16px);width:calc(100vw - 16px);border-radius:18px}
+ #ncPanel .nc-head{padding:14px 15px 10px;gap:9px}
+ #ncPanel .nc-icon{width:40px;height:40px;border-radius:12px}
+ #ncPanel h2{font-size:18px}
+ #ncPanel .nc-tabs,#ncPanel .nc-note{margin-left:14px;margin-right:14px}
+ #ncPanel .nc-tabs{margin-bottom:9px}
+ #ncPanel .nc-grid{grid-template-columns:1fr;gap:14px}
+ #ncPanel .nc-body{padding:3px 14px 14px}
+ #ncPanel .nc-footer{padding:10px 14px max(10px,env(safe-area-inset-bottom));gap:7px}
+ #ncPanel button{padding:9px 11px}
+ #ncPanel .nc-footer button{flex:1;min-width:0}
+ #ncPanel .nc-footer .nc-go{min-width:0;flex:1.25}
+ #ncPanel .nc-footer [data-reset]{flex:none;max-width:25%}
+ #ncPanel .nc-preview{padding:12px}
+}
+@media(max-width:680px){
+ #ncPanel .nc-grid>.nc-form+div{display:flex;flex-direction:column;gap:12px}
+ #ncPanel .nc-clock{order:-1;margin-top:0;padding:8px}
+ #ncPanel .nc-form textarea{height:112px;min-height:94px}
+}
