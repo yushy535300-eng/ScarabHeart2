@@ -334,3 +334,24 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
  .nx .nx-profile-row input{grid-row:1/3;grid-column:2}
  .nx .nx-profile-row b{text-align:left;font-size:12px}
 }
+
+/* Shared member selector for NC and diamond profiles. */
+.nx .nx-member-picker{padding:12px;margin:0 0 12px;background:#fff;min-width:0}
+.nx .nx-member-input{display:flex;align-items:center;gap:8px}
+.nx .nx-member-input label{flex:1;min-width:0;position:relative;margin:0;display:block}
+.nx .nx-member-input label svg{position:absolute;top:50%;transform:translateY(-50%);left:12px;width:17px;height:17px;color:#587968;pointer-events:none}
+.nx .nx-member-input input[type=search]{margin:0;width:100%;min-width:0;height:44px;padding:0 6px 0 36px;font-size:16px;background:#f6f9f6}
+.nx .nx-member-input button{min-height:44px;flex:none;white-space:nowrap;font-size:14px;font-weight:700;padding:0 13px;border:1px solid #295942;background:#295942;color:#fff;border-radius:10px}
+.nx .nx-member-matches{max-height:min(280px,39dvh);overflow-y:auto;overscroll-behavior:contain;padding-top:9px;color:#526e61;font-size:14px}
+.nx .nx-member-matches button{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;min-height:44px;margin:3px 0 0;padding:8px 11px;color:#233e32;border:1px solid transparent;border-radius:9px;background:#f7f9f6}
+.nx .nx-member-matches button:hover,.nx .nx-member-matches [aria-pressed=true]{background:#e3f3e9;border-color:#90b7a1}
+.nx .nx-member-matches small{color:#50695e;flex:none;white-space:nowrap;font-size:12px}
+.nx .nx-member-matches strong,.nx .nx-profile-info strong{overflow-wrap:anywhere}
+.nx .nx-profile-info>div{min-width:0}
+@media(max-width:390px){
+ .nx .nx-member-picker{padding:9px}
+ .nx .nx-member-input button{padding:0 9px;font-size:13px}
+ .nx .nx-member-input input[type=search]{padding-left:28px}
+ .nx .nx-member-input label svg{width:15px;left:8px}
+ .nx .nx-member-input input::placeholder{font-size:13px}
+}

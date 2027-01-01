@@ -7,6 +7,10 @@ const read=file=>fs.readFileSync(path.join(__dirname,'public',file),'utf8');
 const gemTitle='1 顆鑽石';
 const nc=['seth1','seth2','seth3','seth4','seth5','none','diamond1'].map((id,i)=>({id,name:[1,2,3,4,5,'銘謝惠顧',gemTitle][i]+'',stock:i<5?2:0,enabled:true,art:id,face_value:i<5?68:0}));
 const preset=[63,28,19,9,1,5];
+const dino={id:'209',username:'dino0209',nc:true,diamond:true};
+// Exercise the string ID all the way through the selector and the API path.
+const second={id:'9007199254740993',username:'pilot88',nc:true,diamond:true};
+const accountPath=(kind,member=dino)=>'account-weights/'+kind+'/member/'+member.id;
 const claims=[
  {id:'1',art:'diamond1',face_value:0,prize_name:gemTitle,status:'fulfilled',cost:20,username:'test'},
  {id:'2',art:'seth1',face_value:68,prize_name:'現金',status:'claimed',cost:20,username:'test'},
@@ -20,7 +24,7 @@ async function open(t,embedded=false){
  t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  page.setDefaultTimeout(6000);
- const errors=[],writes=[];
+ const errors=[],writes=[],queries=[],saved=new Map();
  page.on('pageerror',err=>errors.push(err.message));
  t.after(()=>assert.deepEqual(errors,[]));
  const weights={active:'V3',profiles:{V1:preset,V3:preset,V5:[...preset,4],V8:preset}};
@@ -40,17 +44,33 @@ async function open(t,embedded=false){
   if(p==='/api/admin/agent/nexus-claims')return route.fulfill({json:{rows:claims}});
   if(!p.startsWith(admin))return route.fulfill({json:{}});
   const endpoint=p.slice(admin.length),body=req.postDataJSON();
-  if(body)writes.push({endpoint,body});
-  const json=endpoint==='state'?state:endpoint==='overview'?{stats:{},ledger:[],turnover:[]}:endpoint==='policies'?{current:{},versions:[],consents:[]}:response(endpoint,body);
+  if(req.method()==='POST')writes.push({endpoint,body});
+  if(endpoint==='account-weights/members'&&req.method()==='GET'){
+   const q=url.searchParams.get('q');
+   queries.push(q);
+   const members=[dino,second].filter(m=>m.username.includes((q||'').trim().toLowerCase()));
+   return route.fulfill({json:{members}});
+  }
+  const json=endpoint==='state'?state:endpoint==='overview'?{stats:{},ledger:[],turnover:[]}:endpoint==='policies'?{current:{},versions:[],consents:[]}:response(endpoint,body,saved);
   return route.fulfill({json});
  });
  await page.goto('https://example.test/admin');
- return {page,writes};
+ return {page,writes,queries};
 }
-function response(endpoint,body){
- if(endpoint==='account-weights/nc')return {kind:'nc',account:'dino0209',prizes:nc,defaults:preset,weights:[...preset,3],enabled:true,revision:2,...body};
- const vv={kind:'diamond',account:'dino0209',prizes:Array.from({length:8},(_,i)=>({id:String(i),name:'VVIP '+i})),defaults:[1,2,3,4,5,6,7,8],weights:[8,7,6,5,4,3,2,1],enabled:true,revision:7};
- if(endpoint==='account-weights/diamond'||endpoint==='vvip')return {...vv,...body};
+function response(endpoint,body,saved){
+ const vv={kind:'diamond',prizes:Array.from({length:8},(_,i)=>({id:String(i),name:'VVIP '+i})),defaults:[1,2,3,4,5,6,7,8],weights:[8,7,6,5,4,3,2,1],enabled:true,revision:7};
+ if(endpoint==='vvip')return {...vv,...body};
+ const target=/^account-weights\/(nc|diamond)\/member\/(\d+)$/.exec(endpoint);
+ const member=target&&[dino,second].find(m=>m.id===target[2]);
+ if(member){
+  const model=target[1]==='nc'?{kind:'nc',prizes:nc,defaults:preset,weights:[...preset,member===dino?3:0.25],enabled:true,revision:member===dino?2:11}
+   :member===dino?vv:{...vv,weights:[1,2,3,4,5,6,7,0.75],revision:13};
+  const current=saved.get(endpoint)||{...model,account:member.username,memberId:member.id};
+  if(!body)return current;
+  const updated={...current,enabled:body.enabled,weights:body.enabled?body.weights:null,revision:current.revision+1};
+  saved.set(endpoint,updated);
+  return updated;
+ }
  return {ok:true};
 }
 test('NC 舊方案補零，銘謝惠顧仍在第六項，既有七項和啟用方案保留',check,async t=>{
@@ -78,7 +98,7 @@ test('NC 舊方案補零，銘謝惠顧仍在第六項，既有七項和啟用�
  assert.equal(await page.locator('#claims [data-fulfill],#claims [data-cancel]').count(),0);
 });
 test('整合後台 NC 全站與個人各自送七項，鑽石可單獨中獎，VVIP 維持八項',check,async t=>{
- const {page,writes}=await open(t,true);
+ const {page,writes,queries}=await open(t,true);
  await page.locator('[data-page=global-weights]').evaluate(b=>b.click());
  const ncGlobal=page.locator('#nxWeights input');
  await ncGlobal.last().waitFor();
@@ -92,6 +112,7 @@ test('整合後台 NC 全站與個人各自送七項，鑽石可單獨中獎，V
  const personal=page.locator('form[data-config=account-nc]');
  const inputs=personal.locator('input[name=weight]');
  await inputs.last().waitFor();
+ assert.equal(queries[0],dino.username);
  assert.equal(await inputs.count(),7);
  assert.equal(await inputs.last().inputValue(),'3');
  await personal.locator('button[data-defaults]').click();
@@ -106,9 +127,9 @@ test('整合後台 NC 全站與個人各自送七項，鑽石可單獨中獎，V
  assert.equal(await personal.locator('.nx-profile-row b').last().innerText(),'100.00%');
  await submit.click();
  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('已啟用專屬'));
- assert.deepEqual(writes[1],{endpoint:'account-weights/nc',body:{enabled:true,revision:2,weights:[0,0,0,0,0,0,10]}});
+ assert.deepEqual(writes[1],{endpoint:accountPath('nc'),body:{account:dino.username,enabled:true,revision:2,weights:[0,0,0,0,0,0,10]}});
  await page.locator('.vvip-switch button').last().click();
- const vv=page.locator('[data-config=account-diamond] input');
+ const vv=page.locator('[data-config=account-diamond] input[name=weight]');
  await vv.last().waitFor();
  assert.equal(await vv.count(),8);
  assert.equal(await vv.last().inputValue(),'1');
@@ -117,6 +138,89 @@ test('整合後台 NC 全站與個人各自送七項，鑽石可單獨中獎，V
  await globals.last().waitFor();
  assert.equal(await globals.count(),8);
  assert.equal(writes.length,2);
+});
+test('會員專屬搜尋與切換不寫入，NC 和 VVIP 使用同一會員 ID 並分開儲存',check,async t=>{
+ const {page,writes,queries}=await open(t,true);
+ const form=kind=>page.locator('form[data-config="account-'+kind+'"]');
+ const rows=kind=>form(kind).locator('input[name=weight]');
+ const type=page.locator('.vvip-switch button');
+ const search=page.locator('[data-account-search]:visible');
+ const match=member=>page.locator('button[data-account-id="'+member.id+'"]:visible');
+ const shot=async name=>{
+  if(!process.env.WEIGHT_SHOTS)return;
+  fs.mkdirSync(process.env.WEIGHT_SHOTS,{recursive:true});
+  await page.screenshot({path:path.join(process.env.WEIGHT_SHOTS,'member-'+name+'.png'),fullPage:true});
+ };
+ const lookup=async q=>{
+  const response=page.waitForResponse(r=>{
+   const url=new URL(r.url());
+   return r.request().method()==='GET'&&url.pathname==='/api/nexus/admin/account-weights/members'&&url.searchParams.get('q')===q;
+  });
+  await search.fill(q);
+  await (await response).finished();
+ };
+ const expectRows=async(kind,weights)=>{
+  await rows(kind).last().waitFor();
+  await page.waitForFunction(({kind,weights})=>{
+   const inputs=document.querySelectorAll('form[data-config="account-'+kind+'"] input[name=weight]');
+   return inputs.length===weights.length&&weights.every((v,i)=>inputs[i].valueAsNumber===v);
+  },{kind,weights});
+ };
+ const save=async(kind,revision,weights)=>{
+  const count=writes.length;
+  const endpoint=accountPath(kind,second);
+  const response=page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname==='/api/nexus/admin/'+endpoint);
+  await form(kind).locator('button[type=submit]').click();
+  await (await response).finished();
+  await form(kind).locator('button[type=submit]:enabled').waitFor();
+  assert.deepEqual(writes.slice(count),[{endpoint,body:{account:second.username,revision,enabled:true,weights}}]);
+  await expectRows(kind,weights);
+ };
+ await page.locator('[data-page=global-weights]').evaluate(b=>b.click());
+ await page.locator('.nx-weight-scope button').filter({hasText:'會員專屬'}).click();
+ await expectRows('nc',[...preset,3]);
+ assert.equal(queries[0],dino.username);
+ await lookup('pilot');
+ await match(second).waitFor();
+ assert.match(await match(second).innerText(),/pilot88/);
+ assert(await form('nc').evaluate(el=>el.parentElement.inert),'do not edit the old account during search');
+ await shot('search');
+ await lookup('missing88');
+ await match(second).waitFor({state:'hidden'});
+ assert.equal(writes.length,0);
+ await lookup(second.username);
+ await match(second).click();
+ await expectRows('nc',[...preset,0.25]);
+ assert.equal(writes.length,0,'Searching for a member and selecting them must be read-only');
+ await shot('nc');
+ await rows('nc').first().fill('0.5');
+ await rows('nc').last().fill('0.01');
+ const personalNc=[0.5,...preset.slice(1),0.01];
+ await save('nc',11,personalNc);
+ await type.last().click();
+ await expectRows('diamond',[1,2,3,4,5,6,7,0.75]);
+ assert.equal(writes.length,1);
+ await shot('diamond');
+ await rows('diamond').first().fill('0.01');
+ await rows('diamond').last().fill('0.5');
+ await save('diamond',13,[0.01,2,3,4,5,6,7,0.5]);
+ await type.first().click();
+ await expectRows('nc',personalNc);
+ await lookup(dino.username);
+ await match(dino).click();
+ await expectRows('nc',[...preset,3]);
+ await type.last().click();
+ await expectRows('diamond',[8,7,6,5,4,3,2,1]);
+ assert.equal(writes.length,2,'Selecting the original member must not overwrite either profile');
+ await rows('diamond').first().fill('0.35');
+ await lookup(second.username);
+ await match(second).click();
+ const dialog=page.locator('dialog[aria-label="切換會員"]');
+ await dialog.waitFor();
+ await dialog.locator('footer [data-exit]').click();
+ await page.locator('[data-members]:visible').click();
+ assert.equal(await rows('diamond').first().inputValue(),'0.35');
+ assert.equal(writes.length,2,'canceling a switch must preserve unsaved edits');
 });
 test('整合後台銘謝惠顧及入鑽分流，鑽石無庫存與人工派發',check,async t=>{
  const {page,writes}=await open(t,true);
@@ -189,7 +293,7 @@ test('整合後台 NC 與 VVIP 全站及指定會員皆能以兩位小數儲存'
  const globalNc=[0.5,0.01,0,0,0,0,0],vvip=[0.5,0.01,0,0,0,0,0,0];
  const scope=page.locator('.nx-weight-scope button');
  const type=page.locator('.vvip-switch button');
- for(const [kind,endpoint,weights] of [['weights','weights',globalNc],['account-nc','account-weights/nc',globalNc],['account-diamond','account-weights/diamond',vvip],['vvip','vvip',vvip]]){
+ for(const [kind,endpoint,weights] of [['weights','weights',globalNc],['account-nc',accountPath('nc'),globalNc],['account-diamond',accountPath('diamond'),vvip],['vvip','vvip',vvip]]){
   if(kind==='account-nc')await scope.last().click();
   if(kind==='account-diamond')await type.last().click();
   if(kind==='vvip')await scope.first().click();
@@ -231,7 +335,7 @@ test('整合後台 NC 與 VVIP 全站及指定會員皆能以兩位小數儲存'
   await saved;
   assert.equal(writes.length,count+1);
   const expected=kind==='weights'?{active:'V3',profiles:{V1:[...preset,0],V3:weights,V5:[...preset,4],V8:[...preset,0.29]}}:
-   {revision:kind==='account-nc'?2:7,weights,...(kind==='vvip'?{}:{enabled:true})};
+   {revision:kind==='account-nc'?2:7,weights,...(kind==='vvip'?{}:{account:dino.username,enabled:true})};
   assert.deepEqual(writes[count],{endpoint,body:expected});
   await form.locator('input[name=weight]').first().waitFor();
   assert.equal(await form.locator('input[name=weight]').first().inputValue(),'0.5');

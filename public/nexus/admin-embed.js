@@ -411,15 +411,19 @@ document.addEventListener('admin:global',async event=>{
  }
  const warning='<p class="nx-note">修改全站機率或名額前，請先暫停抽獎。現金獎項名額不足時活動會暫停。鑽石獎項不限名額，權重設為 0 即不會抽中。</p>';
  const diamondHint='<p class="nx-note">抽中 1 顆鑽石會自動入帳，不需人工發放。</p>';
- function accountWeights(container,kind){
+ function accountWeights(container,kind,member){
+  const {id:memberId,username:account}=member;
+  const currentEditor=()=>container.isConnected&&container.weightTarget===member;
   if(container.querySelector('[data-dirty],[aria-busy=true]'))return;
-  const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?ncIds.length:8,path='account-weights/'+kind;
+  const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?ncIds.length:8,path='account-weights/'+kind+'/member/'+memberId;
   const validGroup=group=>Array.isArray(group)&&group.length===count&&group.every(validWeight);
   const message=err=>['TimeoutError','AbortError','TypeError','SyntaxError'].includes(err.name)?'連線中斷，請重新載入確認目前設定。':err.message;
   async function read(){
+   if(!currentEditor())return;
    container.innerHTML='<div class="nx-empty" role="status" aria-busy="true">讀取專屬機率中…</div>';
    try{render(await api(path))}
    catch(err){
+    if(!currentEditor())return;
     container.innerHTML='<div class="nx-paper nx-form"><p role="alert"></p><button type="button">重新載入</button></div>';
     container.querySelector('p').textContent=message(err);
     container.querySelector('button').onclick=read;
@@ -430,19 +434,19 @@ document.addEventListener('admin:global',async event=>{
     model.defaults=ncWeights(model.defaults);
     model.weights=ncWeights(model.weights);
    }
-   if(model?.account!=='dino0209'||model.kind!==kind||typeof model.enabled!=='boolean'||!Number.isSafeInteger(model.revision)||
+   if(model?.account!==account||model.memberId!==memberId||model.kind!==kind||typeof model.enabled!=='boolean'||!Number.isSafeInteger(model.revision)||
       !validGroup(model.defaults)||!(model.weights===null&&!model.enabled||validGroup(model.weights))||
       !Array.isArray(model.prizes)||model.prizes.length!==count||
       nc&&ncIds.some((id,i)=>model.prizes[i]?.id!==id))throw Error(messages.account_weights_invalid);
   }
   function render(model){
-   if(!container.isConnected)return;
+   if(!currentEditor())return;
    validate(model);
    const {enabled,revision,prizes,defaults}=model;
    const initial=model.weights||defaults;
    container.innerHTML=`<form class="nx-paper nx-form nx-account-weights" data-config="account-${kind}" novalidate>
     <div class="nx-between"><h2>${svg('pie')}${label}</h2><span class="nx-profile-state${enabled?' is-on':''}">${enabled?'專屬已啟用':'使用全站預設'}</span></div>
-    <div class="nx-profile-info"><div><strong>dino0209</strong><small>僅套用至此帳號。</small></div>
+    <div class="nx-profile-info"><div><strong>${e(account)}</strong><small>僅套用至此帳號</small></div>
      <button type="button" data-defaults>套用全站預設</button></div>
     ${weightHint}
     <section>
@@ -497,17 +501,17 @@ document.addEventListener('admin:global',async event=>{
     }finally{f.inert=false;f.removeAttribute('aria-busy')}
    }
    function persist(enable){
-    if(f.inert||!reload.hidden)return;
+    if(!currentEditor()||!f.isConnected||container.inert||f.inert||!reload.hidden)return;
     const values=recalc();
     if(enable&&submit.disabled)return;
     return run('儲存中…',async()=>{
-     const result=await api(path,enable?{revision,enabled:true,weights:values}:{revision,enabled:false});
+     const result=await api(path,enable?{account,revision,enabled:true,weights:values}:{account,revision,enabled:false});
      render(result);
-     toast('dino0209 的'+label+(result.enabled?'已啟用專屬機率':'已恢復全站預設'));
+     toast(account+' 的'+label+(result.enabled?'已啟用專屬機率':'已恢復全站預設'));
     });
    }
    f.onsubmit=ev=>{ev.preventDefault();persist(true)};
-   disable.onclick=()=>modal('停用專屬機率',`<p>dino0209 的${label}將恢復全站預設，其他會員不受影響。</p>`,'確認停用',()=>persist(false),'pie');
+   disable.onclick=()=>modal('停用專屬機率',`<p>${e(account)} 的${label}將恢復全站預設，其他會員不受影響。</p>`,'確認停用',()=>persist(false),'pie');
    recalc();
   }
   read();
@@ -547,8 +551,93 @@ document.addEventListener('admin:global',async event=>{
   const accounts={nc:document.createElement('div'),diamond:document.createElement('div')};
   nav.className='vvip-switch';nav.innerHTML='<button type="button">NC 幣抽獎</button><button type="button">VVIP 鑽石轉盤</button>';
   scope.className='nx-weight-scope';scope.setAttribute('role','group');scope.setAttribute('aria-label','機率適用範圍');
-  scope.innerHTML='<button type="button">全站預設</button><button type="button">dino0209 專屬</button>';
-  nc.before(nav,scope);nc.after(vv,accounts.nc,accounts.diamond);
+  scope.innerHTML='<button type="button">全站預設</button><button type="button">會員專屬</button>';
+  const picker=document.createElement('section');
+  picker.className='nx-paper nx-member-picker';
+  picker.innerHTML=`<div class="nx-member-input">
+    <label>${svg('search')}<input type="search" data-account-search placeholder="搜尋天眼會員帳號" aria-label="搜尋天眼會員帳號" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" maxlength="128" enterkeyhint="search"></label>
+    <button type="button" data-members>選擇會員</button></div>
+    <div class="nx-member-matches" aria-live="polite" hidden></div>`;
+  nc.before(nav,scope,picker);nc.after(vv,accounts.nc,accounts.diamond);
+  const input=picker.querySelector('input'),matches=picker.querySelector('.nx-member-matches'),toggle=picker.querySelector('[data-members]');
+  let selected=null,lookup=0,timer,started=false;
+  const currentKind=()=>panel.dataset.vvip==='1'?'diamond':'nc';
+  function editor(){
+   const kind=currentKind(),box=accounts[kind];
+   if(!selected||box.weightTarget===selected)return;
+   box.weightTarget=selected;
+   accountWeights(box,kind,selected);
+  }
+  function collapse(){
+   ++lookup;clearTimeout(timer);
+   for(const box of Object.values(accounts))box.inert=false;
+   matches.hidden=true;matches.replaceChildren();
+   input.value='';toggle.textContent='選擇會員';toggle.setAttribute('aria-expanded','false');
+  }
+  function choose(member){
+   const panes=Object.values(accounts);
+   const editing=()=>panes.some(box=>box.querySelector('form[aria-busy=true]'));
+   if(editing())return toast('正在儲存，請稍候再切換會員。',true);
+   if(selected?.id===member.id&&selected.username===member.username){collapse();return}
+   function commit(){
+    if(!picker.isConnected||editing())return;
+    collapse();
+    selected={id:member.id,username:member.username};
+    panel.dataset.weightUser=member.username;
+    for(const box of panes){delete box.weightTarget;box.replaceChildren()}
+    editor();
+   }
+   if(panes.some(box=>box.querySelector('[data-dirty]'))){
+    modal('切換會員',`<p>${e(selected.username)} 尚有未儲存的權重。切換到 ${e(member.username)} 後，未儲存的修改會清除。</p>`,'確認切換',commit,'pie');
+   }else commit();
+  }
+  function search(text,initial=false,delay=0){
+   const id=++lookup;
+   clearTimeout(timer);
+   // Prevent a save against the previous member while a new account is being chosen.
+   for(const box of Object.values(accounts))box.inert=true;
+   matches.hidden=false;matches.textContent='正在查詢會員…';
+   toggle.textContent='收合';toggle.setAttribute('aria-expanded','true');
+   const current=()=>id===lookup&&picker.isConnected;
+   timer=setTimeout(async()=>{
+    if(!current())return;
+    try{
+     const result=await api('account-weights/members?q='+encodeURIComponent(text));
+     if(!current())return;
+     const members=result.members.filter(m=>/^[1-9]\d*$/.test(m.id)&&typeof m.username==='string'&&m.username);
+     if(initial){
+      const same=members.find(m=>m.username===text);
+      if(same){choose(same);return}
+      search('');return;
+     }
+     matches.replaceChildren();
+     if(!members.length)matches.textContent='找不到已開通的會員，請確認帳號。';
+     for(const member of members){
+      const button=document.createElement('button');
+      button.type='button';button.dataset.accountId=member.id;
+      button.setAttribute('aria-pressed',String(selected?.id===member.id));
+      const flags=[member.nc?'NC':'',member.diamond?'鑽石':''].filter(Boolean).join('、');
+      button.innerHTML=`<strong>${e(member.username)}</strong><small>${flags?flags+' 專屬':'使用預設'}</small>`;
+      button.onclick=()=>choose(member);
+      matches.append(button);
+     }
+    }catch{
+     if(!current())return;
+     matches.innerHTML='讀取會員失敗。<button type="button">重新查詢</button>';
+     matches.querySelector('button').onclick=()=>search(text,initial);
+    }
+   },delay);
+  }
+  input.oninput=ev=>{if(!ev.isComposing)search(input.value.trim(),false,180)};
+  input.oncompositionend=()=>search(input.value.trim(),false,180);
+  input.onkeydown=ev=>{
+   if(ev.isComposing)return;
+   if(ev.key==='Enter'){ev.preventDefault();search(input.value.trim())}
+   if(ev.key==='Escape'){ev.preventDefault();collapse()}
+   if(ev.key==='ArrowDown'){ev.preventDefault();matches.querySelector('button')?.focus()}
+  };
+  toggle.onclick=()=>{if(matches.hidden){search(input.value.trim());input.focus()}else collapse()};
+
   const [normal,diamond]=nav.children,[site,personal]=scope.children;
   function select(isDiamond,individual){
    panel.dataset.vvip=isDiamond?'1':'0';
@@ -557,9 +646,10 @@ document.addEventListener('admin:global',async event=>{
    accounts.nc.hidden=isDiamond||!individual;accounts.diamond.hidden=!isDiamond||!individual;
    normal.setAttribute('aria-pressed',String(!isDiamond));diamond.setAttribute('aria-pressed',String(isDiamond));
    site.setAttribute('aria-pressed',String(!individual));personal.setAttribute('aria-pressed',String(individual));
+   picker.hidden=!individual;
    if(individual){
-    const kind=isDiamond?'diamond':'nc';
-    accountWeights(accounts[kind],kind);
+    if(!started){started=true;search(panel.dataset.weightUser||'dino0209',true)}
+    else editor();
    }else if(isDiamond&&!vv.children.length){
     vv.innerHTML='<p>讀取中…</p>';
     api('vvip').then(draw).catch(ex=>{vv.textContent=ex.message;toast(ex.message,true)});
