@@ -35,9 +35,42 @@ function renderCatalog(catalog){
   '<tr data-id="diamond1"><td>'+prizeIcon(p.id)+esc(p.name)+'</td><td class="prize-name"><strong>1 顆鑽石</strong></td><td>不限名額</td><td colspan="2">由權重控制</td></tr>':
   '<tr data-id="'+esc(p.id)+'"><td>'+prizeIcon(p.id)+'<input class="name" value="'+esc(p.name)+'" maxlength="80"></td><td class="prize-name"><strong>'+Number(p.face_value).toLocaleString('zh-TW')+' 元</strong></td><td><input class="stock" type="number" min="0" max="100000" value="'+p.stock+'" '+(p.id==='none'?'disabled':'')+'></td><td><input class="enabled" type="checkbox" '+(p.enabled?'checked':'')+'></td><td><button data-save="'+esc(p.id)+'">儲存</button></td></tr>').join('');
 }
-function calcProfile(){const a=[...$('#profileRows').querySelectorAll('.weightInput')].map(i=>Number(i.value)||0);const sum=a.reduce((x,y)=>x+y,0);$('#profileWeight').textContent=sum;$('#profileSum').textContent=sum?'100%':'0%';$('#profileRows').querySelectorAll('.pct').forEach((d,i)=>{const p=sum?a[i]/sum*100:0;d.querySelector('span').textContent=p.toFixed(2)+'%';d.querySelector('i').style.width=p+'%'})}
-function showProfile(){const a=profileConfig.profiles[val('#editProfile')];$('#profileRows').innerHTML=a.map((w,i)=>'<tr><td>'+prizeIcon(prizeIds[i])+esc(profileNames[i])+'</td><td><input type="number" class="weightInput" aria-label="'+esc(profileNames[i])+' 權重" min="0" max="1000000" value="'+w+'"></td><td><div class="pct"><span></span><div class="pct-bar"><i></i></div></div></td></tr>').join('');calcProfile()}
-function captureProfile(){if(!profileConfig)return;profileConfig.profiles[val('#editProfile')]=[...$('#profileRows').querySelectorAll('.weightInput')].map(i=>Number(i.value))}
+// Keep the editable values in their original units. Sum hundredths only.
+const weightUnits=n=>Math.round(n*100);
+const validWeight=n=>Number.isFinite(n)&&n>=0&&n<=1000000&&weightUnits(n)/100===n;
+const weightError='請填寫 0 到 1,000,000 的權重，最多兩位小數。';
+function captureProfile(){
+ const inputs=[...$('#profileRows').querySelectorAll('.weightInput')];
+ const values=inputs.map(i=>i.valueAsNumber);
+ profileConfig.profiles[val('#editProfile')]=values;
+ const valid=values.every(validWeight);
+ const total=valid?values.reduce((sum,n)=>sum+weightUnits(n),0):0;
+ $('#profileWeight').textContent=valid?total/100:'—';
+ $('#profileSum').textContent=!valid?'—':total?'100%':'0%';
+ $('#profileRows').querySelectorAll('.pct').forEach((d,i)=>{
+  const pct=total?weightUnits(values[i])*100/total:0;
+  inputs[i].setCustomValidity(validWeight(values[i])?'':weightError);
+  d.querySelector('span').textContent=total?(pct>0&&pct<.005?'<0.01':pct<100&&pct>=99.995?'>99.99':pct.toFixed(2))+'%':'—';
+  d.querySelector('i').style.width=pct+'%';
+ });
+}
+function showProfile(){
+ const a=profileConfig.profiles[val('#editProfile')];
+ $('#profileRows').innerHTML=a.map((w,i)=>'<tr><td>'+prizeIcon(prizeIds[i])+esc(profileNames[i])+'</td><td><input type="number" step="0.01" inputmode="decimal" required class="weightInput" aria-label="'+esc(profileNames[i])+' 權重" min="0" max="1000000" value="'+(Number.isFinite(w)?w:'')+'"></td><td><div class="pct"><span></span><div class="pct-bar"><i></i></div></div></td></tr>').join('');
+ captureProfile();
+}
+function saveProfile(){
+ captureProfile();
+ const invalid=Object.keys(profileConfig.profiles).find(key=>!profileConfig.profiles[key].every(validWeight));
+ if(invalid){
+  $('#editProfile').value=invalid;
+  showProfile();
+  $('#profileRows').querySelector(':invalid')?.reportValidity();
+  return;
+ }
+ profileConfig.active=val('#activeProfile');
+ action(()=>api('weights',profileConfig));
+}
 
 async function api(path,body){const res=await fetch('/api/nexus/admin/'+path,{credentials:'same-origin',cache:'no-store',method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)});const x=await res.json().catch(()=>({}));if(!res.ok)throw new Error(res.status===403||res.status===401?'僅總管理員可操作，請先登入後台':({close_raffle_before_edit:'請先暫停抽獎，再修改機率或名額。',invalid_weight_profile:'每組方案至少要有一個中獎項目的權重大於 0。',insufficient_points:'餘額不足，無法扣除超過現有 NC 幣的數量',points_overflow:'調整後餘額超過上限',invalid_credit:'請輸入有效的 NC 幣調整數量及原因',credit_request_mismatch:'請求內容已變更，請重新操作'})[x.error]||x.error||'資料載入失敗');return x}
 function tierRow(t={threshold:'',nc:''}){return '<tr><td><input class="threshold" type="number" required min="1" max="1000000000" value="'+esc(t.threshold)+'"></td><td><input class="nc" type="number" required min="1" max="100000" value="'+esc(t.nc)+'"></td><td><button type="button" data-remove-tier>移除</button></td></tr>'}
@@ -55,9 +88,9 @@ async function load(section='all'){
  $('#body').hidden=false;status('');
 }
 async function action(fn){if(busy)return;busy=true;try{await fn();status('已儲存')}catch(e){status(e.message)}finally{busy=false}}
-$('#profileRows').addEventListener('input',()=>{captureProfile();calcProfile()});
+$('#profileRows').addEventListener('input',captureProfile);
 $('#editProfile').addEventListener('change',()=>showProfile());
-$('#saveProfile').addEventListener('click',()=>{captureProfile();profileConfig.active=val('#activeProfile');action(()=>api('weights',profileConfig))});
+$('#saveProfile').addEventListener('click',saveProfile);
 $('#turnoverSettings').addEventListener('submit',e=>{e.preventDefault();action(()=>api('turnover',{dailyEnabled:$('#dailyEnabled').checked,weeklyEnabled:$('#weeklyEnabled').checked,daily:getTiers('#dailyTiers'),weekly:getTiers('#weeklyTiers')}))});
 $('#settings').addEventListener('submit',e=>{e.preventDefault();action(()=>api('settings',{checkinEnabled:$('#checkin').checked,raffleEnabled:$('#raffle').checked,raffleCost:num('#cost'),claimDays:num('#claimDays'),rules:val('#rules'),rewards:Array.from({length:7},(_,i)=>num('#day'+i))}))});
 $('#credit').addEventListener('submit',e=>{e.preventDefault();if(busy)return;const username=val('#account').trim(),points=num('#points'),reason=val('#reason').trim();if(!username||!reason||!Number.isSafeInteger(points)||!points||Math.abs(points)>100000){status('請輸入非零整數，單次調整最多 100,000 NC幣');return}const verb=points<0?'扣除':'發放';if(!confirm('確認'+verb+' '+Math.abs(points).toLocaleString('zh-TW')+' NC幣？\n會員：'+username))return;const signature=JSON.stringify([username.toLowerCase(),points,reason]);action(async()=>{if(!creditRequest||creditRequest.signature!==signature)creditRequest={signature,id:crypto.randomUUID()};await api('credit',{username,points,reason,requestId:creditRequest.id});creditRequest=null;

@@ -387,12 +387,33 @@ document.addEventListener('admin:global',async event=>{
   };
   if(panel.dataset.diamond==='1')diamond.click();
  }
+ const weightError='請填寫 0 到 1,000,000 的權重，最多兩位小數。';
+ const weightHint='<small>權重可填 0 到 1,000,000，最多兩位小數。中獎機率依各項權重占合計的比例計算，填 0 代表不會抽中。</small>';
+ const weightInput=(name,n)=>`<input name="weight" type="number" step="0.01" inputmode="decimal" min="0" max="1000000" required aria-label="${e(name)} 權重" value="${Number.isFinite(n)?n:''}">`;
+ const weightRow=(name,n)=>`<div class="nx-weight"><div><strong>${e(name)}</strong><progress max="100"></progress></div><label>權重${weightInput(name,n)}</label><b></b></div>`;
+ // Only the total and percentages use integer hundredths. POST the original numbers.
+ const weightUnits=n=>Math.round(n*100);
+ const validWeight=n=>Number.isFinite(n)&&n>=0&&n<=1000000&&weightUnits(n)/100===n;
+ function weightPreview(rows,output){
+  const inputs=rows.map(r=>r.querySelector('input'));
+  const values=inputs.map(input=>input.valueAsNumber);
+  const valid=values.every(validWeight);
+  const total=valid?values.reduce((sum,n)=>sum+weightUnits(n),0):0;
+  rows.forEach((row,i)=>{
+   const pct=total?weightUnits(values[i])*100/total:0;
+   inputs[i].setAttribute('aria-invalid',String(!validWeight(values[i])));
+   inputs[i].setCustomValidity(validWeight(values[i])?'':weightError);
+   row.querySelector('progress').value=pct;
+   row.querySelector('b').textContent=total?(pct>0&&pct<.005?'<0.01':pct<100&&pct>=99.995?'>99.99':pct.toFixed(2))+'%':'—';
+  });
+  output.textContent=valid?num(total/100):'—';
+  return {values,valid,total};
+ }
  const warning='<p class="nx-note">修改全站機率或名額前，請先暫停抽獎。現金獎項名額不足時活動會暫停。鑽石獎項不限名額，權重設為 0 即不會抽中。</p>';
  const diamondHint='<p class="nx-note">抽中 1 顆鑽石會自動入帳，不需人工發放。</p>';
  function accountWeights(container,kind){
   if(container.querySelector('[data-dirty],[aria-busy=true]'))return;
   const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?ncIds.length:8,path='account-weights/'+kind;
-  const validWeight=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
   const validGroup=group=>Array.isArray(group)&&group.length===count&&group.every(validWeight);
   const message=err=>['TimeoutError','AbortError','TypeError','SyntaxError'].includes(err.name)?'連線中斷，請重新載入確認目前設定。':err.message;
   async function read(){
@@ -423,11 +444,12 @@ document.addEventListener('admin:global',async event=>{
     <div class="nx-between"><h2>${svg('pie')}${label}</h2><span class="nx-profile-state${enabled?' is-on':''}">${enabled?'專屬已啟用':'使用全站預設'}</span></div>
     <div class="nx-profile-info"><div><strong>dino0209</strong><small>僅套用至此帳號。</small></div>
      <button type="button" data-defaults>套用全站預設</button></div>
+    ${weightHint}
     <section>
      <div class="nx-profile-grid nx-profile-head"><span>獎項</span><span>權重</span><span>機率</span></div>
      ${prizes.map((p,i)=>`<label class="nx-profile-grid nx-profile-row">
       <span><strong>${e(p.name||p.id)}</strong><progress max="100" aria-hidden="true"></progress></span>
-      <input name="weight" type="number" step="1" inputmode="numeric" min="0" max="1000000" required aria-label="${e(p.name||p.id)} 權重" value="${initial[i]}"><b></b></label>`).join('')}
+      ${weightInput(p.name||p.id,initial[i])}<b></b></label>`).join('')}
     </section>
     <div class="nx-between"><small>權重合計</small><strong data-total></strong></div>${nc?diamondHint:''}
     <small role="status" hidden></small><p role="alert" hidden></p>
@@ -440,16 +462,8 @@ document.addEventListener('admin:global',async event=>{
    const inputs=rows.map(row=>row.querySelector('input')),submit=f.querySelector('[type=submit]');
    const alert=f.querySelector('[role=alert]'),status=f.querySelector('[role=status]'),reload=f.querySelector('[data-reload]'),disable=f.querySelector('[data-disable]');
    function recalc(hint=''){
-    const values=inputs.map(input=>input.valueAsNumber);
-    const valid=validGroup(values),total=valid?values.reduce((sum,n)=>sum+n,0):0;
-    rows.forEach((row,i)=>{
-     const pct=total?values[i]*100/total:0;
-     inputs[i].setAttribute('aria-invalid',String(!validWeight(values[i])));
-     row.querySelector('progress').value=pct;
-     row.querySelector('b').textContent=total?(pct>0&&pct<.005?'<0.01':pct<100&&pct>=99.995?'>99.99':pct.toFixed(2))+'%':'—';
-    });
-    f.querySelector('[data-total]').textContent=valid?num(total):'—';
-    const err=!valid?'請輸入 0 到 1,000,000 的整數。':nc&&!values.some((n,i)=>n>0&&prizes[i].id!=='none')?'至少一項獎金或鑽石的權重要大於 0。':!total?'至少一項權重須大於 0。':'';
+    const {values,valid,total}=weightPreview(rows,f.querySelector('[data-total]'));
+    const err=!valid?weightError:nc&&!values.some((n,i)=>n>0&&prizes[i].id!=='none')?'至少一項獎金或鑽石的權重要大於 0。':!total?'至少一項權重須大於 0。':'';
     if(reload.hidden){alert.textContent=err;alert.hidden=!err}
     status.textContent=hint;status.hidden=!hint;
     submit.disabled=!!err||!reload.hidden;
@@ -504,28 +518,30 @@ document.addEventListener('admin:global',async event=>{
   const opts=Object.keys(w.profiles).map(k=>`<option ${k===w.active?'selected':''}>${e(k)}</option>`).join('');
   panel.innerHTML=form('weights',titleRow('抽獎機率方案','','pie')+
    `<div class="nx-pair"><label>編輯方案<select name="edit">${opts}</select></label><label>正式使用方案<select name="active">${opts}</select></label></div>
-    <div id="nxWeights"></div><div class="nx-between"><small>權重合計</small><strong id="nxSum"></strong></div>${diamondHint}${warning}`,'儲存機率方案');
+    ${weightHint}<div id="nxWeights"></div><div class="nx-between"><small>權重合計</small><strong id="nxSum"></strong></div>${diamondHint}${warning}`,'儲存機率方案');
   const render=()=>{
-   const profile=w.profiles[val('[name=edit]')];
+   const key=val('[name=edit]'),profile=w.profiles[key];
    const box=$('#nxWeights');
    box.innerHTML=profile.map((n,i)=>{
     const name=x.catalog.find(a=>a.id===ncIds[i])?.name||(ncIds[i]==='diamond1'?'1 顆鑽石':ncIds[i]);
-    return `<div class="nx-weight"><div><strong>${e(name)}</strong><progress max="100"></progress></div>${field('weight','權重',n,1000000,0)}<b></b></div>`;
+    return weightRow(name,n);
    }).join('');
-   for(const r of box.children)r.querySelector('input').setAttribute('aria-label',r.querySelector('strong').textContent+' 權重');
-   box.oninput=()=>{
-    const parts=Array.from(box.children);
-    parts.forEach((r,i)=>profile[i]=Number(r.querySelector('input').value));
-    const total=profile.reduce((a,b)=>a+b,0);
-    parts.forEach((r,i)=>{
-     const pct=total?profile[i]/total*100:0;
-     r.querySelector('progress').value=pct;r.querySelector('b').textContent=pct.toFixed(2)+'%';
-    });
-    $('#nxSum').textContent=num(total);
-   };box.oninput();
+   const rows=Array.from(box.children);
+   box.oninput=()=>{w.profiles[key]=weightPreview(rows,$('#nxSum')).values};
+   box.oninput();
   };
   $('[name=edit]').onchange=render;render();
-  bind('form',()=>api('weights',{active:val('[name=active]'),profiles:w.profiles}));
+  bind('form',()=>{
+   $('#nxWeights').oninput();
+   const invalid=Object.keys(w.profiles).find(key=>!w.profiles[key].every(validWeight));
+   if(invalid){
+    $('[name=edit]').value=invalid;
+    render();
+    $('#nxWeights input:invalid')?.reportValidity();
+    throw Error(invalid+' '+weightError);
+   }
+   return api('weights',{active:val('[name=active]'),profiles:w.profiles});
+  });
   const nc=panel.querySelector('[data-config=weights]');
   const nav=document.createElement('div'),vv=document.createElement('div'),scope=document.createElement('div');
   const accounts={nc:document.createElement('div'),diamond:document.createElement('div')};
@@ -554,35 +570,30 @@ document.addEventListener('admin:global',async event=>{
   site.onclick=()=>select(panel.dataset.vvip==='1',false);
   personal.onclick=()=>select(panel.dataset.vvip==='1',true);
   function draw(model){
-   const weights=model.weights.slice();
    const opensAt=nxTime(model.opensAt||'2027-01-01T00:00:00+08:00');
    vv.innerHTML=`<form class="nx-paper nx-form" data-config="vvip">
     ${titleRow('鑽石抽獎機率','全站預設','pie')}
     <div class="nx-between"><small>台灣時間 ${e(opensAt)} 自動開放</small><strong>${model.enabled?'已開放':'尚未開放'}</strong></div>
-    <section class="vvip-rows"></section><div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
+    ${weightHint}<section class="vvip-rows"></section><div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
     <p class="nx-note">已啟用專屬機率的帳號會使用專屬設定。dino0209 不受開放日期限制。</p>
     <button type="submit" class="nx-primary nx-save">儲存抽獎機率</button>
     <small role="status" hidden></small></form>`;
    const f=vv.querySelector('form'),box=f.querySelector('section'),msg=f.querySelector('[role=status]');
-   box.innerHTML=model.prizes.map((p,i)=>`<div class="nx-weight"><div><strong>${e(p.name)}</strong><progress max="100"></progress></div>${field('weight','權重',weights[i],1000000,0)}<b></b></div>`).join('');
+   box.innerHTML=model.prizes.map((p,i)=>weightRow(p.name,model.weights[i])).join('');
    const rows=Array.from(box.children);
-   rows.forEach((r,i)=>r.querySelector('input').setAttribute('aria-label',model.prizes[i].name+' 權重'));
    function recalc(){
-    const sum=weights.reduce((n,x)=>n+x,0);
-    rows.forEach((r,i)=>{
-     const pct=sum?weights[i]*100/sum:0;
-     r.querySelector('b').textContent=sum?pct.toFixed(2)+'%':'0%';
-     r.querySelector('progress').value=pct;
-    });
-    f.querySelector('[data-total]').textContent=num(sum);
-    msg.hidden=sum>0;
-    msg.textContent=sum?'':'尚未設定權重，請先儲存抽獎機率。';
-    f.querySelector('[type=submit]').disabled=!sum;
+    const {values,valid,total}=weightPreview(rows,f.querySelector('[data-total]'));
+    msg.hidden=total>0;
+    msg.textContent=!valid?weightError:total?'':'至少一項權重須大於 0。';
+    f.querySelector('[type=submit]').disabled=!total;
+    return total?values:null;
    }
-   box.oninput=()=>{rows.forEach((r,i)=>weights[i]=Number(r.querySelector('input').value));recalc()};
+   box.oninput=recalc;
    recalc();
    f.onsubmit=async ev=>{
-    ev.preventDefault();if(f.hasAttribute('aria-busy')||!weights.some(Boolean))return;
+    ev.preventDefault();if(f.hasAttribute('aria-busy'))return;
+    const weights=recalc();
+    if(!weights)return;
     f.inert=true;f.setAttribute('aria-busy','true');
     try{
      const result=await api('vvip',{revision:model.revision,weights});

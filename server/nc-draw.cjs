@@ -1,5 +1,5 @@
 'use strict';
-const {randomInt}=require('node:crypto');
+const {validGroup,validWeight,drawIndex}=require('./draw-weights.cjs');
 const wallet=require('./vvip-beta.cjs');
 const fail=(status,code)=>Object.assign(new Error(code),{status,code});
 // The existing none slot stays at 5. Old global and account profiles are
@@ -9,8 +9,7 @@ function expandNC(weights){
  return Array.isArray(weights)&&weights.length===6?[...weights,0]:weights;
 }
 function validNC(a){
- return Array.isArray(a)&&a.length===PRIZE_IDS.length&&
-  Array.from(a).every(w=>Number.isSafeInteger(w)&&w>=0&&w<=1000000)&&
+ return validGroup(a,PRIZE_IDS.length)&&
   a.some((x,i)=>x>0&&PRIZE_IDS[i]!=='none');
 }
 function weightedCatalog(rows,weights){
@@ -25,13 +24,12 @@ function available(r){
 function profileReady(rows){
  return rows.some(r=>r.id!=='none'&&r.weight>0)&&rows.filter(r=>r.weight>0).every(available);
 }
-function pickWeighted(rows,random=randomInt){
- const valid=rows.filter(r=>available(r)&&Number.isSafeInteger(Number(r.weight))&&Number(r.weight)>0&&Number(r.weight)<=1000000);
- const total=valid.reduce((n,r)=>n+Number(r.weight),0);
- if(!total)throw fail(409,'no_prizes');
- let x=random(total);
- for(const r of valid){if(x<Number(r.weight))return r;x-=Number(r.weight)}
- throw fail(503,'draw_unavailable');
+function pickWeighted(rows,random){
+ const valid=rows.filter(r=>available(r)&&validWeight(r.weight)&&r.weight>0);
+ if(!valid.length)throw fail(409,'no_prizes');
+ const index=drawIndex(valid.map(r=>r.weight),random);
+ if(index<0)throw fail(503,'draw_unavailable');
+ return valid[index];
 }
 async function grantDiamond(c,m,draw) {
  wallet.requireMember(m);

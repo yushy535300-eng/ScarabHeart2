@@ -1,5 +1,5 @@
 'use strict';
-const {randomInt}=require('node:crypto');
+const {validGroup,drawIndex}=require('./draw-weights.cjs');
 const prizes=[
  ['phone','iPhone 18 Pro Max',43000],['1688','1,688',1688],['ps5','PS5 遊戲主機',20000],['3888','3,888',3888],
  ['watch','Apple Watch SE 3',7000],['5888','5,888',5888],['switch','Nintendo Switch 2',15000],['8888','8,888',8888]
@@ -22,7 +22,7 @@ function validate(prev,v){
  const profiles={};
  for(const k of versions){
   const a=v.profiles?.[k];
-  if(!Array.isArray(a)||a.length!==8||!a.every(x=>Number.isSafeInteger(x)&&x>=0&&x<=1000000))throw fail(400,'invalid_weight_profile');
+  if(!validGroup(a,prizes.length))throw fail(400,'invalid_weight_profile');
   profiles[k]=a;
  }
  if(!profiles[v.active].some(Boolean) && (v.enabled||!prev.enabled))throw fail(400,'invalid_weight_profile');
@@ -30,10 +30,9 @@ function validate(prev,v){
  return {profiles,enabled:v.enabled,active:v.active,revision:prev.revision+1};
 }
 function pick(weights){
- const total=weights.reduce((x,y)=>x+y,0);
- if(!total)throw fail(409,'vvip_closed');
- let roll=randomInt(total);
- return prizes[weights.findIndex(n=>(roll-=n)<0)];
+ const index=drawIndex(weights);
+ if(index<0)throw fail(409,'vvip_closed');
+ return prizes[index];
 }
 async function settings(c,lock=''){
  const {rows}=await c.query("SELECT value FROM nexus_config WHERE key='vvip_settings' "+lock);
@@ -47,7 +46,7 @@ async function save(c,v,actor,locked){
 }
 function weightsFor(cfg){
  const w=cfg?.profiles?.[cfg.active];
- return Array.isArray(w)&&w.length===prizes.length&&w.every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000)&&w.some(Boolean)?w:null;
+ return validGroup(w,prizes.length)&&w.some(Boolean)?w:null;
 }
 function record(r){
  const p=prizes.find(p=>p.id===r.prize_id);

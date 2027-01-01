@@ -50,7 +50,7 @@ async function open(t,embedded=false){
 function response(endpoint,body){
  if(endpoint==='account-weights/nc')return {kind:'nc',account:'dino0209',prizes:nc,defaults:preset,weights:[...preset,3],enabled:true,revision:2,...body};
  const vv={kind:'diamond',account:'dino0209',prizes:Array.from({length:8},(_,i)=>({id:String(i),name:'VVIP '+i})),defaults:[1,2,3,4,5,6,7,8],weights:[8,7,6,5,4,3,2,1],enabled:true,revision:7};
- if(endpoint==='account-weights/diamond'||endpoint==='vvip')return vv;
+ if(endpoint==='account-weights/diamond'||endpoint==='vvip')return {...vv,...body};
  return {ok:true};
 }
 test('NC 舊方案補零，銘謝惠顧仍在第六項，既有七項和啟用方案保留',check,async t=>{
@@ -144,4 +144,96 @@ test('整合後台銘謝惠顧及入鑽分流，鑽石無庫存與人工派發',
  assert.equal(await page.locator('.nx-record-full').count(),1);
  assert.match(await page.locator('.nx-record-full').innerText(),/銘謝惠顧/);
  assert.equal(writes.length,0);
+});
+
+async function decimalRows(rows){
+ await rows.last().waitFor();
+ assert.ok(await rows.evaluateAll(list=>list.every(i=>i.type==='number'&&i.step==='0.01'&&i.inputMode==='decimal'&&i.required&&i.min==='0'&&i.max==='1000000')));
+ for(let i=0;i<await rows.count();i++)await rows.nth(i).fill('0');
+ await rows.nth(0).fill('0.1');
+ await rows.nth(1).fill('0.2');
+ assert.ok(await rows.evaluateAll(list=>list.every(i=>i.checkValidity())));
+}
+test('獨立後台輸入小數，跨方案保留精度，拒絕三位小數或空欄',check,async t=>{
+ const {page,writes}=await open(t);
+ const rows=page.locator('#profileRows .weightInput');
+ await decimalRows(rows);
+ assert.equal(await page.textContent('#profileWeight'),'0.3');
+ assert.equal(await page.locator('#profileRows .pct span').first().innerText(),'33.33%');
+ await rows.last().fill('0.001');
+ assert.equal(await rows.last().evaluate(i=>i.checkValidity()),false);
+ await page.click('#saveProfile');
+ assert.equal(writes.length,0);
+ await rows.last().fill('');
+ await page.selectOption('#editProfile','V8');
+ await page.click('#saveProfile');
+ assert.equal(await page.inputValue('#editProfile'),'V3');
+ assert.equal(await rows.last().inputValue(),'');
+ assert.equal(writes.length,0);
+ await rows.last().fill('0.5');
+ await page.selectOption('#editProfile','V8');
+ await rows.last().fill('0.01');
+ await page.selectOption('#editProfile','V3');
+ assert.equal(await rows.last().inputValue(),'0.5');
+ assert.equal(await page.textContent('#profileWeight'),'0.8');
+ assert.equal(await page.locator('#profileRows .pct span').last().innerText(),'62.50%');
+ await page.locator('#cost').fill('0.5');
+ assert.ok(await page.locator('#cost').evaluate(i=>i.validity.stepMismatch));
+ await page.click('#saveProfile');
+ await page.waitForFunction(()=>document.querySelector('#status').textContent==='已儲存');
+ assert.deepEqual(writes,[{endpoint:'weights',body:{active:'V3',profiles:{V1:[...preset,0],V3:[0.1,0.2,0,0,0,0,0.5],V5:[...preset,4],V8:[...preset,0.01]}}}]);
+});
+test('整合後台 NC 與 VVIP 全站及指定會員皆能以兩位小數儲存',check,async t=>{
+ const {page,writes}=await open(t,true);
+ await page.locator('[data-page=global-weights]').evaluate(b=>b.click());
+ const globalNc=[0.5,0.01,0,0,0,0,0],vvip=[0.5,0.01,0,0,0,0,0,0];
+ const scope=page.locator('.nx-weight-scope button');
+ const type=page.locator('.vvip-switch button');
+ for(const [kind,endpoint,weights] of [['weights','weights',globalNc],['account-nc','account-weights/nc',globalNc],['account-diamond','account-weights/diamond',vvip],['vvip','vvip',vvip]]){
+  if(kind==='account-nc')await scope.last().click();
+  if(kind==='account-diamond')await type.last().click();
+  if(kind==='vvip')await scope.first().click();
+  const form=page.locator('form[data-config="'+kind+'"]'),rows=form.locator('input[name=weight]');
+  const total=form.locator('#nxSum,[data-total]'),submit=form.locator('button[type=submit]');
+  const count=writes.length;
+  await decimalRows(rows);
+  assert.equal(await total.textContent(),'0.3');
+  assert.equal(await form.locator('b').first().innerText(),'33.33%');
+  for(const invalid of ['0.001','','-0.5','1000000.01']){
+   await rows.nth(1).fill(invalid);
+   assert.equal(await rows.nth(1).evaluate(i=>i.checkValidity()),false);
+   assert.equal(await total.textContent(),'—');
+   if(await submit.isEnabled())await submit.click();
+   assert.equal(writes.length,count);
+  }
+  await rows.nth(1).fill('1000000');
+  assert.ok(await rows.nth(1).evaluate(i=>i.checkValidity()));
+  await rows.nth(1).fill('0.01');
+  await rows.first().fill('0.5');
+  assert.equal(await total.textContent(),'0.51');
+  assert.equal(await form.locator('b').first().innerText(),'98.04%');
+  if(kind==='weights'){
+   await form.locator('select[name=edit]').selectOption('V8');
+   await rows.last().fill('');
+   await form.locator('select[name=edit]').selectOption('V3');
+   await submit.click();
+   assert.equal(await form.locator('select[name=edit]').inputValue(),'V8');
+   assert.equal(await rows.last().inputValue(),'');
+   assert.equal(writes.length,count);
+   await rows.last().fill('0.29');
+   await form.locator('select[name=edit]').selectOption('V3');
+   assert.equal(await rows.first().inputValue(),'0.5');
+   assert.equal(await rows.nth(1).inputValue(),'0.01');
+  }
+  assert.ok(await submit.isEnabled());
+  const saved=page.waitForResponse(r=>r.url().endsWith('/api/nexus/admin/'+endpoint)&&r.request().method()==='POST');
+  await submit.click();
+  await saved;
+  assert.equal(writes.length,count+1);
+  const expected=kind==='weights'?{active:'V3',profiles:{V1:[...preset,0],V3:weights,V5:[...preset,4],V8:[...preset,0.29]}}:
+   {revision:kind==='account-nc'?2:7,weights,...(kind==='vvip'?{}:{enabled:true})};
+  assert.deepEqual(writes[count],{endpoint,body:expected});
+  await form.locator('input[name=weight]').first().waitFor();
+  assert.equal(await form.locator('input[name=weight]').first().inputValue(),'0.5');
+ }
 });

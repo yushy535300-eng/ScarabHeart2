@@ -3,8 +3,7 @@ const {expandNC,validNC}=require('./nc-draw.cjs');
 const {prizes:diamondPrizes}=require('./vvip.cjs');
 const account='dino0209';
 const validRevision=n=>Number.isSafeInteger(n)&&n>=0&&n<Number.MAX_SAFE_INTEGER;
-const validArray=(a,length)=>Array.isArray(a)&&a.length===length&&
- Array.from(a).every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000);
+const {validGroup:validArray}=require('./draw-weights.cjs');
 function validWeights(kind,a){
  return kind==='nc'?validNC(a):
   validArray(a,diamondPrizes.length)&&a.some(Boolean);
