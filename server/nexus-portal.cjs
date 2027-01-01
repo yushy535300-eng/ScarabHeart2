@@ -17,8 +17,8 @@ const APPS = Object.freeze({
  metrix:{id:null,origin:'https://dg-shenshou.onrender.com'}
 });
 const DEFAULT_REWARDS = [5,5,10,10,20,20,40];
-const PRIZE_IDS=['seth1','seth2','seth3','seth4','seth5','none'];
-const PROFILES=Object.freeze({V1:[63,28,19,9,1,5],V3:[38,43,23,11,1,4],V5:[18,40,43,12,3,3],V8:[3,6,40,45,15,2]});
+const {PRIZE_IDS,expandNC,validNC,weightedCatalog,profileReady,pickWeighted,available,drawNC}=require('./nc-draw.cjs');
+const PROFILES=Object.freeze({V1:[63,28,19,9,1,5,0],V3:[38,43,23,11,1,4,0],V5:[18,40,43,12,3,3,0],V8:[3,6,40,45,15,2,0]});
 const DEFAULT_WEIGHTS={active:'V1',profiles:PROFILES};
 const ART = new Set(['seth1','seth2','seth3','seth4','seth5','none']);
 const SCHEMA = `
@@ -95,6 +95,8 @@ CREATE TABLE IF NOT EXISTS scarab_admin_audit(id BIGSERIAL PRIMARY KEY,actor TEX
 ALTER TABLE nexus_draws ADD COLUMN IF NOT EXISTS weight_profile TEXT;
 ALTER TABLE nexus_draws ADD COLUMN IF NOT EXISTS weights_snapshot JSONB;
 ALTER TABLE nexus_draws ADD COLUMN IF NOT EXISTS face_value INTEGER NOT NULL DEFAULT 0 CHECK(face_value>=0);
+INSERT INTO nexus_prize_catalog(id,name,art,face_value,stock,weight,enabled)
+ VALUES('diamond1','1 顆鑽石','diamond1',0,0,0,true) ON CONFLICT(id) DO NOTHING;
 ${require('./diamond-missions.cjs').schema}
 ${require('./vvip.cjs').schema}
 `;
@@ -138,7 +140,6 @@ function readCookie(req){return String(req.headers.cookie||'').split(';').map(x=
 function setSessionCookie(res,t,maxAge=TTL){res.cookie(COOKIE,t,{maxAge:maxAge*1000,httpOnly:true,secure:true,sameSite:'lax',path:'/'})}
 function clearSessionCookie(res){res.clearCookie(COOKIE,{httpOnly:true,secure:true,sameSite:'lax',path:'/'})}
 
-function pickWeighted(rows,randomInt=crypto.randomInt){const valid=rows.filter(r=>r.enabled&&int(Number(r.weight),1,1000000)&&(r.id==='none'||Number(r.stock)>0));const n=valid.reduce((a,r)=>a+Number(r.weight),0);if(!n)throw fail(409,'no_prizes');let x=randomInt(n);for(const r of valid){if(x<Number(r.weight))return r;x-=Number(r.weight)}throw fail(503,'draw_unavailable')}
 function configValue(v){if(!v||typeof v!=='object'||typeof v.checkinEnabled!=='boolean'||typeof v.raffleEnabled!=='boolean'||!Array.isArray(v.rewards)||v.rewards.length!==7||!v.rewards.every(x=>int(x,1,10000))||!int(v.raffleCost,1,100000)||!int(v.claimDays,1,365)||typeof v.rules!=='string'||v.rules.length>8000)throw fail(400,'invalid_settings');if(v.raffleEnabled&&!v.rules.trim())throw fail(400,'rules_required');return {checkinEnabled:v.checkinEnabled,rewards:v.rewards,raffleEnabled:v.raffleEnabled,raffleCost:v.raffleCost,claimDays:v.claimDays,rules:v.rules.trim()}}
 function prizeValue(v){if(!v||!str(v.name,80)||!ART.has(v.art)||typeof v.enabled!=='boolean'||!int(v.stock,0,100000)||!int(v.weight,0,1000000))throw fail(400,'invalid_prize');return {name:str(v.name,80),art:v.art,enabled:v.enabled,stock:v.stock,weight:v.weight}}
 function imageUrl(s,provider,env){if(!s)return null;try{const u=new URL(s);const hosts=(env.NEXUS_DEALER_IMAGE_HOSTS||'ds.ofalive99.net').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&hosts.includes(u.hostname)&&u.href.length<1200?u.href:null}catch{return null}}
@@ -167,10 +168,20 @@ async function ensureSchema(db){
 async function withTx(db,fn){const c=await db.connect();try{await c.query('BEGIN');const r=await fn(c);await c.query('COMMIT');return r}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}finally{c.release()}}
 async function settings(db,lock=false){return (await db.query("SELECT value FROM nexus_config WHERE key='activity'"+(lock?' FOR UPDATE':''))).rows[0]?.value||DEFAULT_CONFIG}
 async function currentPolicy(db,lock=false){return (await db.query("SELECT p.* FROM nexus_config c JOIN nexus_policy_versions p ON p.version=c.value#>>'{}' WHERE c.key='policy_current'"+(lock?' FOR UPDATE OF c':''))).rows[0]}
-async function weightSettings(db,lock=false){return (await db.query("SELECT value FROM nexus_config WHERE key='weights'"+(lock?' FOR UPDATE':''))).rows[0]?.value||DEFAULT_WEIGHTS}
-function validateWeights(v){if(!v||!Object.hasOwn(PROFILES,v.active)||!v.profiles||typeof v.profiles!=='object')throw fail(400,'invalid_weight_profile');const profiles={};for(const key of Object.keys(PROFILES)){const a=v.profiles[key];if(!Array.isArray(a)||a.length!==6||!a.every(w=>int(w,0,1000000))||a.slice(0,5).reduce((n,x)=>n+x,0)<=0)throw fail(400,'invalid_weight_profile');profiles[key]=[...a]}return {active:v.active,profiles}}
-function weightedCatalog(rows,weights){const a=weights.profiles[weights.active];return rows.map(r=>({...r,weight:a[PRIZE_IDS.indexOf(r.id)]||0}))}
-function profileReady(rows){return rows.some(r=>r.id!=='none'&&r.weight>0)&&rows.filter(r=>r.weight>0).every(r=>r.enabled&&(r.id==='none'||Number(r.stock)>0))}
+async function weightSettings(db,lock=false){
+ const stored=(await db.query("SELECT value FROM nexus_config WHERE key='weights'"+(lock?' FOR UPDATE':''))).rows[0]?.value||DEFAULT_WEIGHTS;
+ return {...stored,profiles:Object.fromEntries(Object.entries(stored.profiles).map(([k,a])=>[k,expandNC(a)]))};
+}
+function validateWeights(v){
+ if(!v||!Object.hasOwn(PROFILES,v.active)||!v.profiles||typeof v.profiles!=='object')throw fail(400,'invalid_weight_profile');
+ const profiles={};
+ for(const key of Object.keys(PROFILES)){
+  const a=v.profiles[key];
+  if(!validNC(a))throw fail(400,'invalid_weight_profile');
+  profiles[key]=[...a];
+ }
+ return {active:v.active,profiles};
+}
 async function publicActivity(db){const [cfg,cat,w]=await Promise.all([settings(db),catalog(db),weightSettings(db)]);const rows=weightedCatalog(cat,w),sum=rows.reduce((a,r)=>a+r.weight,0),ready=profileReady(rows);return {config:{...cfg,raffleEnabled:cfg.raffleEnabled&&ready},catalog:publicCatalog(rows).map(r=>({...r,weight:rows.find(x=>x.id===r.id).weight,probability:sum?rows.find(x=>x.id===r.id).weight/sum:0})),profile:w.active}}
 async function turnoverSettings(db,lock=false){return (await db.query("SELECT value FROM nexus_config WHERE key='turnover'"+(lock?' FOR UPDATE':''))).rows[0]?.value||DEFAULT_TURNOVER}
 function validateTurnoverSettings(v){
@@ -182,7 +193,10 @@ function validateTurnoverSettings(v){
 async function catalog(db){return (await db.query('SELECT id,name,art,face_value,stock,weight,enabled FROM nexus_prize_catalog WHERE art<>\'vvip\' ORDER BY id')).rows}
 async function grants(db,username){const result={};for(const [key,app] of Object.entries(APPS)) result[key]=!!(app.id&&await checkProgram(db,username,'TZ',app.id));return result}
 async function authorized(db,username){const a=await grants(db,username);if(!Object.values(a).some(Boolean))throw fail(403,'not_authorized');return a}
-function publicCatalog(rows){return rows.map(({id,name,art,face_value,enabled,stock})=>({id,name,art,amount:Number(face_value),available:enabled&&(id==='none'||Number(stock)>0)}))}
+function publicCatalog(rows){
+ return rows.map(r=>({id:r.id,name:r.name,art:r.art,amount:Number(r.face_value),
+   available:available(r)&&(r.id!=='diamond1'||r.weight>0)}));
+}
 function route(fn){return (req,res)=>Promise.resolve().then(()=>fn(req,res)).catch(e=>{if(!res.headersSent)res.status(e.status||503).json({error:e.code&&typeof e.code==='string'&&e.status?e.code:'service_unavailable'});if(!e.status)console.warn('[nexus] operation failed',e.code||e.name)})}
 function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=process.env,fetchImpl=fetch,origin=ORIGIN,adminOnly=false}){
  const guardOrigin=(req,res,next)=>{if(!(Array.isArray(origin)?origin:[origin]).includes(req.get("origin")))return res.status(403).json({error:"origin_denied"});next()};
@@ -223,8 +237,11 @@ function registerNexusPortal(app,{getPool,requireAdmin,ensureWhitelist,env=proce
  app.post(BASE+'/profile',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const name=str(req.body?.nickname,20);if(!name||/[<>\x00-\x1f]/.test(name))throw fail(400,'invalid_nickname');await m.db.query('UPDATE nexus_members SET nickname=$1 WHERE id=$2',[name,m.id]);res.json({ok:true})}));
  app.post(BASE+'/checkin',guardOrigin,json,route(async(req,res)=>{const m=await member(req);const out=await withTx(m.db,async c=>{const cfg=await settings(c);if(!cfg.checkinEnabled)throw fail(409,'checkin_closed');const x=(await c.query('SELECT points,streak,last_checkin FROM nexus_members WHERE id=$1 FOR UPDATE',[m.id])).rows[0];const day=taipeiDay(),y=taipeiDay(new Date(Date.now()-86400000));if(checkDate(x.last_checkin)===day)return {already:true,points:Number(x.points),streak:Number(x.streak)};const streak=checkDate(x.last_checkin)===y?Number(x.streak)+1:1;const reward=cfg.rewards[(streak-1)%7],balance=Number(x.points)+reward;await c.query('UPDATE nexus_members SET points=$1,streak=$2,last_checkin=$3::date WHERE id=$4',[balance,streak,day,m.id]);await c.query('INSERT INTO nexus_ledger(member_id,kind,delta,balance,event_key) VALUES($1,$2,$3,$4,$5)',[m.id,'每日簽到',reward,balance,'checkin:'+day]);return {already:false,points:balance,streak,reward}});res.json(out)}));
  app.post(BASE+'/draw',guardOrigin,json,route(async(req,res)=>{const m=await member(req);limits('nc-draw:'+m.id,90);const rid=require('./vvip.cjs').drawRequestId(req.body,m,'nc');
- const out=await withTx(m.db,async c=>{const x=(await c.query('SELECT points FROM nexus_members WHERE id=$1 FOR UPDATE',[m.id])).rows[0];const prev=(await c.query('SELECT * FROM nexus_draws WHERE member_id=$1 AND request_id=$2',[m.id,rid])).rows[0];if(prev)return {...prev,points:Number(x.points)};const cfg=await settings(c,true);if(!cfg.raffleEnabled||!cfg.rules)throw fail(409,'raffle_closed');if(Number(x.points)<cfg.raffleCost)throw fail(409,'insufficient_points');const w=await weightSettings(c,true);const rows=weightedCatalog((await c.query('SELECT * FROM nexus_prize_catalog WHERE art<>\'vvip\' ORDER BY id FOR UPDATE')).rows,w);if(!profileReady(rows))throw fail(409,'no_verified_stock');const won=pickWeighted(rows);const isWin=won.id!=='none';if(isWin)await c.query('UPDATE nexus_prize_catalog SET stock=stock-1 WHERE id=$1 AND stock>0',[won.id]);const bal=Number(x.points)-cfg.raffleCost;const draw=(await c.query("INSERT INTO nexus_draws(member_id,request_id,prize_id,prize_name,art,face_value,cost,status,expires_at,weight_profile,weights_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,CASE WHEN $8='pending' THEN NOW()+($9::integer*INTERVAL '1 day') ELSE NULL END,$10,$11::jsonb) RETURNING *",[m.id,rid,won.id,won.name,won.art,Number(won.face_value),cfg.raffleCost,isWin?'pending':'not_won',cfg.claimDays,w.active,JSON.stringify(w.profiles[w.active])])).rows[0];await c.query('UPDATE nexus_members SET points=$1 WHERE id=$2',[bal,m.id]);await c.query('INSERT INTO nexus_ledger(member_id,kind,delta,balance,event_key) VALUES($1,$2,$3,$4,$5)',[m.id,'活動抽獎',-cfg.raffleCost,bal,'draw:'+rid]);return {...draw,points:bal}});res.json({id:String(out.id),name:out.prize_name,art:out.art,amount:Number(out.face_value),status:out.status,points:out.points,expiresAt:out.expires_at})}));
- app.post(BASE+'/prizes/:id/claim',guardOrigin,json,route(async(req,res)=>{const m=await member(req);if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const x=await m.db.query("UPDATE nexus_draws SET status='claimed',claimed_at=NOW() WHERE id=$1 AND member_id=$2 AND art<>'vvip' AND status='pending' AND expires_at>NOW() RETURNING id",[req.params.id,m.id]);if(!x.rowCount)throw fail(409,'claim_unavailable');res.json({ok:true})}));
+ const out=await withTx(m.db,c=>drawNC(c,m,rid,{settings,weights:c=>weightSettings(c,true)}));
+ res.json({id:String(out.id),name:out.prize_name,art:out.art,amount:Number(out.face_value),status:out.status,
+   points:out.points,expiresAt:out.expires_at,diamondBalance:out.diamondBalance});
+ }));
+ app.post(BASE+'/prizes/:id/claim',guardOrigin,json,route(async(req,res)=>{const m=await member(req);if(!/^\d{1,18}$/.test(req.params.id))throw fail(400,'invalid_id');const x=await m.db.query("UPDATE nexus_draws SET status='claimed',claimed_at=NOW() WHERE id=$1 AND member_id=$2 AND art NOT IN ('vvip','diamond1') AND status='pending' AND expires_at>NOW() RETURNING id",[req.params.id,m.id]);if(!x.rowCount)throw fail(409,'claim_unavailable');res.json({ok:true})}));
  async function memberTurnover(m,period){if(!['day','week'].includes(period))throw fail(400,'invalid_period');const token=openToken(m.encrypted_platform_token,encKey(env));return readTurnover(token,period,{fetchImpl})}
  app.get(BASE+'/turnover',route(async(req,res)=>{const m=await member(req),period=String(req.query.period||'day');limits('turnover:'+m.id+':'+period,8,60000);const report=await memberTurnover(m,period);const cfg=await turnoverSettings(m.db),rules=period==='day'?cfg.daily:cfg.weekly,enabled=period==='day'?cfg.dailyEnabled:cfg.weeklyEnabled;const claims=(await m.db.query('SELECT threshold,nc FROM nexus_turnover_claims WHERE member_id=$1 AND period_kind=$2 AND period_start=$3::date',[m.id,period,report.startsOn])).rows;res.json({report,rules,enabled,claims:claims.map(r=>({threshold:Number(r.threshold),nc:Number(r.nc)}))})}));
  app.post(BASE+'/turnover/claim',guardOrigin,json,route(async(req,res)=>{

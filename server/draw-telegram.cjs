@@ -83,7 +83,7 @@ function message(d,channel=false){
  const type=diamond?'💎 鑽石轉盤':'🪙 NC 幣抽獎';
  const amount='NT$ '+Number(d.face_value).toLocaleString('en-US');
  const name=html(d.prize_name);
- const result=loss?'本次未中獎':!diamond?'🎉 '+amount+'  ·  '+name:
+ const result=loss?'本次未中獎':d.art==='diamond1'?'💎 1 顆鑽石已入帳':!diamond?'🎉 '+amount+'  ·  '+name:
    /^vvip-\d+$/.test(d.prize_id)?'🎉 '+amount:'🎁 '+name+'\n等值 '+amount;
  const branch=d.office_name?html(d.office_name)+' ／ '+html(d.agent_name||(d.agent_id?'未分配':'直屬')):'未分配';
  const when=clock.format(new Date(d.created_at)).replaceAll('-','/');

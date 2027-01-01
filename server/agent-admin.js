@@ -234,7 +234,7 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     (SELECT sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta>0) issued,
     (SELECT -sum(delta) FROM nexus_ledger l JOIN scoped s ON s.mid=l.member_id WHERE delta<0) spent,
     (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id) draws,
-    (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE face_value>0) wins,
+    (SELECT count(*) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE (d.face_value>0 OR d.art='diamond1')) wins,
     (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='claimed') pending,
     (SELECT sum(face_value) FROM nexus_draws d JOIN scoped s ON s.mid=d.member_id WHERE status='fulfilled') paid FROM scoped`,
    lines:`SELECT office_name,agent_name,count(*) total,count(mid) registered,sum(points) balance FROM scoped GROUP BY office_id,agent_id,office_name,agent_name ORDER BY office_name,agent_name`,

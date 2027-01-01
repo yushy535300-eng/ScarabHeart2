@@ -246,10 +246,12 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
  let lineOffice='',lineAgent='',lineOffset=0;
  let nexusQuery='',nexusCreditRequest=null,lineSearchTimer,reportChoice='全部';
  const diamondAward=c=>c.art==='vvip';
+ const ncDiamond=c=>(c.art==='diamond1'||c.prize_id==='diamond1')&&Number(c.face_value)===0;
+ const drawWon=c=>ncDiamond(c)||Number(c.face_value)>0;
  const physicalAward=c=>diamondAward(c)&&!/^vvip-\d+$/.test(c.prize_id);
  const cash=value=>'NT$ '+num(value);
  const prizeName=c=>diamondAward(c)&&!physicalAward(c)?cash(c.face_value):c.prize_name;
- const prizeValue=c=>physicalAward(c)&&c.method!=='points'?'等值 '+cash(c.face_value):cash(c.face_value);
+ const prizeValue=c=>ncDiamond(c)?'1 顆鑽石':physicalAward(c)&&c.method!=='points'?'等值 '+cash(c.face_value):cash(c.face_value);
  const deliveryName=method=>({ship:'超商寄送',meet:'中部面交',points:'兌換現金',win:'領取獎金'})[method]||'待選擇';
  const prizeDelivery=c=>physicalAward(c)?deliveryName(c.method):'領取獎金';
  const prizeNames={pending:'待領取',claimed:'待發放',fulfilled:'已發放',cancelled:'已取消',expired:'已過期',not_won:'未中獎'};
@@ -716,17 +718,17 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
    if(report){
     const check=report==='check',draws=report==='draws';
     const filters=draws?['全部','中獎','未中獎']:check?[]:['全部','發放','取消','備註'];
-    const won=rows.filter(x=>Number(x.face_value)>0).length;
+    const won=rows.filter(drawWon).length;
     const head=draws?statsRow([['gift','本頁抽獎',num(rows.length),'次'],['award','中獎',num(won),'次']],-1):'';
     function show(value){
      reportChoice=value;
-     const list=rows.filter(x=>value==='全部'||(draws?(Number(x.face_value)>0)===(value==='中獎'):String(x.action).includes(value)));
+     const list=rows.filter(x=>value==='全部'||(draws?drawWon(x)===(value==='中獎'):String(x.action).includes(value)));
      body.innerHTML=head+(filters.length?'<div class="chips">'+filters.map(k=>`<button data-choice="${k}" aria-pressed="${value===k}">${k}</button>`).join('')+'</div>':'')+
       titleRow(titles[tab],'本頁 '+list.length+' 筆',nxIcons[tab])+cards(list,x=>{
        if(check)return cardHead(x.username,branch(x),'+'+num(x.delta)+' NC','簽到獎勵','nx-positive','check')+facts([['簽到時間',nxTime(x.created_at)],['簽到後餘額',num(x.balance)+' NC']]);
-       const head=draws?prizeHead(x,prizeNames[x.status]||x.status):cardHead(x.username,branch(x),x.action,'','','');
-       const info=draws?[['獎品名稱',prizeName(x)],['抽獎時間',nxTime(x.created_at)]]:
-        [...(x.face_value!=null?[['獎品名稱',prizeName(x)],['獎項金額',prizeValue(x)]]:[]),['操作人員',x.actor],['操作時間',nxTime(x.created_at)]];
+       const head=draws?prizeHead(x,ncDiamond(x)&&x.status==='fulfilled'?'已入帳':prizeNames[x.status]||x.status):cardHead(x.username,branch(x),x.action,'','','');
+       const info=draws?[ncDiamond(x)?['領取方式','自動入帳']:['獎品名稱',prizeName(x)],['抽獎時間',nxTime(x.created_at)]]:
+        [...(x.face_value!=null?[['獎品名稱',prizeName(x)],...(ncDiamond(x)?[]:[['獎項金額',prizeValue(x)]])]:[]),['操作人員',x.actor],['操作時間',nxTime(x.created_at)]];
        const details=[['紀錄編號',x.id],draws?[diamondAward(x)?'消耗鑽石':'消耗 NC 幣',num(x.cost)]:['操作內容',x.note||'—']];
        if(diamondAward(x)&&(draws||x.method))details.push(['領取方式',prizeDelivery(x)]);
        return '<div class="nx-record-full">'+head+facts(info)+'<details class="nx-more"><summary>查看詳情</summary>'+facts(details)+'</details></div>';

@@ -1,11 +1,12 @@
 'use strict';
+const {expandNC,validNC}=require('./nc-draw.cjs');
 const {prizes:diamondPrizes}=require('./vvip.cjs');
 const account='dino0209';
 const validRevision=n=>Number.isSafeInteger(n)&&n>=0&&n<Number.MAX_SAFE_INTEGER;
 const validArray=(a,length)=>Array.isArray(a)&&a.length===length&&
  Array.from(a).every(n=>Number.isSafeInteger(n)&&n>=0&&n<=1000000);
 function validWeights(kind,a){
- return kind==='nc'?validArray(a,6)&&a.slice(0,5).some(Boolean):
+ return kind==='nc'?validNC(a):
   validArray(a,diamondPrizes.length)&&a.some(Boolean);
 }
 function validBody(kind,b){
@@ -34,7 +35,7 @@ function mount({app,BASE,guardOrigin,json,route,requireAdmin,dbReady,withTx,fail
    WHERE art<>'vvip' AND id=ANY($1::text[]) ORDER BY id FOR SHARE`,[PRIZE_IDS]);
   const prizes=PRIZE_IDS.map((id,i)=>{
    const prize=rows.find(p=>p.id===id);
-   if(!prize||(change?.enabled&&change.weights[i]>0&&(!prize.enabled||(id!=='none'&&prize.stock<=0))))
+   if(!prize||(change?.enabled&&change.weights[i]>0&&(!prize.enabled||(id!=='none'&&id!=='diamond1'&&prize.stock<=0))))
     throw fail(409,'account_prize_unavailable');
    return {id,name:prize.name,value:prize.face_value};
   });
@@ -54,7 +55,7 @@ function mount({app,BASE,guardOrigin,json,route,requireAdmin,dbReady,withTx,fail
   const old=row?.value;
   if(row&&(!old||old.account!==account||old.memberId!==memberId||old.kind!==kind||
     !validRevision(old.revision)||old.revision===0||typeof old.enabled!=='boolean'||
-    (old.enabled?!validWeights(kind,old.weights):old.weights!==null)))throw invalid();
+    (old.enabled?!validWeights(kind,kind==='nc'?expandNC(old.weights):old.weights):old.weights!==null)))throw invalid();
   const current=old||{account,memberId,kind,enabled:false,revision:0,weights:null};
   if(change&&change.revision!==current.revision)throw fail(409,'account_weights_conflict');
   const {defaults,prizes}=await options(c,kind,member,change);
@@ -69,7 +70,7 @@ function mount({app,BASE,guardOrigin,json,route,requireAdmin,dbReady,withTx,fail
     key,old?JSON.stringify(old):null,JSON.stringify(result)]);
   }
   const {enabled,revision,weights}=result;
-  return {account,kind,enabled,revision,weights,defaults,prizes};
+  return {account,kind,enabled,revision,weights:kind==='nc'?expandNC(weights):weights,defaults,prizes};
  }
  for(const kind of ['nc','diamond']){
   const path=BASE+'/admin/account-weights/'+kind;

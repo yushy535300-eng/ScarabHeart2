@@ -4,6 +4,10 @@ const root=document.getElementById('nexusWorkspace');
 if(!root)return;
 let version=0,stopSearch;
 const views=new Map();
+const ncIds=['seth1','seth2','seth3','seth4','seth5','none','diamond1'];
+const isNcDiamond=x=>(x.art==='diamond1'||x.prize_id==='diamond1')&&Number(x.face_value)===0;
+// Existing NC presets have six entries. Keep the miss at index 5.
+const ncWeights=a=>Array.isArray(a)&&a.length===6?[...a,0]:a;
 const messages={
  vvip_upcoming:'鑽石轉盤將於台灣時間 2027/1/1 00:00 自動開放。',
  diamond_rules_changed:'其他管理員已更新鑽石任務，請重新整理後再編輯。',
@@ -12,7 +16,7 @@ const messages={
  vvip_conflict:'另一位管理員已更新設定，請刷新後再修改。',vvip_pause:'請先暫停鑽石抽獎。',
  insufficient_points:'餘額不足',points_overflow:'餘額超過上限',member_not_found:'找不到此會員',
  close_raffle_before_edit:'請先到活動設定暫停抽獎，再修改機率或名額。',
- invalid_weight_profile:'請確認每組方案至少有一項獎金權重大於零。',
+ invalid_weight_profile:'每組方案至少要有一個中獎項目的權重大於 0。',
  account_weights_conflict:'另一位管理員已更新這組機率。請重新載入後再編輯。',
  account_prize_unavailable:'部分獎品已停用或名額不足，請檢查獎品管理或將該項權重設為 0。',
  account_weights_invalid:'專屬機率資料異常，請重新載入後確認。',
@@ -175,12 +179,14 @@ document.addEventListener('admin:global',async event=>{
    const method={win:'領取獎金',points:'兌換現金',ship:'超商寄送',meet:'中部面交'};
    function award(x,i){
     const diamond=x.art==='vvip',item=diamond&&!/^vvip-\d+$/.test(x.prize_id),won=x.status!=='not_won'&&Number(x.face_value)>0;
-    const price=cash(x.face_value),name=diamond&&!item?price:x.prize_name;
+    const gem=isNcDiamond(x),price=gem?'1 顆鑽石':cash(x.face_value),name=diamond&&!item?price:x.prize_name;
+    const status=gem&&x.status==='fulfilled'?'已入帳':names[x.status]||x.status;
+    const description=gem?['領取方式','自動入帳']:['獎品名稱',name];
     const primary=x.status==='pending'?'direct':x.status==='claimed'?'fulfill':'detail';
     const buttons=won?`<button type="button" data-act="${primary}" class="nx-primary">${primary==='detail'?'查看詳情':'確認發放'}</button><button type="button" data-act="more">更多操作 ${svg('tune')}</button>`:'';
     return '<article class="nx-paper nx-case-full" data-item="'+i+'">'+
-     cardHead(x.username,nxTime(x.created_at),won?price:'未中獎',names[x.status]||x.status,'nx-amber','')+
-     facts([['獎品名稱',name],...(item?[['領取方式',method[x.method]||'待會員選擇']]:[]),['消耗',num(x.cost)+(diamond?' 顆鑽石':' NC 幣')],...(x.expires_at?[['領取期限',nxTime(x.expires_at)]]:[]),...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
+     cardHead(x.username,nxTime(x.created_at),gem||won?price:'未中獎',status,gem&&x.status==='fulfilled'?'nx-positive':'nx-amber','')+
+     facts([description,...(item?[['領取方式',method[x.method]||'待會員選擇']]:[]),['消耗',num(x.cost)+(diamond?' 顆鑽石':' NC 幣')],...(x.expires_at&&!(gem&&x.status==='fulfilled')?[['領取期限',nxTime(x.expires_at)]]:[]),...(x.cancel_reason?[['取消原因',x.cancel_reason]]:[])])+
      `<button type="button" class="nx-claim-note" data-action="label">${svg('edit')}<span>${e(x.admin_status_text||'編輯標記')}</span></button>`+
      (buttons?'<footer>'+buttons+'</footer>':'')+'</article>';
    }
@@ -198,7 +204,7 @@ document.addEventListener('admin:global',async event=>{
      return;
     }
     if(b.dataset.action!=='label')return;
-    modal('編輯標記',cardHead(x.username,x.prize_name,cash(x.face_value),'','','')+
+    modal('編輯標記',cardHead(x.username,x.prize_name,isNcDiamond(x)?'1 顆鑽石':cash(x.face_value),'','','')+
      `<label>標記文字<input maxlength="200" name="text" placeholder="留白清除" value="${e(x.admin_status_text)}"></label>`,
      '儲存',async values=>{
       await api('claim-status-text/'+encodeURIComponent(x.id),values);
@@ -381,10 +387,11 @@ document.addEventListener('admin:global',async event=>{
   };
   if(panel.dataset.diamond==='1')diamond.click();
  }
- const warning='<p class="nx-note">修改機率或名額前，請先暫停抽獎。獎項名額不足時活動會暫停。</p>';
+ const warning='<p class="nx-note">修改全站機率或名額前，請先暫停抽獎。現金獎項名額不足時活動會暫停。鑽石獎項不限名額，權重設為 0 即不會抽中。</p>';
+ const diamondHint='<p class="nx-note">抽中 1 顆鑽石會自動入帳，不需人工發放。</p>';
  function accountWeights(container,kind){
   if(container.querySelector('[data-dirty],[aria-busy=true]'))return;
-  const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?6:8,path='account-weights/'+kind;
+  const nc=kind==='nc',label=nc?'NC 幣抽獎':'鑽石轉盤',count=nc?ncIds.length:8,path='account-weights/'+kind;
   const validWeight=n=>Number.isInteger(n)&&n>=0&&n<=1000000;
   const validGroup=group=>Array.isArray(group)&&group.length===count&&group.every(validWeight);
   const message=err=>['TimeoutError','AbortError','TypeError','SyntaxError'].includes(err.name)?'連線中斷，請重新載入確認目前設定。':err.message;
@@ -398,9 +405,14 @@ document.addEventListener('admin:global',async event=>{
    }
   }
   function validate(model){
+   if(nc&&model){
+    model.defaults=ncWeights(model.defaults);
+    model.weights=ncWeights(model.weights);
+   }
    if(model?.account!=='dino0209'||model.kind!==kind||typeof model.enabled!=='boolean'||!Number.isSafeInteger(model.revision)||
       !validGroup(model.defaults)||!(model.weights===null&&!model.enabled||validGroup(model.weights))||
-      !Array.isArray(model.prizes)||model.prizes.length!==count)throw Error(messages.account_weights_invalid);
+      !Array.isArray(model.prizes)||model.prizes.length!==count||
+      nc&&ncIds.some((id,i)=>model.prizes[i]?.id!==id))throw Error(messages.account_weights_invalid);
   }
   function render(model){
    if(!container.isConnected)return;
@@ -417,7 +429,7 @@ document.addEventListener('admin:global',async event=>{
       <span><strong>${e(p.name||p.id)}</strong><progress max="100" aria-hidden="true"></progress></span>
       <input name="weight" type="number" step="1" inputmode="numeric" min="0" max="1000000" required aria-label="${e(p.name||p.id)} 權重" value="${initial[i]}"><b></b></label>`).join('')}
     </section>
-    <div class="nx-between"><small>權重合計</small><strong data-total></strong></div>
+    <div class="nx-between"><small>權重合計</small><strong data-total></strong></div>${nc?diamondHint:''}
     <small role="status" hidden></small><p role="alert" hidden></p>
     <button type="button" data-reload hidden>重新載入專屬設定</button>
     <div class="nx-profile-actions">
@@ -437,7 +449,7 @@ document.addEventListener('admin:global',async event=>{
      row.querySelector('b').textContent=total?(pct>0&&pct<.005?'<0.01':pct<100&&pct>=99.995?'>99.99':pct.toFixed(2))+'%':'—';
     });
     f.querySelector('[data-total]').textContent=valid?num(total):'—';
-    const err=!valid?'請輸入 0 到 1,000,000 的整數。':nc&&!values.slice(0,5).some(Boolean)?'前五個獎項中，至少一項權重須大於 0。':!total?'至少一項權重須大於 0。':'';
+    const err=!valid?'請輸入 0 到 1,000,000 的整數。':nc&&!values.some((n,i)=>n>0&&prizes[i].id!=='none')?'至少一項獎金或鑽石的權重要大於 0。':!total?'至少一項權重須大於 0。':'';
     if(reload.hidden){alert.textContent=err;alert.hidden=!err}
     status.textContent=hint;status.hidden=!hint;
     submit.disabled=!!err||!reload.hidden;
@@ -487,15 +499,20 @@ document.addEventListener('admin:global',async event=>{
   read();
  }
  function weights(x){
-  const w=x.weights,ids=['seth1','seth2','seth3','seth4','seth5','none'];
+  const w=x.weights;
+  for(const key of Object.keys(w.profiles))w.profiles[key]=ncWeights(w.profiles[key]);
   const opts=Object.keys(w.profiles).map(k=>`<option ${k===w.active?'selected':''}>${e(k)}</option>`).join('');
   panel.innerHTML=form('weights',titleRow('抽獎機率方案','','pie')+
    `<div class="nx-pair"><label>編輯方案<select name="edit">${opts}</select></label><label>正式使用方案<select name="active">${opts}</select></label></div>
-    <div id="nxWeights"></div><div class="nx-between"><small>權重合計</small><strong id="nxSum"></strong></div>${warning}`,'儲存機率方案');
+    <div id="nxWeights"></div><div class="nx-between"><small>權重合計</small><strong id="nxSum"></strong></div>${diamondHint}${warning}`,'儲存機率方案');
   const render=()=>{
    const profile=w.profiles[val('[name=edit]')];
    const box=$('#nxWeights');
-   box.innerHTML=profile.map((n,i)=>`<div class="nx-weight"><div><strong>${e(x.catalog.find(a=>a.id===ids[i])?.name||ids[i])}</strong><progress max="100"></progress></div>${field('weight','權重',n,1000000,0)}<b></b></div>`).join('');
+   box.innerHTML=profile.map((n,i)=>{
+    const name=x.catalog.find(a=>a.id===ncIds[i])?.name||(ncIds[i]==='diamond1'?'1 顆鑽石':ncIds[i]);
+    return `<div class="nx-weight"><div><strong>${e(name)}</strong><progress max="100"></progress></div>${field('weight','權重',n,1000000,0)}<b></b></div>`;
+   }).join('');
+   for(const r of box.children)r.querySelector('input').setAttribute('aria-label',r.querySelector('strong').textContent+' 權重');
    box.oninput=()=>{
     const parts=Array.from(box.children);
     parts.forEach((r,i)=>profile[i]=Number(r.querySelector('input').value));
@@ -577,12 +594,14 @@ document.addEventListener('admin:global',async event=>{
 
  }
  function catalog(x){
-  panel.innerHTML=warning+'<div class="nx-list">'+x.catalog.map((p,i)=>form(i,
+  const catalog=x.catalog.slice().sort((a,b)=>ncIds.indexOf(a.id)-ncIds.indexOf(b.id));
+  panel.innerHTML=warning+'<div class="nx-list">'+catalog.map((p,i)=>p.id==='diamond1'?
+   '<section class="nx-paper nx-form">'+titleRow('1 顆鑽石','不限名額','gift')+diamondHint+'<p>可在「抽獎機率方案」調整權重。</p></section>':form(i,
    titleRow('$'+num(p.face_value),p.id==='none'?'未中獎':'獎項 '+(i+1),'gift')+
    `<label>獎品名稱<input name="title" value="${e(p.name)}" maxlength="80" required></label>`+
    (p.id==='none'?'':field('stock','剩餘名額',p.stock,100000,0))+toggle('enabled','開放獎項',p.enabled),'儲存獎項')).join('')+'</div>';
   bind('form',f=>{
-   const p=x.catalog[f.dataset.config];
+   const p=catalog[f.dataset.config];
    return api('prize/'+encodeURIComponent(p.id),{name:f.elements.title.value,art:p.id,stock:Number(f.elements.stock?.value??p.stock),weight:0,enabled:f.elements.enabled.checked});
   });
  }

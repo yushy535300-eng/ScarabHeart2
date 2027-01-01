@@ -152,7 +152,7 @@ function mount(deps){
   app.get(BASE+'/vvip/ledger',route(async(req,res)=>{
    const m=await current(req);limits('vvip-ledger:'+m.id,30);
    const {balance,records}=await wallet.ledger(m.db,m.username);
-   res.json({balance,records:records.map(({kind,delta,balance,created_at})=>({kind,delta,balance,created_at}))});
+   res.json({balance,records:records.map(({kind,delta,balance,created_at,prize_id})=>({kind:kind==='grant'&&prize_id==='diamond1'?'nc_raffle':kind,delta,balance,created_at}))});
   }));
   app.post(BASE+'/vvip/draw',guardOrigin,json,route(async(req,res)=>{
    const m=await current(req);limits('vvip-spin:'+m.id,25);
