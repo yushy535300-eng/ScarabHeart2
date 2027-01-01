@@ -225,6 +225,12 @@ function registerAgentAdmin(app,{getPool,adminSessions,adminForm,ensureWhitelist
     WHERE UPPER(w.platform)='TZ' AND ${sql} AND ${matchesUser('w')}
   )`;
   const report=req.query.report;
+  if(report==='tasks'){
+   const {taskReport,taskKinds}=require('./nexus-task-report.cjs');
+   const task=req.query.task??'all';
+   if(!taskKinds.includes(task))return res.status(400).json({error:'任務類別錯誤'});
+   return res.set('Cache-Control','no-store').json(await taskReport(pool,scopeSql,p,task,offset));
+  }
   const reports={
    summary:`SELECT count(*) total,count(mid) registered,coalesce(sum(points),0) balance,
     count(*) FILTER(WHERE last_checkin=(now() at time zone 'Asia/Taipei')::date) signed,

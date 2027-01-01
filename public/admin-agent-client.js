@@ -86,6 +86,12 @@ const facts=(pairs,cls='')=>`<dl class="nx-facts ${cls}">${pairs.map(([k,v])=>`<
 const cardHead=(name,sub,value,caption='',tone='',icon='user')=>`<header class="nx-id">${icon?'<i>'+svg(icon)+'</i>':''}<div><strong>${e(name)}</strong><small>${e(sub)}</small></div><div><strong class="${tone}">${e(value)}</strong><small class="${tone}">${e(caption)}</small></div></header>`;
 const cards=(list,render)=>list.length?'<div class="nx-list">'+list.map((x,i)=>'<article class="nx-paper">'+render(x,i)+'</article>').join('')+'</div>':empty();
 const timeline=(x,task=false,credit=false)=>{
+ if(task&&x.period_kind==='forum'){
+  const article=x.nickname&&x.title?[['娛樂吧暱稱',x.nickname],['文章標題',x.title]]:
+   [['文章資訊',x.hidden?'未公開':'暫時無法取得']];
+  return cardHead(x.username,nxTime(x.observed_at),'+'+num(x.nc)+' NC','娛樂吧發文','nx-positive','edit')+
+   facts([['入帳方式','首篇過審・自動入帳'],...article,['所屬代理',branch(x)]],'nx-post-facts');
+ }
  if(task&&x.diamonds!=null){
   const label=({first:'每週首筆',week:'每週任務',day:'每日任務'})[x.period_kind]||'鑽石任務';
   return cardHead(x.username,nxTime(x.observed_at),'+'+num(x.diamonds)+' 顆鑽石',label,'nx-positive','task')+
@@ -94,7 +100,7 @@ const timeline=(x,task=false,credit=false)=>{
  const plus=task||Number(x.delta)>0;
  const meta=task?[['流水門檻',num(x.threshold)],...(x.valid_turnover!=null?[['有效流水',num(x.valid_turnover)]]:[]),['活動週期',String(x.period_start||'—').slice(0,10)]]:
  [[credit?'發放原因':'異動項目',x.kind],['異動後餘額',num(x.balance)+' NC'],...(credit?[['處理人',x.actor]]:[])];
- return cardHead(x.username,nxTime(x.observed_at||x.created_at),(plus?'+':'')+num(task?x.nc:x.delta)+' NC',task?(x.period_kind==='week'?'每週任務':'每日任務'):(credit?'手動發放':plus?'入帳':'支出'),plus?'nx-positive':'nx-amber',task?'task':plus?'down':'up')+
+ return cardHead(x.username,nxTime(x.observed_at||x.created_at),(plus?'+':'')+num(task?x.nc:x.delta)+' NC',task?(x.period_kind==='week'?'每週流水':'每日流水'):(credit?'手動發放':plus?'入帳':'支出'),plus?'nx-positive':'nx-amber',task?'task':plus?'down':'up')+
  facts([...meta,...('office_name' in x?[['所屬代理',branch(x)]]:[])]);
 };
 function finder(id,value='',placeholder='輸入會員帳號'){
@@ -688,12 +694,25 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
   }
   try{
    if(['nx-prizes','nx-closed'].includes(tab)){await showPrizeQueue(version,lineFilter);return}
-   const report=['nx-summary','nx-lines','nx-check','nx-draws','nx-history'].includes(tab)?tab.slice(3):'';
-   const endpoint='nexus-claims?report='+report+'&'+lineParams+'&q='+encodeURIComponent(isLines?'':nexusQuery)+(tab==='nexus-claims'?'&view=directory':'');
+   const report=['nx-summary','nx-lines','nx-check','nx-draws','nx-history','nx-tasks'].includes(tab)?tab.slice(3):'';
+   const taskFilters={'全部':'all','娛樂吧發文':'forum','每日流水':'day','每週流水':'week'};
+   const endpoint='nexus-claims?report='+report+'&'+lineParams+'&q='+encodeURIComponent(isLines?'':nexusQuery)+(tab==='nexus-claims'?'&view=directory':'')+
+    (report==='tasks'?'&task='+taskFilters[reportChoice]:'');
    body.setAttribute('aria-busy','true');
    const result=await api(endpoint);
    if(!active())return;
    const rows=result.rows||[],line=result.line;
+   if(report==='tasks'){
+    const filters=Object.keys(taskFilters).map(label=>
+     `<button type="button" data-task="${label}" aria-pressed="${label===reportChoice}">${label}</button>`).join('');
+    body.innerHTML='<div class="chips nx-task-filter" role="group" aria-label="任務類別">'+filters+'</div>'+
+     titleRow('任務領取','本頁 '+rows.length+' 筆','task')+cards(rows,x=>timeline(x,true));
+    body.querySelectorAll('[data-task]').forEach(b=>b.onclick=()=>{
+     if(busy||b.dataset.task===reportChoice)return;
+     reportChoice=b.dataset.task;reload();
+    });
+    pageButtons(100,result.more);return;
+   }
    if(report==='summary'){
     const x=rows[0]||{};
     body.innerHTML=titleRow('會員總覽','','people')+topStats(x)+'<div class="nx-dashboard">'+
@@ -737,10 +756,10 @@ const sourceCount=(data,id,key)=>{const v=data?.applications?.find(a=>a.appId===
     }
     show(reportChoice);return;
    }
-   if(tab==='nx-ledger'||tab==='nx-tasks'){
+   if(tab==='nx-ledger'){
     const owners=new Map(data.whitelist.filter(w=>w.platform==='TZ').map(x=>[x.username.toLowerCase(),x]));
     const section=(name,list,task,credit)=>titleRow(name,list.length+' 筆',task?'task':'arrows')+cards(list,x=>timeline(credit?{...owners.get(x.username.toLowerCase()),...x}:x,task,credit));
-    body.innerHTML=tab==='nx-tasks'?section('任務領取',line.tasks||[],true):section('NC 幣異動',line.changes||[])+section('手動發放紀錄',result.credits||[],false,true);
+    body.innerHTML=section('NC 幣異動',line.changes||[])+section('手動發放紀錄',result.credits||[],false,true);
     return;
    }
    const list=line.directory||[];

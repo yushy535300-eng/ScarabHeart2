@@ -355,3 +355,14 @@ dialog.nx-note-dialog{width:min(326px,calc(100vw - 28px));padding:16px}
  .nx .nx-member-input label svg{width:15px;left:8px}
  .nx .nx-member-input input::placeholder{font-size:13px}
 }
+
+/* Keep one task card the same width as a card in the full results grid. */
+.nx[data-nexus-tab="nx-tasks"] .nx-list{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.nx[data-nexus-tab="nx-tasks"] .nx-list>article:only-child{grid-column:auto}
+.nx .nx-task-filter{gap:4px}
+.nx .nx-task-filter button{padding-inline:10px}
+.nx .nx-post-facts dd{overflow-wrap:anywhere}
+@media(max-width:380px){
+ .nx .nx-task-filter{display:grid;grid-template-columns:auto 1.35fr 1fr 1fr;gap:2px}
+ .nx .nx-task-filter button{font-size:12px;padding:6px;white-space:nowrap}
+}
